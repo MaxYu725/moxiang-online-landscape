@@ -3245,4 +3245,3 @@ var MX16_ACH = [
   { id: "lv60", name: "登峰造極", title: "登峰造極", need: 60, unit: "等級",
     get: function () { return char.level; } }
 ];
-var mx16AchSilent = false;

@@ -1,4 +1,37 @@
 
+function m6OnArrive(z) {
+  if (!char) return;
+  m6EnsureHeroes(z);
+  ensurePartyRuntime();
+  // 隊友跟住傳送，企返身邊陣位附近
+  Object.keys(partyRuntime.members).forEach(function (id, i) {
+    var rt = partyRuntime.members[id];
+    rt.x = player.x - 80 - i * 44; rt.y = player.y + 46 + (i % 2) * 34;
+    if (isSafeHere()) rt.hp = companionMaxHp(m6().party.filter(function (p) { return p.id === id; })[0] || { id: id, lv: 1 });
+  });
+  partyRuntime.guards = [];
+  partyRuntime.guardWarned = false;
+  if (isSafeHere() && char.infamy >= 60) {
+    showToast("紅名入城！捕快嚟緊，商店唔做你生意，快啲洗名", 4200);
+    pushChat("[江湖] 紅名入安全區：官府捕快追捕中，商店拒絕交易。洗名丹或者鄭州知府可以洗名。");
+  } else if (isSafeHere() && char.infamy >= 20) {
+    pushChat("[江湖] 黃名入城，惡名 " + Math.floor(char.infamy) + "，喺安全區慢慢退，唔好再殺人。");
+  }
+  var m = m6();
+  if (m.ch5 === 0 && char.level >= 18 && z === "zhengzhou") {
+    m6Ch5Advance(1, "到鄭州啦，去府衙搵知府。");
+  }
+  renderTracker();
+}
+function m6NpcMark(npc) {
+  if (!char) return null;
+  var m = m6();
+  if (npc.role === "guide" && zone === "zhengzhou" && (m.ch5 === 1 || m.ch5 === 13)) return m.ch5 === 13 ? "?" : "!";
+  if (npc.role === "party" && m.ch5 === 2) return "!";
+  if (npc.role === "duel" && m.ch5 === 10) return "!";
+  if (npc.role === "quest" && char.quest.stage >= 20 && m.ch5 === 0 && char.level >= 18) return "!";
+  return null;
+}
 function m6Talk(npc) {
   var m = m6();
   if (npc.role === "duel") { openDuelDialogue(npc.def.name); return true; }

@@ -784,7 +784,11 @@ function normalizeChar(c) {
   if (!c.m6 || typeof c.m6 !== "object") c.m6 = {};
   if (!Array.isArray(c.m6.party)) c.m6.party = [];
   c.m6.party = c.m6.party.filter(function (mem) {
-    return mem && companionDef(mem.id);
+    // 分拆版 companionDef 喺 03-maps-world.js，冷開機 loadSave（02-data）
+    // 行嗰陣未定義：未就緒就保留隊員（同單檔版 COMPANION_DEFS 未填時一致）。
+    // 冇呢個守衛，有隊友嘅舊存檔（99999）匯入後離開再進入會成頁卡死，
+    // 新角色隊伍係空、filter 唔會 call 到，所以一直冇事。
+    return mem && (typeof companionDef !== "function" || companionDef(mem.id));
   }).slice(0, 5).map(function (mem) {
     // batch3b-6 三人隊：active=出戰（最多2位），其餘後備，資料唔刪
     return { id: mem.id, lv: Math.max(1, Math.min(60, Math.floor(Number(mem.lv) || 1))),
@@ -1167,7 +1171,27 @@ function mx15NpcContextLine() {
 function expNeed(level) { return Math.round(60 + level * 30 + Math.max(0, level - 20) * (level - 20) * 6 +
   Math.max(0, level - 12) * Math.max(0, level - 12) * 1.6 + Math.max(0, level - 35) * Math.max(0, level - 35) * 3); }
 
-var loaded = loadSave();
+// 存檔載入安全網：任何舊存檔欄位令 normalize 出錯，都唔准成頁卡喺載入畫面。
+// 先入首頁俾玩家匯入存檔碼／還原備份；saveLoadFailed 期間 persist 唔准
+// 用空角色蓋走原存檔（匯入／創角／刪角嘅 force 寫入先解除）。
+var saveLoadFailed = false;
+var loaded;
+try {
+  loaded = loadSave();
+} catch (e) {
+  saveLoadFailed = true;
+  var rawRev = 0, rawAt = 0;
+  try {
+    [LS_KEY].concat(LS_BAK_KEYS).forEach(function (k) {
+      var p = parseSaveRaw(localStorage.getItem(k));
+      if (p) {
+        rawRev = Math.max(rawRev, Number(p.rev) || 0);
+        rawAt = Math.max(rawAt, p.savedAt || 0);
+      }
+    });
+  } catch (e2) { /* 讀唔到原始槽就用 0，persist 守衛照擋 */ }
+  loaded = { char: null, settings: mergeSettings(null), savedAt: rawAt, rev: rawRev, fromBackup: false };
+}
 var settings = loaded.settings;
 var char = loaded.char;
 var zone = char && MAP_DEFS[char.zone] ? char.zone : "city";
@@ -1303,6 +1327,9 @@ function adoptStoredSave(stored) {
   updateSaveStatus();
 }
 function persist(force) {
+  // 冷開機存檔載入失敗：未匯入／創角之前唔准寫入，保住原存檔唔俾空角色蓋走
+  if (saveLoadFailed && !force) return false;
+  if (force) saveLoadFailed = false;
   if (char) {
     char.x = Math.round(player.x); char.y = Math.round(player.y);
     // 演武中途關頁：下次返蘭州城，唔會卡喺考試入面
@@ -1325,7 +1352,14 @@ function persist(force) {
       });
       if (stored &&
           (stored.savedAt > lastKnownSavedAt + 500 || (Number(stored.rev) || 0) > lastKnownRev)) {
-        adoptStoredSave(stored);
+        try {
+          adoptStoredSave(stored);
+        } catch (eAdopt) {
+          // 較新嗰份存檔讀唔到：唔准照寫蓋走佢，停寫等玩家匯入存檔碼
+          saveLoadFailed = true;
+          lastSave = Date.now();
+          return false;
+        }
         showToast(char ? "偵測到更新嘅存檔（" + char.name + " Lv." + char.level + "），已載入，冇俾舊進度覆寫"
                        : "偵測到更新嘅存檔狀態，已同步，冇俾舊進度覆寫", 4600);
         pushChat("[存檔] 已載入更新嘅存檔" + (char ? "：" + char.name + " Lv." + char.level : "") + "。舊分頁唔會再蓋走新進度。");
@@ -1557,7 +1591,9 @@ window.addEventListener("storage", function (e) {
   if (e.key !== LS_KEY && LS_BAK_KEYS.indexOf(e.key) < 0) return;
   var stored = parseSaveRaw(e.newValue);
   if (stored && (stored.savedAt > lastKnownSavedAt + 500 || (Number(stored.rev) || 0) > lastKnownRev)) {
-    adoptStoredSave(stored);
+    try {
+      adoptStoredSave(stored);
+    } catch (eAdopt) { saveLoadFailed = true; return; }
     showToast(char ? "已同步最新存檔（" + char.name + " Lv." + char.level + "）" : "已同步最新存檔狀態", 3600);
   }
 });
@@ -1642,8 +1678,8 @@ function renderTitle() {
 // ---------- 影片首頁（batch3b-10）：開場→待機循環，只顯示進入遊戲，撳入先出選單 ----------
 // 撳畫面其他位置唔會跳過／入遊戲；設定關動畫直接去待機循環+按鈕頁；
 // 減少動態就靜態尾格圖+按鈕頁；影片載入失敗 fallback 尾格圖，唔黑屏。
-var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-intro.mp4?v=2026.12.16-batch3b-12";
-var TITLE_IDLE_SRC = "assets/title-idle.mp4?v=2026.12.16-batch3b-12";
+var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-intro.mp4?v=2026.12.16-batch3b-13";
+var TITLE_IDLE_SRC = "assets/title-idle.mp4?v=2026.12.16-batch3b-13";
 var titlePhase = "pending"; // pending | gate | menu
 var titleVideoMode = "none"; // none | intro | idle | poster
 var titlePosterOnly = false, titleIdleFailed = false, titleIntroTimer = 0;
@@ -1664,7 +1700,7 @@ function finishMxBoot() {
 }
 (function syncTitlePoster() {
   var bootImg = document.querySelector("#mxBoot img");
-  var poster = bootImg ? bootImg.getAttribute("src") : "assets/title-poster.jpg?v=2026.12.16-batch3b-12";
+  var poster = bootImg ? bootImg.getAttribute("src") : "assets/title-poster.jpg?v=2026.12.16-batch3b-13";
   var img = $("titlePoster");
   if (img && !img.getAttribute("src") && poster) img.src = poster;
   [titleIntroVideo(), titleIdleVideo()].forEach(function (v) {
@@ -3313,88 +3349,4 @@ if (m6Talk(npc)) return;
   openDialogue(npc.def.name, lines[idx % lines.length] + (ctxLine && idx % 2 === 0 ? " " + ctxLine : ""), [
     { label: "告辭", fn: closeDialogue }
   ]);
-}
-function talkGuide(npc) {
-  var q = char.quest;
-  if (zone === "yumen") {
-    if (q.stage <= 12) {
-      var freeGear = { blade: "wood_sword", sword: "sword_wood", spear: "spear_wood",
-        fist: "fist_cloth", bow: "bow_basic", dart: "dart_basic" };
-      var opts = WEAPON_ORDER.map(function (wt) {
-        var gearId = freeGear[wt];
-        return { label: "揀" + WEAPON_TYPES[wt].name + "（免費試用）", fn: function () {
-          var oldGear = equippedGear(char, "weapon");
-          var oldName = oldGear ? gearDisplayName(oldGear) : null;
-          if (!char.gear.some(function (g) { return g.def === gearId; })) {
-            var g = makeGear(gearId); char.gear.push(g); char.equipped.weapon = g.uid;
-          } else {
-            var owned = char.gear.filter(function (g) { return g.def === gearId; })[0];
-            char.equipped.weapon = owned.uid;
-          }
-          char.quest.kills = 0;
-          setStage(13);
-          hudCache = ""; persist(); renderHud(); renderSkills();
-          pushChat("[任務] 第三章：已換" + WEAPON_TYPES[wt].name + "，技能頁一自動換招。" +
-            (oldName && oldGear.uid !== char.equipped.weapon
-              ? "舊武器《" + oldName + "》仲喺背包，開選單 → 背包撳「裝備」就換得返。" : "") +
-            "打倒沙蠍／刀客 3 隻。");
-          openDialogue("驛丞老馬",
-            "好，拎住把" + WEAPON_TYPES[wt].name + "。記住：換武器就換招式，技能頁一自動跟住；" +
-            (oldName && oldGear.uid !== char.equipped.weapon
-              ? "你之前把《" + oldName + "》冇唔見，仲喺背包，隨時開選單 → 背包撳「裝備」換返。" : "") +
-            "刀劍槍拳吃力量，弓暗器吃敏捷；用得多熟練升，傷害跟住升。去打 3 隻沙蠍或者刀客試手，安全區出面就係。",
-            [{ label: "去試手", fn: closeDialogue }]);
-        } };
-      });
-      opts.push({ label: "遲啲先", ghost: true, fn: closeDialogue });
-      openDialogue("驛丞老馬",
-        "里正叫你嚟？江湖冇職業，六種武器任揀：刀重、劍衡、槍長、拳快、弓暗器遠程。" +
-        "我送你一把基本武器試吓，六種任揀。換咗都唔會刪你舊武器，舊嗰把會留喺背包隨時換返。之後商店有得買更好嘅，秘籍食咗要考演武先放得出。",
-        opts);
-      return;
-    }
-    openDialogue("驛丞老馬", q.stage === 13
-      ? "沙蠍會衝鋒，見到頭上「!」就閃開；刀客識遠程，埋身打佢。打夠 3 隻就去月牙泉。"
-      : "玉門關風沙大。兵器商胡三有弓、暗器同內功秘籍，懸賞榜喺安全區東邊。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  if (zone === "mingsha") {
-    if (q.stage === 14) {
-      var st = skillState("jinzhong");
-      if (!st.manual) st.manual = true;
-      if (st.layer === 0) st.layer = 1;
-      syncLegacySkills(char);
-      setStage(15);
-      persist(); renderSkills();
-      pushChat("[任務] 阿月傳授《金鐘護體》1 層。撳技能頁切到第二頁，放一次試吓。");
-      openDialogue("守泉人阿月",
-        "月牙泉日頭有白鷺蘆葦精，夜晚換夜蝠月影狼，約三分鐘一輪。我傳你《金鐘護體》：護體上限加四成兼補滿，攻擊附金，金克木。" +
-        "切去技能頁二放一次俾我睇。其他內功——吐納、紅蓮火、雪燕水——商店有秘籍，食咗要考演武。",
-        [{ label: "試放金鐘護體", fn: closeDialogue }]);
-      return;
-    }
-    openDialogue("守泉人阿月", moonNight
-      ? "而家夜晚，夜蝠會衝鋒、月影狼血厚。泉邊安全區休息吓先。"
-      : "日頭蘆葦精識施法，企遠啲打或者暈住佢。藥材商蘇婆有火功秘籍。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  if (zone === "taer") {
-    openDialogue("知客僧慧明", q.stage === 16
-      ? "雪猿力大、傀儡施法、寒鴉遠程。塔爾寺開始有人開紅打江湖人——你未學開紅之前，唔好惹蒙面人。打夠 3 隻就去華清池。"
-      : "塔爾寺清淨地，安全區唔准動手。法器商有水功、金功秘籍。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  if (zone === "huaqing") {
-    openDialogue("行宮管事", q.stage === 17
-      ? "華清黃虎喺東邊溫泉一帶，頭目級：血厚、會衝鋒、殘血發狂。開金鐘、帶夠藥先去。打贏佢，小心有人埋伏。"
-      : q.stage === 18
-        ? "蒙面人未退！開紅先打得佢哋：選單 → 角色 → 開紅掣。打贏返蘭州向里正報喜。"
-        : "華清池溫泉養人，珍寶商玉娘有各武器頂級貨同第三招秘籍。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  openDialogue(npc.def.name, "江湖路遠，小心啲。", [{ label: "告辭", fn: closeDialogue }]);
 }

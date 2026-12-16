@@ -1,4 +1,4 @@
-const VERSION='2026.12.16-batch3b-12';const CACHE="moxiang-"+VERSION;
+const VERSION='2026.12.16-batch3b-13';const CACHE="moxiang-"+VERSION;
 const CORE=["./","./index.html","./manifest.webmanifest","./css/ui.css?v="+VERSION,
 "./assets/title-poster.jpg?v="+VERSION,"./assets/title-intro.mp4?v="+VERSION,
 "./assets/title-idle.mp4?v="+VERSION,"./assets/title-base.webp?v="+VERSION];

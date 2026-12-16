@@ -1,4 +1,5 @@
 
+var mx16AchSilent = false;
 function mx16CheckAch() {
   if (!char) return;
   var m = mx16();

@@ -1638,7 +1638,10 @@ function collides(x, y, r, zone) {
   }
   if (B2_ZONES[zone]) return b2Collides(x, y, fr, zone);
   if (typeof MAP_DEFS !== "undefined" && MAP_DEFS[zone] && MAP_DEFS[zone].field) {
-    return fieldCollides(x, y, fr, MAP_DEFS[zone]);
+    // 分拆版 fieldCollides 喺 03-maps-world.js，冷開機 unstuck（02-data）
+    // 行嗰陣未定義：未就緒就當冇碰撞，mx17 初始化會再 unstuck 一次。
+    // 冇呢個守衛，存檔企喺野外圖（開封／泰山等）重入會成頁卡死。
+    return typeof fieldCollides === "function" ? fieldCollides(x, y, fr, MAP_DEFS[zone]) : false;
   }
   // 蘭州城／蘭州郊：美術物件碰撞框＋河道／池塘（lzCollides）
   return lzCollides(x, y, fr, zone);

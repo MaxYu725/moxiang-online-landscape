@@ -38,7 +38,7 @@
 </style>
 <meta name="color-scheme" content="light" />
 <meta name="theme-color" content="#171208" />
-<link rel="preload" as="image" href="assets/title-poster.jpg?v=2026.12.16-batch3b-12" fetchpriority="high" />
+<link rel="preload" as="image" href="assets/title-poster.jpg?v=2026.12.16-batch3b-13" fetchpriority="high" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -54,7 +54,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.16-batch3b-12";
+window.BUILD_VERSION = "2026.12.16-batch3b-13";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -155,7 +155,7 @@ window.BUILD_VERSION = "2026.12.16-batch3b-12";
   } catch (e) {}
 })();
 </script>
-<link rel="stylesheet" href="css/ui.css?v=2026.12.16-batch3b-12">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.16-batch3b-13">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -840,7 +840,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 /* ---------- 直屏提示／轉場：同一張水墨圖 ---------- */
 #rotate{background:#e6d7b4;color:#2b2118}
 #rotate::before{content:"";position:absolute;inset:0;
-  background:url(assets/title-base.webp?v=2026.12.16-batch3b-12) center 42%/cover no-repeat}
+  background:url(assets/title-base.webp?v=2026.12.16-batch3b-13) center 42%/cover no-repeat}
 #rotate::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(43,32,18,.10),transparent 34%,transparent 58%,rgba(43,32,18,.34))}
 #rotate>*{position:relative;z-index:2}
@@ -1114,7 +1114,7 @@ input[type=range]{accent-color:#b03a24}
 <body>
 
 <div id="mxBoot" role="status" aria-live="polite" aria-label="墨香江湖載入中">
-  <img src="assets/title-poster.jpg?v=2026.12.16-batch3b-12" alt="" fetchpriority="high" decoding="async" />
+  <img src="assets/title-poster.jpg?v=2026.12.16-batch3b-13" alt="" fetchpriority="high" decoding="async" />
   <div class="mxBootShade"></div>
   <div id="mxBootHint"><span class="port">請將手機橫放</span><span class="land">江湖載入中</span></div>
   <div id="mxBootLoad"><i></i><span id="mxBootText">水墨載入中…</span></div>
@@ -1128,7 +1128,7 @@ input[type=range]{accent-color:#b03a24}
   var text = document.getElementById("mxBootText");
   var idlePreloaded = false;
   function preloadIdle() {
-    var href = "assets/title-idle.mp4?v=2026.12.16-batch3b-12";
+    var href = "assets/title-idle.mp4?v=2026.12.16-batch3b-13";
     if (!href || idlePreloaded) return;
     idlePreloaded = true;
     var link = document.createElement("link");
@@ -1192,9 +1192,9 @@ input[type=range]{accent-color:#b03a24}
     </g>
   </svg>
   <div id="titleMedia" aria-hidden="true">
-    <img id="titlePoster" src="assets/title-poster.jpg?v=2026.12.16-batch3b-12" alt="" fetchpriority="high" decoding="async" />
-    <video id="titleIdleVideo" muted loop playsinline preload="none" poster="assets/title-poster.jpg?v=2026.12.16-batch3b-12" disablepictureinpicture></video>
-    <video id="titleIntroVideo" src="assets/title-intro.mp4?v=2026.12.16-batch3b-12" muted playsinline preload="auto" poster="assets/title-poster.jpg?v=2026.12.16-batch3b-12" disablepictureinpicture></video>
+    <img id="titlePoster" src="assets/title-poster.jpg?v=2026.12.16-batch3b-13" alt="" fetchpriority="high" decoding="async" />
+    <video id="titleIdleVideo" muted loop playsinline preload="none" poster="assets/title-poster.jpg?v=2026.12.16-batch3b-13" disablepictureinpicture></video>
+    <video id="titleIntroVideo" src="assets/title-intro.mp4?v=2026.12.16-batch3b-13" muted playsinline preload="auto" poster="assets/title-poster.jpg?v=2026.12.16-batch3b-13" disablepictureinpicture></video>
   </div>
   <div id="titleLoad" role="status" aria-live="polite"><i></i><span id="titleLoadText">影片背景載入中…</span></div>
   <button id="titleEnterBtn" class="titleBtn" type="button" aria-label="進入遊戲">進入遊戲</button>
@@ -1536,16 +1536,16 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
   </svg>全屏</button>
 <div id="toast" class="hidden" role="status"></div>
 
-<script defer src="art/batch1-lanzhou.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="js/01-core.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="js/02-data.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="js/04-combat.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.16-batch3b-12"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.16-batch3b-12"></script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="js/01-core.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="js/02-data.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="js/04-combat.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.16-batch3b-13"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.16-batch3b-13"></script>
 
 </body>
 </html>

@@ -1,4 +1,88 @@
 
+function talkGuide(npc) {
+  var q = char.quest;
+  if (zone === "yumen") {
+    if (q.stage <= 12) {
+      var freeGear = { blade: "wood_sword", sword: "sword_wood", spear: "spear_wood",
+        fist: "fist_cloth", bow: "bow_basic", dart: "dart_basic" };
+      var opts = WEAPON_ORDER.map(function (wt) {
+        var gearId = freeGear[wt];
+        return { label: "揀" + WEAPON_TYPES[wt].name + "（免費試用）", fn: function () {
+          var oldGear = equippedGear(char, "weapon");
+          var oldName = oldGear ? gearDisplayName(oldGear) : null;
+          if (!char.gear.some(function (g) { return g.def === gearId; })) {
+            var g = makeGear(gearId); char.gear.push(g); char.equipped.weapon = g.uid;
+          } else {
+            var owned = char.gear.filter(function (g) { return g.def === gearId; })[0];
+            char.equipped.weapon = owned.uid;
+          }
+          char.quest.kills = 0;
+          setStage(13);
+          hudCache = ""; persist(); renderHud(); renderSkills();
+          pushChat("[任務] 第三章：已換" + WEAPON_TYPES[wt].name + "，技能頁一自動換招。" +
+            (oldName && oldGear.uid !== char.equipped.weapon
+              ? "舊武器《" + oldName + "》仲喺背包，開選單 → 背包撳「裝備」就換得返。" : "") +
+            "打倒沙蠍／刀客 3 隻。");
+          openDialogue("驛丞老馬",
+            "好，拎住把" + WEAPON_TYPES[wt].name + "。記住：換武器就換招式，技能頁一自動跟住；" +
+            (oldName && oldGear.uid !== char.equipped.weapon
+              ? "你之前把《" + oldName + "》冇唔見，仲喺背包，隨時開選單 → 背包撳「裝備」換返。" : "") +
+            "刀劍槍拳吃力量，弓暗器吃敏捷；用得多熟練升，傷害跟住升。去打 3 隻沙蠍或者刀客試手，安全區出面就係。",
+            [{ label: "去試手", fn: closeDialogue }]);
+        } };
+      });
+      opts.push({ label: "遲啲先", ghost: true, fn: closeDialogue });
+      openDialogue("驛丞老馬",
+        "里正叫你嚟？江湖冇職業，六種武器任揀：刀重、劍衡、槍長、拳快、弓暗器遠程。" +
+        "我送你一把基本武器試吓，六種任揀。換咗都唔會刪你舊武器，舊嗰把會留喺背包隨時換返。之後商店有得買更好嘅，秘籍食咗要考演武先放得出。",
+        opts);
+      return;
+    }
+    openDialogue("驛丞老馬", q.stage === 13
+      ? "沙蠍會衝鋒，見到頭上「!」就閃開；刀客識遠程，埋身打佢。打夠 3 隻就去月牙泉。"
+      : "玉門關風沙大。兵器商胡三有弓、暗器同內功秘籍，懸賞榜喺安全區東邊。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  if (zone === "mingsha") {
+    if (q.stage === 14) {
+      var st = skillState("jinzhong");
+      if (!st.manual) st.manual = true;
+      if (st.layer === 0) st.layer = 1;
+      syncLegacySkills(char);
+      setStage(15);
+      persist(); renderSkills();
+      pushChat("[任務] 阿月傳授《金鐘護體》1 層。撳技能頁切到第二頁，放一次試吓。");
+      openDialogue("守泉人阿月",
+        "月牙泉日頭有白鷺蘆葦精，夜晚換夜蝠月影狼，約三分鐘一輪。我傳你《金鐘護體》：護體上限加四成兼補滿，攻擊附金，金克木。" +
+        "切去技能頁二放一次俾我睇。其他內功——吐納、紅蓮火、雪燕水——商店有秘籍，食咗要考演武。",
+        [{ label: "試放金鐘護體", fn: closeDialogue }]);
+      return;
+    }
+    openDialogue("守泉人阿月", moonNight
+      ? "而家夜晚，夜蝠會衝鋒、月影狼血厚。泉邊安全區休息吓先。"
+      : "日頭蘆葦精識施法，企遠啲打或者暈住佢。藥材商蘇婆有火功秘籍。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  if (zone === "taer") {
+    openDialogue("知客僧慧明", q.stage === 16
+      ? "雪猿力大、傀儡施法、寒鴉遠程。塔爾寺開始有人開紅打江湖人——你未學開紅之前，唔好惹蒙面人。打夠 3 隻就去華清池。"
+      : "塔爾寺清淨地，安全區唔准動手。法器商有水功、金功秘籍。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  if (zone === "huaqing") {
+    openDialogue("行宮管事", q.stage === 17
+      ? "華清黃虎喺東邊溫泉一帶，頭目級：血厚、會衝鋒、殘血發狂。開金鐘、帶夠藥先去。打贏佢，小心有人埋伏。"
+      : q.stage === 18
+        ? "蒙面人未退！開紅先打得佢哋：選單 → 角色 → 開紅掣。打贏返蘭州向里正報喜。"
+        : "華清池溫泉養人，珍寶商玉娘有各武器頂級貨同第三招秘籍。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  openDialogue(npc.def.name, "江湖路遠，小心啲。", [{ label: "告辭", fn: closeDialogue }]);
+}
 function talkYanwu() {
   var q = char.quest;
   if (q.stage === 4) {
@@ -4192,37 +4276,4 @@ function m6OnKill(mon) {
   if (mon.type === "dwarf" && m.ch5 === 9) {
     m6Ch5Advance(10, "矮人校尉敗咗！返鄭州比武場贏一場，證明實力。");
   }
-}
-function m6OnArrive(z) {
-  if (!char) return;
-  m6EnsureHeroes(z);
-  ensurePartyRuntime();
-  // 隊友跟住傳送，企返身邊陣位附近
-  Object.keys(partyRuntime.members).forEach(function (id, i) {
-    var rt = partyRuntime.members[id];
-    rt.x = player.x - 80 - i * 44; rt.y = player.y + 46 + (i % 2) * 34;
-    if (isSafeHere()) rt.hp = companionMaxHp(m6().party.filter(function (p) { return p.id === id; })[0] || { id: id, lv: 1 });
-  });
-  partyRuntime.guards = [];
-  partyRuntime.guardWarned = false;
-  if (isSafeHere() && char.infamy >= 60) {
-    showToast("紅名入城！捕快嚟緊，商店唔做你生意，快啲洗名", 4200);
-    pushChat("[江湖] 紅名入安全區：官府捕快追捕中，商店拒絕交易。洗名丹或者鄭州知府可以洗名。");
-  } else if (isSafeHere() && char.infamy >= 20) {
-    pushChat("[江湖] 黃名入城，惡名 " + Math.floor(char.infamy) + "，喺安全區慢慢退，唔好再殺人。");
-  }
-  var m = m6();
-  if (m.ch5 === 0 && char.level >= 18 && z === "zhengzhou") {
-    m6Ch5Advance(1, "到鄭州啦，去府衙搵知府。");
-  }
-  renderTracker();
-}
-function m6NpcMark(npc) {
-  if (!char) return null;
-  var m = m6();
-  if (npc.role === "guide" && zone === "zhengzhou" && (m.ch5 === 1 || m.ch5 === 13)) return m.ch5 === 13 ? "?" : "!";
-  if (npc.role === "party" && m.ch5 === 2) return "!";
-  if (npc.role === "duel" && m.ch5 === 10) return "!";
-  if (npc.role === "quest" && char.quest.stage >= 20 && m.ch5 === 0 && char.level >= 18) return "!";
-  return null;
 }
