@@ -1,2349 +1,4 @@
 
-var mx16AchSilent = false;
-function mx16CheckAch() {
-  if (!char) return;
-  var m = mx16();
-  var newly = [];
-  MX16_ACH.forEach(function (ach) {
-    if (m.ach[ach.id]) return;
-    var cur = 0;
-    try { cur = ach.get(); } catch (e) { cur = 0; }
-    if (cur >= ach.need) {
-      m.ach[ach.id] = todayStr();
-      newly.push(ach);
-    }
-  });
-  if (!newly.length) return;
-  newly.forEach(function (ach) {
-    char.silver += 1000; char.skillPoints += 20;
-    pushChat("[成就] 「" + ach.name + "」達成，解鎖稱號「" + ach.title +
-      "」（銀兩 +1000、技能點 +20）。去角色頁「江湖志」裝備稱號。");
-  });
-  if (!mx16AchSilent)
-    showToast("成就達成：「" + newly[0].name + "」稱號「" + newly[0].title + "」", 4600);
-  else if (newly.length)
-    showToast("江湖志更新：解鎖咗 " + newly.length + " 個成就稱號，去角色頁睇。", 4600);
-  sfx("level");
-  persist(); renderHud();
-  if (panelOpen) renderPanel();
-}
-function mx16EquippedTitle() {
-  var m = mx16();
-  if (!m || !m.title || !m.ach[m.title]) return null;
-  var ach = MX16_ACH.filter(function (a) { return a.id === m.title; })[0];
-  return ach ? ach.title : null;
-}
-var mx16OrigDrawNameTag = drawNameTag;
-drawNameTag = function (ctx2, x, y, text, color, priority, force) {
-  var title = char ? mx16EquippedTitle() : null;
-  var isPlayer = title && Math.abs(x - player.x) < 2 &&
-    text.indexOf(char.name + " Lv.") >= 0;
-  if (!isPlayer) return mx16OrigDrawNameTag(ctx2, x, y, text, color, priority, force);
-  var out = mx16OrigDrawNameTag(ctx2, x, y - 24, text, color, priority, force);
-  ctx2.save();
-  ctx2.font = "900 14px 'Noto Serif TC','Songti TC',serif";
-  ctx2.textAlign = "center"; ctx2.textBaseline = "middle";
-  var w = ctx2.measureText(title).width + 22;
-  ctx2.fillStyle = "rgba(43,33,24,.88)";
-  ctx2.strokeStyle = "#d9a441"; ctx2.lineWidth = 1.6;
-  rr(ctx2, x - w / 2, y - 20, w, 20, 10); ctx2.fill(); ctx2.stroke();
-  ctx2.fillStyle = "#ffe9a8";
-  ctx2.fillText(title, x, y - 9);
-  ctx2.restore();
-  return out;
-};
-// ---- 探索度：各地圖地標打卡 ----
-var MX16_LANDMARKS = {
-  city: [["蘭州城門", 430, 820], ["鐵匠鋪前", 525, 1250], ["聽雨茶館", 2050, 850]],
-  wild: [["北門官道", 1162, 300], ["圓池南岸", 416, 1240], ["野狼嶺", 1850, 1050]],
-  yumen: [["玉門驛站", 430, 820], ["大漠驛道", 1250, 800], ["烽火台下", 2020, 520]],
-  mingsha: [["泉邊茶寮", 430, 820], ["鳴沙山脊", 1250, 800], ["月牙泉畔", 1650, 845]],
-  taer: [["塔爾寺山門", 430, 820], ["經幡坡", 1250, 800], ["大金瓦殿前", 1950, 950]],
-  huaqing: [["華清行宮", 430, 820], ["溫泉徑", 1250, 800], ["飛霜殿前", 1650, 905]],
-  zhengzhou: [["知府衙門", 430, 820], ["鄭州市集", 1250, 800], ["比武場", 1950, 950]],
-  huanghe: [["黃河渡口", 430, 820], ["黃河棧橋", 1250, 800], ["東岸漁村", 1950, 950]],
-  qinling: [["守陵營", 430, 820], ["兵俑坑", 1250, 800], ["陵墓深處", 1950, 950]],
-  longmen: [["石窟入口", 430, 820], ["伊水河畔", 1250, 950], ["盧舍那大佛前", 1950, 950]],
-  mogao: [["守窟人營", 430, 820], ["壁畫長廊", 1250, 800], ["九層樓下", 1950, 950]],
-  shaolin: [["少林山門", 430, 820], ["木人巷", 1250, 800], ["達摩洞前", 1950, 950]],
-  kaifeng: [["開封府衙", 430, 820], ["化境台", 880, 800], ["開封夜市", 1950, 950]],
-  taishan: [["山腳驛站", 430, 820], ["十八盤", 1250, 800], ["封禪台", 1950, 950]],
-  baima: [["白馬寺山門", 430, 820], ["齊雲塔下", 1250, 800], ["佛光林", 1950, 950]],
-  nandaihe: [["南戴河漁港", 430, 820], ["望海樓", 1250, 800], ["渤海潮頭", 1950, 1050]]
-};
-function mx16CheckExplore() {
-  if (!char || dead || towerState) return;
-  var marks = MX16_LANDMARKS[zone];
-  if (!marks) return;
-  var m = mx16();
-  if (!Array.isArray(m.explore[zone])) m.explore[zone] = [];
-  marks.forEach(function (mark, idx) {
-    if (m.explore[zone].indexOf(idx) >= 0) return;
-    var dx = player.x - mark[1], dy = player.y - mark[2];
-    if (dx * dx + dy * dy > 150 * 150) return;
-    m.explore[zone].push(idx);
-    var route = ROUTE_ZONES.indexOf(zone);
-    var silver = 120 + Math.max(0, route) * 40;
-    char.silver += silver; char.skillPoints += 5;
-    mx16Daily().life++;
-    mx16GuildChain().life++;
-    pushChat("[探索] 地標打卡：" + MAP_DEFS[zone].name + "・" + mark[0] +
-      "（" + m.explore[zone].length + "/3）。銀兩 +" + silver + "、技能點 +5。");
-    showToast("探索打卡：" + mark[0] + "（" + MAP_DEFS[zone].name + " " +
-      m.explore[zone].length + "/3）", 3800);
-    addFloater(player.x, player.y - 110, "探索打卡 · " + mark[0], "#8fe388", 22);
-    sfx("coin");
-    persist(); renderHud();
-    mx16CheckAch();
-  });
-}
-var mx16OrigMapHtml = mxMapHtml;
-mxMapHtml = function () {
-  var html = mx16OrigMapHtml();
-  var m = mx16();
-  var total = mx16ExploreCount();
-  var sel = (typeof mxMapSel !== "undefined" && mxMapSel) || zone;
-  var marks = MX16_LANDMARKS[sel] || [];
-  var got = (m && Array.isArray(m.explore[sel])) ? m.explore[sel] : [];
-  var extra = '<div class="mx16Strip"><span class="k">探索度</span><span class="v">' +
-    total + "/48 地標</span><span>" +
-    (MAP_DEFS[sel] ? MAP_DEFS[sel].name : sel) + "：" +
-    marks.map(function (mark, idx) {
-      return (got.indexOf(idx) >= 0 ? "✓ " : "○ ") + mark[0];
-    }).join(" · ") + "</span></div>";
-  var wrapMarker = '<div class="mxMapWrap">';
-  if (html.indexOf(wrapMarker) >= 0) return html.replace(wrapMarker, extra + wrapMarker);
-  var detailMarker = '<div class="mxCard mxMapDetail">';
-  if (html.indexOf(detailMarker) >= 0) return html.replace(detailMarker, extra + detailMarker);
-  return html + extra;
-};
-// ---- 釣魚／採藥小互動 ----
-var MX16_LIFE_SPOTS = {
-  city: [{ kind: "herb", name: "城內藥圃", x: 700, y: 1220 }],
-  wild: [{ kind: "fish", name: "圓池南岸釣魚", x: 416, y: 1255 },
-         { kind: "herb", name: "野外藥圃", x: 790, y: 830 }],
-  mingsha: [{ kind: "fish", name: "月牙泉邊釣魚", x: 1650, y: 845 },
-            { kind: "herb", name: "泉邊藥圃", x: 790, y: 830 }],
-  huaqing: [{ kind: "fish", name: "溫泉池邊釣魚", x: 1650, y: 905 },
-            { kind: "herb", name: "行宮藥圃", x: 790, y: 830 }],
-  huanghe: [{ kind: "fish", name: "渡口釣魚", x: 1050, y: 920 },
-            { kind: "herb", name: "河畔藥圃", x: 790, y: 830 }],
-  longmen: [{ kind: "fish", name: "伊水河畔釣魚", x: 1250, y: 970 },
-            { kind: "herb", name: "石窟藥圃", x: 790, y: 830 }],
-  nandaihe: [{ kind: "fish", name: "海邊釣魚", x: 1950, y: 1070 },
-             { kind: "herb", name: "漁港藥圃", x: 790, y: 830 }]
-};
-["yumen", "taer", "zhengzhou", "qinling", "mogao", "shaolin", "kaifeng",
- "taishan", "baima"].forEach(function (z) {
-  MX16_LIFE_SPOTS[z] = [{ kind: "herb", name: "藥圃採藥", x: 790, y: 830 }];
-});
-function mx16NearLifeSpot() {
-  if (!char || dead || towerState || panelOpen || dlgOpen || mx16LifeOpen) return null;
-  var spots = MX16_LIFE_SPOTS[zone] || [];
-  for (var i = 0; i < spots.length; i++) {
-    var s = spots[i];
-    var dx = player.x - s.x, dy = player.y - s.y;
-    if (dx * dx + dy * dy < 140 * 140) return s;
-  }
-  return null;
-}
-function mx16LifeBtn() {
-  var btn = document.getElementById("mxLifeBtn");
-  if (!btn) {
-    btn = document.createElement("button");
-    btn.id = "mxLifeBtn"; btn.type = "button"; btn.className = "hidden";
-    btn.addEventListener("click", function () {
-      var spot = mx16NearLifeSpot();
-      if (spot) mx16OpenLifeGame(spot);
-    });
-    document.body.appendChild(btn);
-  }
-  var spot = mx16NearLifeSpot();
-  var heroBtn = document.getElementById("mxHeroBtn");
-  var heroShown = heroBtn && !heroBtn.classList.contains("hidden");
-  if (spot && !heroShown) {
-    var cd = (mx16SpotCd[zone + ":" + spot.kind] || 0) - Date.now();
-    btn.textContent = cd > 0
-      ? spot.name + "（休息 " + Math.ceil(cd / 1000) + " 秒）"
-      : (spot.kind === "fish" ? "釣魚" : "採藥") + " · " + spot.name;
-    btn.classList.remove("hidden");
-  } else btn.classList.add("hidden");
-}
-function mx16OpenLifeGame(spot) {
-  var cdKey = zone + ":" + spot.kind;
-  if ((mx16SpotCd[cdKey] || 0) > Date.now()) {
-    showToast("呢個位啱啱用完，等一陣先有收穫。", 3000);
-    return;
-  }
-  mx16LifeOpen = true;
-  dlgOpen = true;
-  document.body.classList.add("dialogue-open");
-  var wrap = document.createElement("div");
-  wrap.id = "mxLifeGame";
-  var greenL = 38, greenW = 24, perfectL = 47, perfectW = 6;
-  wrap.innerHTML = '<div class="card" role="dialog" aria-label="' + spot.name + '">' +
-    "<h2>" + spot.name + "</h2>" +
-    '<div class="cardSub">指針掃過嚟，撳「出手」停喺綠區收穫 ×2，金區完美 ×3' +
-    (spot.kind === "fish" ? "，仲有機會釣到河珠" : "") + "。</div>" +
-    '<div class="mxLifeBar"><div class="zone" style="left:' + greenL + "%;width:" +
-    greenW + '%"></div><div class="perfect" style="left:' + perfectL + "%;width:" +
-    perfectW + '%"></div><div class="needle" id="mxLifeNeedle" style="left:0%"></div></div>' +
-    '<div style="display:flex;gap:calc(var(--u)*8px);justify-content:flex-end">' +
-    '<button type="button" class="mxChip" id="mxLifeCancel">唔玩住</button>' +
-    '<button type="button" class="mxChip on" id="mxLifeGo">出手！</button></div></div>';
-  document.body.appendChild(wrap);
-  var needle = wrap.querySelector("#mxLifeNeedle");
-  var pos = 0, dir = 1, last = performance.now(), raf = 0, done = false;
-  function step(now) {
-    if (done) return;
-    var dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    pos += dir * dt * 95;
-    if (pos > 100) { pos = 100; dir = -1; }
-    if (pos < 0) { pos = 0; dir = 1; }
-    needle.style.left = pos + "%";
-    raf = requestAnimationFrame(step);
-  }
-  raf = requestAnimationFrame(step);
-  function finish(result) {
-    if (done) return;
-    done = true;
-    cancelAnimationFrame(raf);
-    wrap.remove();
-    mx16LifeOpen = false;
-    dlgOpen = false;
-    document.body.classList.remove("dialogue-open");
-    if (result === null) return;
-    mx16SpotCd[cdKey] = Date.now() + 45000;
-    var m = mx16();
-    var perfect = pos >= perfectL && pos <= perfectL + perfectW;
-    var good = pos >= greenL && pos <= greenL + greenW;
-    var n = perfect ? 3 : good ? 2 : 1;
-    if (spot.kind === "fish") {
-      addMat("river_fish", n);
-      m.stats.fish++;
-      var pearl = perfect && Math.random() < 0.45;
-      if (pearl) addMat("pearl", 1);
-      pushChat("[生活] 釣魚" + (perfect ? "完美時機" : good ? "成功" : "勉強") +
-        "：河魚 ×" + n + (pearl ? "，仲釣到河珠 ×1！" : "。"));
-      showToast((perfect ? "完美！" : good ? "釣到喇" : "勉強釣到") + " 河魚 ×" + n +
-        (pearl ? " + 河珠" : ""), 3800);
-      addFloater(player.x, player.y - 110, "河魚 ×" + n, "#7ac7f2", 22);
-    } else {
-      addMat("herb", n);
-      m.stats.herb++;
-      var bonus = perfect && Math.random() < 0.4;
-      if (bonus) addMat("luck_jade", 1);
-      pushChat("[生活] 採藥" + (perfect ? "完美時機" : good ? "成功" : "勉強") +
-        "：藥草 ×" + n + (bonus ? "，仲執到氣運玉 ×1！" : "。"));
-      showToast((perfect ? "完美！" : good ? "採到喇" : "勉強採到") + " 藥草 ×" + n +
-        (bonus ? " + 氣運玉" : ""), 3800);
-      addFloater(player.x, player.y - 110, "藥草 ×" + n, "#8fe388", 22);
-    }
-    m.stats.life++;
-    mx16Daily().life++;
-    mx16GuildChain().life++;
-    sfx("coin");
-    persist(); renderHud();
-    mx16CheckAch();
-  }
-  wrap.querySelector("#mxLifeGo").addEventListener("click", function () { finish(true); });
-  wrap.querySelector("#mxLifeCancel").addEventListener("click", function () { finish(null); });
-}
-// ---- 江湖志分頁（角色頁） ----
-function mx16LifeHtml() {
-  var m = mx16();
-  var title = mx16EquippedTitle();
-  var html = '<div class="mx16Strip"><span class="k">而家稱號</span><span class="v">' +
-    (title || "未裝備") + "</span><span>稱號顯示喺名牌下面。成就 " +
-    Object.keys(m.ach).length + "/" + MX16_ACH.length + " · 探索 " +
-    mx16ExploreCount() + "/48 地標 · 釣魚 " + m.stats.fish + " 次 · 採藥 " +
-    m.stats.herb + " 次 · 最高連擊 " + m.stats.comboBest + "</span></div>";
-  html += '<div class="mx16TitleRow">' +
-    '<button type="button" class="mxChip' + (!title ? " on" : "") +
-    '" data-mx16title="">唔用稱號</button>';
-  MX16_ACH.forEach(function (ach) {
-    if (!m.ach[ach.id]) return;
-    html += '<button type="button" class="mxChip' + (m.title === ach.id ? " on" : "") +
-      '" data-mx16title="' + ach.id + '">' + ach.title + "</button>";
-  });
-  html += "</div>";
-  html += '<div style="margin-top:calc(var(--u)*9px);font-weight:900;color:#8a5a10">成就</div>' +
-    '<div class="mx16Grid" style="margin-top:calc(var(--u)*5px)">';
-  MX16_ACH.forEach(function (ach) {
-    var done = !!m.ach[ach.id];
-    var cur = 0;
-    try { cur = ach.get(); } catch (e) { cur = 0; }
-    html += '<div class="mx16Card' + (done ? " done" : "") + '"><div class="t">' +
-      ach.name + (done ? " ✓" : "") + '</div><div class="d">' + ach.unit + " " +
-      Math.min(cur, ach.need) + "/" + ach.need + " · 稱號「" + ach.title + "」" +
-      (done ? "（" + m.ach[ach.id] + " 達成）" : "") + "</div></div>";
-  });
-  html += "</div>";
-  html += '<div style="margin-top:calc(var(--u)*9px);font-weight:900;color:#8a5a10">探索度（每圖 3 地標，行近自動打卡）</div>' +
-    '<div class="mx16Grid" style="margin-top:calc(var(--u)*5px)">';
-  ROUTE_ZONES.forEach(function (z) {
-    var marks = MX16_LANDMARKS[z] || [];
-    var got = Array.isArray(m.explore[z]) ? m.explore[z] : [];
-    html += '<div class="mx16Card' + (got.length >= 3 ? " done" : "") + '"><div class="t">' +
-      MAP_DEFS[z].name + " " + got.length + '/3</div><div class="d">' +
-      marks.map(function (mark, idx) {
-        return (got.indexOf(idx) >= 0 ? "✓ " : "○ ") + mark[0];
-      }).join(" · ") + "</div></div>";
-  });
-  html += "</div>";
-  var spots = MX16_LIFE_SPOTS[zone] || [];
-  html += '<div class="mx16Strip"><span class="k">江湖生活</span><span>' +
-    (spots.length
-      ? "而家喺" + MAP_DEFS[zone].name + "，行近" +
-        spots.map(function (s) { return s.name; }).join("／") + "就有掣玩時機條。"
-      : "去河邊／池邊釣魚、藥圃採藥，行近就有掣。") +
-    "河魚同藥草可以賣、送隊友、交幫會日常鏈。</span></div>";
-  return html;
-}
-
-// ---- 計數鉤子：打怪／打造／懸賞／移動 ----
-var mx16OrigKillMonster = killMonster;
-killMonster = function (m) {
-  var wasDead = m.dead;
-  var out = mx16OrigKillMonster(m);
-  if (!char || wasDead || !m.dead || m.mx16Counted) return out;
-  m.mx16Counted = true;
-  if (m.duelist || zone === "arena" && !m.tower) { mx16CheckAch(); return out; }
-  var m16 = mx16();
-  m16.stats.kills++;
-  if (m.boss) m16.stats.boss++;
-  if (!m.tower && !m.jianghu) {
-    mx16Daily().kills++;
-    mx16GuildChain().kills++;
-  }
-  if (char.m6 && activeParty().length && !m.tower) {
-    activeParty().forEach(function (member) {
-      var c = mx16Comp(member.id);
-      c.killCount = (c.killCount || 0) + 1;
-      if (c.killCount % 15 === 0 && c.favor < 100) {
-        c.favor++;
-        if (c.favor === 30 || c.favor === 80) {
-          var def = companionDef(member.id);
-          pushChat("[隊友] " + def.name + " 好感升到 " + c.favor + "，專屬被動解鎖！");
-          showToast(def.name + " 好感 " + c.favor + "，被動解鎖", 4200);
-        }
-      }
-    });
-  }
-  if (m.worldBoss) {
-    var frac = m.maxHp ? (m16.wbContrib || 0) / m.maxHp : 0;
-    var grade = frac >= 0.6 ? "甲" : frac >= 0.35 ? "乙" : frac >= 0.15 ? "丙" : "丁";
-    var silver = grade === "甲" ? 9000 : grade === "乙" ? 5500 : grade === "丙" ? 3000 : 1200;
-    var skill = grade === "甲" ? 160 : grade === "乙" ? 100 : grade === "丙" ? 55 : 25;
-    char.silver += silver; char.skillPoints += skill;
-    if (grade === "甲" || grade === "乙") addMat("enh3", 1);
-    if (grade === "甲") addMat("luck_jade", 1);
-    pushChat("[江湖] BOSS 貢獻評級：" + grade + "等（你打咗約 " +
-      Math.round(frac * 100) + "% 血量）。額外獎勵：銀兩 +" + silver +
-      " 文、技能點 +" + skill +
-      (grade === "甲" || grade === "乙" ? "、三級強化石 ×1" : "") +
-      (grade === "甲" ? "、氣運玉 ×1" : "") + "。");
-    showToast("BOSS 貢獻 " + grade + "等獎勵到手", 4600);
-    m16.wbContrib = 0;
-  }
-  mx16ComboT = Math.max(mx16ComboT, 2);
-  mx16CheckAch();
-  return out;
-};
-var mx16OrigNoteCraft = noteCraftAction;
-noteCraftAction = function () {
-  mx16OrigNoteCraft();
-  if (!char) return;
-  mx16GuildChain().craft++;
-  mx16CheckAch();
-};
-var mx16OrigHandInBounty = handInBounty;
-handInBounty = function () {
-  var before = char && char.bounty ? char.bounty.completions || 0 : 0;
-  var out = mx16OrigHandInBounty();
-  var after = char && char.bounty ? char.bounty.completions || 0 : 0;
-  if (char && after > before) {
-    mx16Daily().bounty++;
-    if (mx16DailyReady())
-      showToast("每日任務鏈完成晒，去任務頁「每日」領獎勵箱。", 4600);
-  }
-  return out;
-};
-var mx16OrigTravelTo = travelTo;
-travelTo = function (z, x, y, reason) {
-  var out = mx16OrigTravelTo(z, x, y, reason);
-  mx16ComboN = 0; mx16ComboMarks = {}; mx16ComboPill();
-  setTimeout(mx16CheckExplore, 350);
-  return out;
-};
-// ---- 每幀 tick：塔頭目機制／連擊衰減／預告／探索／生活掣 ----
-function mx16Tick(dt) {
-  if (!char || dead) return;
-  // 連擊衰減
-  if (mx16ComboN > 0) {
-    mx16ComboT -= dt;
-    if (mx16ComboT <= 0) {
-      mx16ComboN = 0; mx16ComboMarks = {};
-      mx16ComboPill();
-    }
-  }
-  // 合擊充能：陣法企啱位（三人版一位企啱都充，兩位充得更快）
-  if (zone !== "arena" && char.m6 && activeParty().length && mx16ComboCharge < 100) {
-    var fs = formationStatus();
-    if (fs.active && fs.inPos >= 1)
-      mx16ComboCharge = Math.min(100, mx16ComboCharge + dt * (fs.inPos >= 2 ? 2.6 : 1.8));
-  }
-  // 醫者好感 80 被動：定期回血
-  mx16HealAcc += dt;
-  if (mx16HealAcc >= 6) {
-    mx16HealAcc = 0;
-    var hasHealer = char.m6 && char.m6.party.some(function (member) {
-      var def = companionDef(member.id);
-      return def && def.role === "heal" && mx16Comp(member.id).favor >= 80 &&
-        partyRuntime.members[member.id] && partyRuntime.members[member.id].hp > 0;
-    });
-    if (hasHealer && zone !== "arena") {
-      var d = derived(char);
-      if (char.hp < d.maxHp) {
-        char.hp = Math.min(d.maxHp, char.hp + d.maxHp * 0.03);
-        addFloater(player.x, player.y - 96, "隊友療傷", "#8fe388", 18);
-        renderHud();
-      }
-    }
-  }
-  // 試煉塔頭目機制
-  if (towerState) {
-    monsters.forEach(function (m) {
-      if (!m.tower || !m.boss || m.dead || !m.mx16Mech) return;
-      var mech = m.mx16Mech;
-      if (mech.summon) {
-        [0.66, 0.33].forEach(function (th) {
-          if (m.hp / m.maxHp <= th && !m.mx16Summoned[th]) {
-            m.mx16Summoned[th] = true;
-            var type = towerMonsterType(Math.max(1, m.towerFloor - 1));
-            var base = MONSTER_TYPES[type];
-            for (var i = 0; i < 2; i++) {
-              var minion = monster(8100 + m.towerFloor * 10 + i +
-                (th === 0.33 ? 5 : 0), type,
-                m.x + (i ? 190 : -190), m.y + 60, {
-                  name: "試煉塔・" + base.name, lv: 24 + m.towerFloor * 2,
-                  hp: Math.round(m.maxHp * 0.16), atk: Math.round(m.atk * 0.55),
-                  aggro: true, aggroRange: 9999, exp: 0, speed: base.speed
-                });
-              minion.tower = true; minion.towerFloor = m.towerFloor;
-              minion.silverMin = 0; minion.silverMax = 0; minion.skillPts = 0;
-              monsters.push(minion);
-            }
-            pushChat("[試煉塔] 頭目召喚小怪！清晒先過到層。");
-            showToast("頭目召喚小怪！", 3600);
-            sfx("gong");
-          }
-        });
-      }
-      if (mech.charge) {
-        if (m.mx16Telegraph) {
-          m.mx16Telegraph.t -= dt;
-          if (m.mx16Telegraph.t <= 0) {
-            var t = m.mx16Telegraph;
-            m.mx16Telegraph = null;
-            var dx = player.x - t.x, dy = player.y - t.y;
-            if (dx * dx + dy * dy < t.r * t.r) {
-              damagePlayer(Math.round(m.atk * 1.7));
-              addFloater(player.x, player.y - 120, "蓄力重擊命中！", "#ff7a5a", 26);
-              if (settings.screenShake) mx16Shake = 12;
-            } else {
-              addFloater(t.x, t.y - 60, "避開咗重擊", "#8fe388", 20);
-            }
-            sfx("hit");
-          }
-        } else {
-          m.mx16ChargeCd -= dt;
-          var dist = Math.hypot(player.x - m.x, player.y - m.y);
-          if (m.mx16ChargeCd <= 0 && dist < 520) {
-            m.mx16ChargeCd = 11;
-            m.mx16Telegraph = { x: player.x, y: player.y, r: 135, t: 1.25 };
-            addFloater(m.x, m.y - 150, "蓄力重擊！紅圈行開", "#ff7a5a", 24);
-            sfx("gong");
-          }
-        }
-      }
-    });
-  }
-  // 世界 BOSS 三分鐘預告（講明弱點）
-  if (char.level >= 30 && zone !== "arena" && !isSafeHere()) {
-    if (m7Runtime.worldBossT > 300) mx16WbWarned180 = false;
-    if (m7Runtime.worldBossT <= 180 && m7Runtime.worldBossT > 60 && !mx16WbWarned180 &&
-        !monsters.some(function (mm) { return mm.worldBoss && !mm.dead; })) {
-      mx16WbWarned180 = true;
-      pushChat("[江湖] 風聲：黑姬影將約三分鐘後現身，今次弱點五行係" +
-        ELEMENTS[mx16CounterEl(mx16NextWbEl)].name + "，預備定相剋招式破盾。");
-      showToast("江湖 BOSS 約 3 分鐘後現身 · 弱點：" +
-        ELEMENTS[mx16CounterEl(mx16NextWbEl)].name, 4600);
-    }
-  }
-  // 節流檢查：探索打卡 + 生活掣 + 合擊掣
-  mx16TickAcc += dt;
-  if (mx16TickAcc >= 0.35) {
-    mx16TickAcc = 0;
-    mx16CheckExplore();
-    mx16LifeBtn();
-    mx16ComboBtn();
-    mx16CheckAch();
-    monsters.forEach(function (m) { if (!m.dead) m.mx16Counted = false; });
-  }
-}
-var mx16OrigM7Tick = m7Tick;
-m7Tick = function (dt) {
-  mx16OrigM7Tick(dt);
-  mx16Tick(dt);
-};
-// ---- Buff 條附加：套裝／旗幟／每日箱 ----
-var mx16OrigBuffPills = m7BuffPills;
-m7BuffPills = function () {
-  var html = mx16OrigBuffPills();
-  if (!char) return html;
-  var fx = mx16WornSetFx();
-  if (fx && fx.count >= 5)
-    html += '<span class="buffPill">' + fx.setName + " 5 件 · " + fx.name + "</span>";
-  var guild = m7().guild;
-  if (guild) {
-    var g = mx16GuildChain();
-    if (g.flagLv > 1)
-      html += '<span class="buffPill">旗幟 ' + g.flagLv + " 級</span>";
-  }
-  if (mx16DailyReady())
-    html += '<span class="buffPill">每日獎勵箱可領</span>';
-  return html;
-};
-// ---- 設定頁：命中停頓／震屏開關 + 本輪深化說明 ----
-function mx16EnsureSettingsRows() {
-  if (document.getElementById("swHitStop")) return;
-  var anchor = document.getElementById("swDamage");
-  if (!anchor) return;
-  var row = anchor.closest(".row") || anchor.parentElement;
-  if (!row || !row.parentElement) return;
-  var html =
-    '<div class="row"><div><div class="lab">命中停頓</div>' +
-    '<div class="desc">技能／擊殺頭目時短暫慢動作，打擊感更實在</div></div>' +
-    '<button id="swHitStop" class="switch" type="button" role="switch" aria-checked="true" aria-label="命中停頓"><i></i></button></div>' +
-    '<div class="row"><div><div class="lab">震屏</div>' +
-    '<div class="desc">打頭目／受重擊時畫面輕震</div></div>' +
-    '<button id="swShake" class="switch" type="button" role="switch" aria-checked="true" aria-label="震屏"><i></i></button></div>';
-  row.insertAdjacentHTML("afterend", html);
-  document.getElementById("swHitStop").addEventListener("click", function () {
-    updateSettings({ hitStop: !settings.hitStop });
-  });
-  document.getElementById("swShake").addEventListener("click", function () {
-    updateSettings({ screenShake: !settings.screenShake });
-  });
-  var sec = document.getElementById("settingsSection");
-  var scroll = sec ? (sec.querySelector(":scope > .mxScroll") || sec) : null;
-  if (scroll && !document.getElementById("mx16Notes")) {
-    var box = document.createElement("details");
-    box.className = "mxBalanceBox";
-    box.id = "mx16Notes";
-    box.innerHTML = "<summary>本輪深化（後期循環／戰鬥手感／江湖生活）</summary><table>" +
-      "<tr><td>套裝特效</td><td>著齊 2 件衣身有紋樣、3 件紋樣發光、5 件護體紋＋移動拖尾＋技能光色。套裝頁有預覽。</td></tr>" +
-      "<tr><td>試煉塔</td><td>每 5 層頭目機制：5 層五行護盾、10 層召喚、15 層蓄力重擊、20 層三機制齊；每層三選一獎勵。</td></tr>" +
-      "<tr><td>江湖 BOSS</td><td>3 分鐘同 1 分鐘預告講明弱點五行；護盾要用弱點屬性破；貢獻甲乙丙丁四級額外獎。</td></tr>" +
-      "<tr><td>幫會</td><td>日常鏈三步（巡山／工坊／生活）全清有獎勵箱；貢獻兌換商店；旗幟升級有折扣同獎勵加成。</td></tr>" +
-      "<tr><td>每日鏈</td><td>打造／打怪／懸賞／生活四項做齊，任務頁「每日」領獎勵箱。</td></tr>" +
-      "<tr><td>戰鬥手感</td><td>命中停頓、震屏可開關；連擊 10／25／50／100 有獎；頭目血條有階段刻度；陣法企啱位充能合擊技，手動撳掣放。</td></tr>" +
-      "<tr><td>江湖生活</td><td>成就稱號（角色頁「江湖志」裝備，顯示名牌下）；每圖 3 地標打卡；河邊釣魚、藥圃採藥時機條。</td></tr>" +
-      "<tr><td>隊友</td><td>好感（戰鬥／贈禮）、30／80 被動、裝備配置攻守速三向升級。</td></tr>" +
-      "</table>";
-    scroll.appendChild(box);
-  }
-}
-var mx16OrigApplySettings = applySettings;
-applySettings = function () {
-  mx16OrigApplySettings();
-  mx16EnsureSettingsRows();
-  var a = document.getElementById("swHitStop");
-  var b = document.getElementById("swShake");
-  if (a) a.setAttribute("aria-checked", settings.hitStop ? "true" : "false");
-  if (b) b.setAttribute("aria-checked", settings.screenShake ? "true" : "false");
-};
-// ---- 面板點擊：新掣統一處理 ----
-document.getElementById("panelBody").addEventListener("click", function (e) {
-  var t;
-  if ((t = e.target.closest("[data-mx16title]"))) {
-    var m = mx16();
-    m.title = t.getAttribute("data-mx16title") || null;
-    sfx("click"); persist(); renderPanel();
-    showToast(m.title ? "稱號「" + mx16EquippedTitle() + "」裝備咗" : "稱號除咗", 3000);
-    return;
-  }
-  if ((t = e.target.closest("[data-mx16dailybox]"))) { mx16ClaimDailyBox(); return; }
-  if ((t = e.target.closest("[data-mx16guildclaim]"))) {
-    mx16GuildClaimStep(t.getAttribute("data-mx16guildclaim")); return;
-  }
-  if ((t = e.target.closest("[data-mx16guildshop]"))) {
-    mx16GuildBuy(t.getAttribute("data-mx16guildshop")); return;
-  }
-  if ((t = e.target.closest("[data-mx16flagup]"))) { mx16FlagUpgrade(); return; }
-  if ((t = e.target.closest("[data-mx16compmode]"))) {
-    var parts = t.getAttribute("data-mx16compmode").split(":");
-    mx16Comp(parts[0]).mode = parts[1];
-    sfx("click"); persist(); renderPanel();
-    return;
-  }
-  if ((t = e.target.closest("[data-mx16compgear]"))) {
-    var id = t.getAttribute("data-mx16compgear");
-    var c = mx16Comp(id);
-    if (c.gear >= 3) return;
-    var cost = MX16_GEAR_COST[c.gear + 1];
-    var lack = char.silver < cost.silver || Object.keys(cost.mats).some(function (mid) {
-      return (char.mats[mid] || 0) < cost.mats[mid];
-    });
-    if (lack) {
-      showToast("材料或者銀兩唔夠升級隊友裝備。", 3400);
-      return;
-    }
-    char.silver -= cost.silver;
-    Object.keys(cost.mats).forEach(function (mid) { char.mats[mid] -= cost.mats[mid]; });
-    c.gear++;
-    var def = companionDef(id);
-    pushChat("[隊友] " + def.name + " 裝備配置升到 " + c.gear + " 階。");
-    sfx("level"); persist(); renderHud(); renderPanel();
-    return;
-  }
-  if ((t = e.target.closest("[data-mx16compgift]"))) {
-    var gp = t.getAttribute("data-mx16compgift").split(":");
-    var gc = mx16Comp(gp[0]);
-    if (gc.giftDate !== todayStr()) { gc.giftDate = todayStr(); gc.gifts = 0; }
-    if (gc.gifts >= 3) { showToast("今日送夠喇，聽日再送。", 3000); return; }
-    var gain = 0;
-    if (gp[1] === "potion") {
-      if (char.potions < 1) { showToast("冇金瘡藥。", 3000); return; }
-      char.potions--; gain = 3;
-    } else if (gp[1] === "herb") {
-      if ((char.mats.herb || 0) < 2) { showToast("藥草唔夠 2 棵，去藥圃採。", 3200); return; }
-      char.mats.herb -= 2; gain = 4;
-    } else if (gp[1] === "fish") {
-      if ((char.mats.river_fish || 0) < 2) { showToast("河魚唔夠 2 條，去河邊釣。", 3200); return; }
-      char.mats.river_fish -= 2; gain = 4;
-    } else {
-      if (char.silver < 500) { showToast("銀兩唔夠。", 3000); return; }
-      char.silver -= 500; gain = 2;
-    }
-    gc.gifts++;
-    gc.favor = Math.min(100, gc.favor + gain);
-    var gdef = companionDef(gp[0]);
-    pushChat("[隊友] 送禮俾" + gdef.name + "，好感 +" + gain + "（" + gc.favor + "/100）。");
-    showToast(gdef.name + " 好感 +" + gain, 3200);
-    sfx("coin"); persist(); renderHud(); renderPanel();
-    mx16CheckAch();
-    return;
-  }
-});
-// ---- 入遊戲初始化：舊存檔自動補、成就追溯 ----
-var mx16OrigStartGame = startGame;
-startGame = function () {
-  var out = mx16OrigStartGame();
-  if (char) {
-    mx16(); mx16Daily(); mx16GuildChain();
-    mx16AchSilent = true;
-    mx16CheckAch();
-    mx16AchSilent = false;
-    mx16EnsureSettingsRows();
-    setTimeout(function () {
-      if (!char) return;
-      pushChat("[江湖] 新一輪深化：套裝紋樣特效、試煉塔頭目機制、江湖 BOSS 弱點預告、" +
-        "幫會日常鏈商店旗幟、每日獎勵箱、連擊合擊、成就稱號、探索打卡、釣魚採藥、隊友好感。" +
-        "詳情睇設定頁「本輪深化」。");
-    }, 1200);
-  }
-  return out;
-};
-// 除錯／驗證接口（跟 __mxM4 同類，唔影響正常遊玩）
-window.__mx16 = {
-  state: function () {
-    return {
-      mx16: char ? char.mx16 : null,
-      setFx: mx16WornSetFx(),
-      combo: mx16ComboN, charge: mx16ComboCharge,
-      daily: char ? mx16DailySteps() : null,
-      exploreTotal: char ? mx16ExploreCount() : 0,
-      title: char ? mx16EquippedTitle() : null,
-      nextWbWeak: ELEMENTS[mx16CounterEl(mx16NextWbEl)].name,
-      worldBossT: m7Runtime.worldBossT
-    };
-  },
-  openLife: function () {
-    var spot = (MX16_LIFE_SPOTS[zone] || [])[0];
-    if (spot) { player.x = spot.x; player.y = spot.y; mx16OpenLifeGame(spot); }
-    return !!spot;
-  },
-  checkAch: mx16CheckAch
-};
-
-
-// ================= 第十七輪：NPC 巨大人像＋表情動作／地圖加大／地形分區／怪物特性 =================
-// 對話：左邊大半身人像（身份衣著髮型鬍鬚道具），表情動作跟台詞情緒同 NPC 性格；
-// 地圖向東／南擴展（原座標不變，存檔唔卡牆），新區分林地／高台／營地／廢墟／
-// 河岸／山道，群居怪密集、強怪獨行、遠程守高台、精英巡邏守寶箱。
-
-// ---- NPC 造型判定（身份 → 髮型／鬍鬚／道具／紋樣）----
-function mx17NpcLook(name) {
-  var robe = null, sash = null, wt = "blade";
-  NPC_DEFS.forEach(function (n) { if (n.name === name) { robe = n.robe; sash = n.sash; } });
-  Object.keys(MAP_DEFS).forEach(function (z) {
-    ((MAP_DEFS[z] || {}).npcs || []).forEach(function (n) {
-      if (n.name === name) { robe = n.robe; sash = n.sash; }
-    });
-  });
-  if (typeof COMPANION_DEFS !== "undefined") COMPANION_DEFS.forEach(function (c) {
-    if (c.name === name) { robe = c.robe || robe; sash = c.sash || sash; wt = c.weapon || wt; }
-  });
-  var h = 0;
-  for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
-  if (!robe) robe = ["#7a5a34", "#31556e", "#2e7d74", "#8c2b21", "#7a3b6e", "#4a7a3a"][h % 6];
-  if (!sash) sash = "#f2d16b";
-  var kind = "hero", hair = "topknot", beard = "none", prop = "sword", pattern = "cloud";
-  var female = /娘|少女|阿月|小滿|丹青|素問|舞劍|女俠|玉手/.test(name);
-  if (/懸賞榜|告示/.test(name)) { kind = "board"; }
-  else if (/鐵匠|匠/.test(name)) { kind = "smith"; hair = "headband"; beard = "short"; prop = "hammer"; pattern = "flame"; }
-  else if (/教頭|演武|比武/.test(name)) { kind = "instructor"; hair = "headband"; beard = "short"; prop = "sword"; pattern = "flame"; }
-  else if (/知府|府尹/.test(name)) { kind = "official"; hair = "official"; beard = "moustache"; prop = "scroll"; pattern = "cloud"; }
-  else if (/僧|方丈|慧明|洛桑/.test(name)) { kind = "monk"; hair = "bald"; prop = "beads"; pattern = "none"; }
-  else if (/阿婆|婆婆/.test(name)) { kind = "granny"; hair = "bunGrey"; prop = "basket"; pattern = "flower"; female = true; }
-  else if (/商|掌櫃|扎西|金三|胡三|鄭大|阿浪|蘇婆|錢滿倉/.test(name)) {
-    kind = "shop"; hair = /蘇婆/.test(name) ? "bunGrey" : female ? "bunF" : "capShop";
-    beard = female || /蘇婆/.test(name) ? "none" : "moustache";
-    prop = female ? "fan" : "abacus"; pattern = "coin";
-  }
-  else if (/小二|阿順/.test(name)) { kind = "waiter"; hair = "capWaiter"; prop = "teapot"; pattern = "none"; }
-  else if (/貨郎|挑擔/.test(name)) { kind = "porter"; hair = "straw"; prop = "pole"; pattern = "none"; }
-  else if (/捕快|捕頭/.test(name)) { kind = "constable"; hair = "capConstable"; prop = "sword"; pattern = "cloud"; }
-  else if (/書生|柳文/.test(name)) { kind = "scholar"; hair = "capScholar"; prop = "book"; pattern = "cloud"; }
-  else if (/算命|天機子|塔老/.test(name)) { kind = "sage"; hair = "capFortune"; beard = "long"; prop = "banner"; pattern = "cloud"; }
-  else if (/馬車夫|船家|老黃/.test(name)) { kind = "carriage"; hair = "straw"; beard = "short"; prop = "whip"; pattern = "wave"; }
-  else if (/鏢師/.test(name)) { kind = "escort"; hair = "headband"; beard = "short"; prop = "sword"; pattern = "cloud"; }
-  else if (/里正|驛丞|守|老馬|老秦|莫老|管事|周伯/.test(name)) {
-    kind = "elder"; hair = female ? "bunF" : "capElder";
-    beard = female ? "none" : "long"; prop = female ? "fan" : "staff"; pattern = "cloud";
-  }
-  else if (female || /招募使/.test(name)) { kind = "heroine"; hair = "bunF"; prop = "sword"; pattern = "flower"; female = true; }
-  var skin = ["#f6cf9f", "#f2c79b", "#eebd8f", "#f8d7ae"][h % 4];
-  var hairCol = hair === "bunGrey" || beard === "long" && kind === "elder" ? "#c9c2b4" :
-    female ? "#3a2418" : "#241a12";
-  return { name: name, robe: robe, sash: sash, wt: wt, kind: kind, hair: hair,
-    beard: beard, prop: prop, pattern: pattern, female: female, skin: skin,
-    hairCol: hairCol, hash: h };
-}
-
-// ---- 巨大人像 SVG（半身，部件分組俾 CSS 做表情動作）----
-function mx17PortraitSvg(look) {
-  var robe = look.robe, sash = look.sash, skin = look.skin, hc = look.hairCol;
-  var dark = "rgba(0,0,0,.22)", line = "#2b2118";
-  if (look.kind === "board") {
-    var ch = /告示/.test(look.name) ? "告" : "榜";
-    return '<svg style="width:100%;height:100%;display:block" viewBox="0 0 240 330" role="img" aria-label="' + escapeHtml(look.name) + '">' +
-      '<circle cx="120" cy="150" r="104" fill="rgba(246,236,210,.10)"/>' +
-      '<circle cx="120" cy="150" r="104" fill="none" stroke="rgba(217,164,65,.5)" stroke-width="3"/>' +
-      '<g class="mx17Fig"><ellipse cx="120" cy="306" rx="76" ry="12" fill="rgba(0,0,0,.35)"/>' +
-      '<rect x="58" y="120" width="16" height="182" rx="5" fill="#6e4a2f"/>' +
-      '<rect x="166" y="120" width="16" height="182" rx="5" fill="#6e4a2f"/>' +
-      '<path d="M34 62 L206 62 L196 40 L44 40 Z" fill="#8c4a2f"/>' +
-      '<rect x="42" y="62" width="156" height="150" rx="8" fill="#7a5a34" stroke="#54371f" stroke-width="4"/>' +
-      '<rect x="56" y="76" width="128" height="122" rx="4" fill="#f6ecd2"/>' +
-      '<text x="120" y="152" text-anchor="middle" font-size="72" font-weight="900" ' +
-      'font-family="\'Noto Serif TC\',serif" fill="#8c2b21">' + ch + '</text>' +
-      '<path d="M70 172 h100 M78 186 h84" stroke="#8a7a5a" stroke-width="4" stroke-linecap="round"/>' +
-      '<rect x="150" y="160" width="24" height="24" rx="3" fill="#c0392b"/>' +
-      '<text x="162" y="178" text-anchor="middle" font-size="14" font-weight="900" fill="#fff7e0">印</text>' +
-      '<circle cx="56" cy="76" r="4" fill="#d9a441"/><circle cx="184" cy="76" r="4" fill="#d9a441"/>' +
-      '<circle cx="56" cy="198" r="4" fill="#d9a441"/><circle cx="184" cy="198" r="4" fill="#d9a441"/>' +
-      '</g></svg>';
-  }
-  // 紋樣
-  var pat = "";
-  if (look.pattern === "cloud") pat =
-    '<path d="M84 196 q12-12 24 0 q12-12 24 0 M96 224 q12-12 24 0 q12-12 24 0" fill="none" stroke="rgba(246,236,210,.55)" stroke-width="4" stroke-linecap="round"/>';
-  else if (look.pattern === "coin") pat =
-    '<circle cx="92" cy="198" r="9" fill="none" stroke="rgba(242,209,107,.8)" stroke-width="3.5"/>' +
-    '<circle cx="148" cy="198" r="9" fill="none" stroke="rgba(242,209,107,.8)" stroke-width="3.5"/>' +
-    '<circle cx="120" cy="228" r="9" fill="none" stroke="rgba(242,209,107,.65)" stroke-width="3.5"/>';
-  else if (look.pattern === "flame") pat =
-    '<path d="M92 232 q6-20 14-26 q-2 14 6 20 q8-8 6-18 q12 12 8 24 q-16 8-34 0z" fill="rgba(255,150,80,.75)"/>' +
-    '<path d="M132 232 q6-16 12-20 q0 10 6 14 q6-6 5-14 q10 10 6 20 q-14 6-29 0z" fill="rgba(255,190,90,.7)"/>';
-  else if (look.pattern === "wave") pat =
-    '<path d="M70 210 q14-14 28 0 q14 14 28 0 q14-14 28 0 q14 14 28 0" fill="none" stroke="rgba(160,220,240,.75)" stroke-width="4.5" stroke-linecap="round"/>' +
-    '<path d="M78 234 q14-14 28 0 q14 14 28 0 q14-14 28 0" fill="none" stroke="rgba(160,220,240,.5)" stroke-width="4.5" stroke-linecap="round"/>';
-  else if (look.pattern === "flower") pat =
-    '<g fill="rgba(246,200,220,.85)"><circle cx="90" cy="200" r="6"/><circle cx="102" cy="200" r="6"/>' +
-    '<circle cx="96" cy="191" r="6"/><circle cx="96" cy="209" r="6"/></g><circle cx="96" cy="200" r="4" fill="#f2d16b"/>' +
-    '<g fill="rgba(246,200,220,.7)"><circle cx="142" cy="228" r="5"/><circle cx="152" cy="228" r="5"/>' +
-    '<circle cx="147" cy="220" r="5"/><circle cx="147" cy="236" r="5"/></g><circle cx="147" cy="228" r="3.4" fill="#f2d16b"/>';
-  // 道具（右手組內，動作時跟住郁）
-  var propR = "", propL = "", backProp = "";
-  if (look.prop === "hammer") propR =
-    '<rect x="176" y="118" width="9" height="58" rx="4" fill="#8a6a42" transform="rotate(14 180 166)"/>' +
-    '<rect x="158" y="100" width="44" height="24" rx="5" fill="#5a5a66" stroke="#34343f" stroke-width="3" transform="rotate(14 180 112)"/>';
-  else if (look.prop === "sword") propR =
-    '<path d="M186 168 L214 84 L222 78 L202 166 Z" fill="#d8dee6" stroke="#8a94a2" stroke-width="2.5"/>' +
-    '<rect x="172" y="160" width="26" height="8" rx="3" fill="#d9a441" transform="rotate(-24 185 164)"/>' +
-    '<rect x="178" y="166" width="9" height="22" rx="4" fill="#54371f" transform="rotate(-24 182 176)"/>' +
-    '<circle cx="176" cy="190" r="5" fill="#c0392b"/>';
-  else if (look.prop === "staff") propR =
-    '<rect x="188" y="66" width="8" height="218" rx="4" fill="#7a5a34"/>' +
-    '<circle cx="192" cy="60" r="11" fill="none" stroke="#d9a441" stroke-width="4"/>' +
-    '<circle cx="192" cy="60" r="4" fill="#c0392b"/>';
-  else if (look.prop === "abacus") propR =
-    '<rect x="152" y="140" width="58" height="40" rx="5" fill="#8a6a42" stroke="#54371f" stroke-width="3.5"/>' +
-    '<path d="M152 154 h58" stroke="#54371f" stroke-width="3"/>' +
-    '<g fill="#f2d16b"><circle cx="164" cy="147" r="4.5"/><circle cx="178" cy="147" r="4.5"/><circle cx="196" cy="147" r="4.5"/>' +
-    '<circle cx="164" cy="167" r="4.5"/><circle cx="186" cy="167" r="4.5"/><circle cx="200" cy="167" r="4.5"/></g>';
-  else if (look.prop === "fan") propR =
-    '<path d="M182 168 L146 116 A52 52 0 0 1 216 112 Z" fill="#f6ecd2" stroke="#c9557a" stroke-width="3"/>' +
-    '<path d="M182 168 L164 122 M182 168 L182 116 M182 168 L200 120" stroke="#d9a441" stroke-width="2.5"/>' +
-    '<circle cx="182" cy="130" r="7" fill="rgba(201,85,122,.55)"/>';
-  else if (look.prop === "scroll") propR =
-    '<rect x="158" y="146" width="52" height="26" rx="12" fill="#f6ecd2" stroke="#c9a86a" stroke-width="3"/>' +
-    '<rect x="178" y="146" width="10" height="26" fill="#c0392b"/>';
-  else if (look.prop === "book") propR =
-    '<path d="M156 142 q14-8 28 0 v36 q-14-8-28 0z" fill="#31556e"/>' +
-    '<path d="M212 142 q-14-8-28 0 v36 q14-8 28 0z" fill="#3a6e8a"/>' +
-    '<path d="M184 142 v36" stroke="#f6ecd2" stroke-width="3"/>' +
-    '<path d="M164 152 h14 M164 162 h14 M192 152 h14 M192 162 h14" stroke="#f6ecd2" stroke-width="2.6" stroke-linecap="round"/>';
-  else if (look.prop === "banner") propR =
-    '<rect x="196" y="34" width="7" height="240" rx="3.5" fill="#7a5a34"/>' +
-    '<path d="M203 40 h30 v74 l-15-12 l-15 12z" fill="#f6ecd2" stroke="#8c2b21" stroke-width="3"/>' +
-    '<text x="218" y="86" text-anchor="middle" font-size="26" font-weight="900" ' +
-    'font-family="\'Noto Serif TC\',serif" fill="#8c2b21">籤</text>';
-  else if (look.prop === "whip") propR =
-    '<path d="M184 166 q34-6 30-44 q-2-22 14-30" fill="none" stroke="#54371f" stroke-width="5" stroke-linecap="round"/>' +
-    '<rect x="176" y="160" width="9" height="26" rx="4" fill="#8a6a42" transform="rotate(18 180 172)"/>';
-  else if (look.prop === "teapot") propR =
-    '<ellipse cx="186" cy="158" rx="24" ry="18" fill="#7a9aaa" stroke="#4a6e7d" stroke-width="3"/>' +
-    '<path d="M164 152 l-16-8 l4 14z" fill="#7a9aaa"/><path d="M208 148 q16 2 10 18" fill="none" stroke="#4a6e7d" stroke-width="4.5"/>' +
-    '<circle cx="186" cy="138" r="5" fill="#4a6e7d"/>';
-  if (look.prop === "basket") propL =
-    '<path d="M22 178 h62 l-9 40 h-44z" fill="#b08a5e" stroke="#7a5a34" stroke-width="3.5"/>' +
-    '<path d="M28 192 h50 M34 206 h38" stroke="#7a5a34" stroke-width="3"/>' +
-    '<path d="M34 178 q19-30 38 0" fill="none" stroke="#7a5a34" stroke-width="4.5"/>' +
-    '<g><circle cx="40" cy="168" r="9" fill="#d96a8a"/><circle cx="58" cy="160" r="10" fill="#f2d16b"/>' +
-    '<circle cx="74" cy="168" r="9" fill="#c9557a"/><circle cx="49" cy="174" r="7" fill="#8e5aa8"/></g>';
-  if (look.prop === "pole") backProp =
-    '<rect x="8" y="86" width="224" height="9" rx="4.5" fill="#8a6a42" transform="rotate(-4 120 90)"/>' +
-    '<path d="M26 92 l-12 44 h44 l-10-44z" fill="#c9a86a" stroke="#8a6a42" stroke-width="3"/>' +
-    '<path d="M196 76 l-8 44 h42 l-12-44z" fill="#a8b89a" stroke="#6e7d5e" stroke-width="3"/>';
-  if (look.kind === "waiter") backProp +=
-    '<path d="M78 92 q-16 44-8 84 l22 4 q-6-44 2-82z" fill="#f6ecd2" stroke="#c9b48a" stroke-width="2.5"/>';
-  // 髮型／帽
-  var hairBack = "", hairTop = "";
-  if (look.female) hairBack =
-    '<path d="M82 40 q-10 70 2 118 l20 0 q-8-60-4-112z" fill="' + hc + '"/>' +
-    '<path d="M158 40 q10 70-2 118 l-20 0 q8-60 4-112z" fill="' + hc + '"/>';
-  if (look.hair === "bunF" || look.hair === "bunGrey") {
-    var bc = look.hair === "bunGrey" ? "#c9c2b4" : hc;
-    hairTop = '<path d="M84 52 a36 34 0 0 1 72 0 l-6-8 q-30-16-60 0z" fill="' + bc + '"/>' +
-      '<circle cx="120" cy="16" r="15" fill="' + bc + '"/>' +
-      '<rect x="96" y="12" width="48" height="6" rx="3" fill="#d9a441"/>' +
-      '<circle cx="146" cy="15" r="6" fill="#c9557a"/>' +
-      '<g class="mx17Ribbon"><path d="M146 20 q8 22 2 40 l-10-4 q4-18 0-34z" fill="#d96a8a"/></g>';
-  } else if (look.hair === "bald") {
-    hairTop = '<path d="M92 40 a30 26 0 0 1 56 0 q-28-12-56 0z" fill="rgba(255,255,255,.28)"/>' +
-      '<circle cx="104" cy="30" r="3" fill="#8c4a2f"/><circle cx="120" cy="26" r="3" fill="#8c4a2f"/>' +
-      '<circle cx="136" cy="30" r="3" fill="#8c4a2f"/>';
-  } else if (look.hair === "official") {
-    hairTop = '<ellipse cx="72" cy="34" rx="26" ry="11" fill="#2b2b33" transform="rotate(-16 72 34)"/>' +
-      '<ellipse cx="168" cy="34" rx="26" ry="11" fill="#2b2b33" transform="rotate(16 168 34)"/>' +
-      '<path d="M86 48 a34 32 0 0 1 68 0 l-4 6 h-60z" fill="#2b2b33"/>' +
-      '<rect x="104" y="18" width="32" height="16" rx="5" fill="#34343f"/>' +
-      '<circle cx="120" cy="38" r="7" fill="#d9a441"/>';
-  } else if (look.hair === "headband") {
-    hairTop = '<path d="M84 50 a36 34 0 0 1 72 0 l-6-8 q-30-16-60 0z" fill="' + hc + '"/>' +
-      '<rect x="82" y="34" width="76" height="15" rx="7" fill="#c0392b"/>' +
-      '<path d="M156 40 q18 4 22 20 l-12 4 q-4-12-14-16z" fill="#96281b"/>' +
-      '<circle cx="120" cy="41" r="6" fill="#f2d16b"/>';
-  } else if (look.hair === "straw") {
-    hairTop = '<ellipse cx="120" cy="36" rx="62" ry="16" fill="#e3c88f" stroke="#b89a62" stroke-width="3"/>' +
-      '<path d="M92 34 a28 22 0 0 1 56 0z" fill="#d9b478"/>' +
-      '<path d="M92 34 h56" stroke="#8c2b21" stroke-width="5"/>';
-  } else if (look.hair === "capScholar") {
-    hairTop = '<path d="M88 46 v-24 h64 v24 q-32-12-64 0z" fill="#31556e"/>' +
-      '<rect x="82" y="42" width="76" height="9" rx="4" fill="#23404f"/>' +
-      '<path d="M152 30 q16 10 14 30 l-11-3 q1-16-8-24z" fill="#31556e"/>';
-  } else if (look.hair === "capFortune") {
-    hairTop = '<path d="M86 48 a34 34 0 0 1 68 0 l-6 5 h-56z" fill="#4a4a5a"/>' +
-      '<circle cx="120" cy="16" r="9" fill="#4a4a5a"/>' +
-      '<circle cx="120" cy="34" r="7" fill="#f6ecd2"/><path d="M113 34 a7 7 0 0 1 14 0z" fill="#2b2118"/>';
-  } else if (look.hair === "capConstable") {
-    hairTop = '<path d="M86 48 a34 32 0 0 1 68 0 l-5 6 h-58z" fill="#31556e"/>' +
-      '<rect x="84" y="44" width="72" height="10" rx="5" fill="#c0392b"/>' +
-      '<circle cx="120" cy="32" r="8" fill="#d9a441"/>';
-  } else if (look.hair === "capWaiter") {
-    hairTop = '<path d="M88 48 a32 30 0 0 1 64 0 l-6 5 h-52z" fill="' + hc + '"/>' +
-      '<rect x="94" y="24" width="52" height="14" rx="7" fill="#f6ecd2" stroke="#c9b48a" stroke-width="2.5"/>';
-  } else { // capElder / capShop / topknot
-    hairTop = '<path d="M84 52 a36 34 0 0 1 72 0 l-6-8 q-30-16-60 0z" fill="' + hc + '"/>' +
-      '<path d="M94 34 a26 22 0 0 1 52 0 l-4 8 h-44z" fill="' + (look.hair === "capShop" ? "#6e4a2f" : "#5a4630") + '"/>' +
-      '<circle cx="120" cy="14" r="9" fill="' + (look.hair === "capShop" ? "#6e4a2f" : "#5a4630") + '"/>';
-  }
-  // 鬍鬚
-  var beardSvg = "";
-  if (look.beard === "long") beardSvg =
-    '<path d="M94 66 q26 16 52 0 q-4 52-26 66 q-22-14-26-66z" fill="#d8d2c4"/>' +
-    '<path d="M108 84 q2 30 12 42 M132 84 q-2 30-12 42" stroke="#b8b0a0" stroke-width="3" fill="none"/>';
-  else if (look.beard === "short") beardSvg =
-    '<path d="M96 68 q24 14 48 0 q-4 30-24 36 q-20-6-24-36z" fill="#3a2c20"/>';
-  else if (look.beard === "moustache") beardSvg =
-    '<path d="M120 72 q-16-8-26 2 q14 8 26 2zM120 72 q16-8 26 2 q-14 8-26 2z" fill="#3a2c20"/>';
-  // 五官（表情組，CSS 開關）
-  var browCol = look.hair === "bunGrey" ? "#a89f8e" : "#2b2118";
-  var face =
-    '<g class="mx17Brow brow-normal" stroke="' + browCol + '" stroke-width="4.5" stroke-linecap="round" fill="none">' +
-    '<path d="M94 46 q12-6 24-1"/><path d="M122 45 q12-5 24 1"/></g>' +
-    '<g class="mx17Brow brow-happy" stroke="' + browCol + '" stroke-width="4.5" stroke-linecap="round" fill="none">' +
-    '<path d="M94 42 q12-8 24-2"/><path d="M122 40 q12-6 24 2"/></g>' +
-    '<g class="mx17Brow brow-stern" stroke="' + browCol + '" stroke-width="5" stroke-linecap="round" fill="none">' +
-    '<path d="M94 40 l24 9"/><path d="M146 40 l-24 9"/></g>' +
-    '<g class="mx17Brow brow-worried" stroke="' + browCol + '" stroke-width="4.5" stroke-linecap="round" fill="none">' +
-    '<path d="M94 48 l24-9"/><path d="M146 48 l-24-9"/></g>' +
-    '<g class="mx17Brow brow-surprised" stroke="' + browCol + '" stroke-width="4.5" stroke-linecap="round" fill="none">' +
-    '<path d="M94 38 q12-7 24-1"/><path d="M122 37 q12-6 24 1"/></g>' +
-    '<g class="mx17Eyes eyes-normal"><g class="mx17EyeN">' +
-    '<ellipse cx="106" cy="58" rx="8.5" ry="9.5" fill="#fff"/><ellipse cx="134" cy="58" rx="8.5" ry="9.5" fill="#fff"/>' +
-    '<circle cx="106" cy="59" r="4.4" fill="' + line + '"/><circle cx="134" cy="59" r="4.4" fill="' + line + '"/>' +
-    '<circle cx="107.5" cy="57.5" r="1.5" fill="#fff"/><circle cx="135.5" cy="57.5" r="1.5" fill="#fff"/></g></g>' +
-    '<g class="mx17Eyes eyes-happy" stroke="' + line + '" stroke-width="4.5" stroke-linecap="round" fill="none">' +
-    '<path d="M97 60 q9-10 18 0"/><path d="M125 60 q9-10 18 0"/></g>' +
-    '<g class="mx17Eyes eyes-calm" stroke="' + line + '" stroke-width="4.2" stroke-linecap="round" fill="none">' +
-    '<path d="M97 57 q9 5 18 0"/><path d="M125 57 q9 5 18 0"/></g>' +
-    '<g class="mx17Eyes eyes-stern">' +
-    '<path d="M97 54 h18 l-3 8 h-12z" fill="#fff"/><path d="M143 54 h-18 l3 8 h12z" fill="#fff"/>' +
-    '<circle cx="106" cy="59" r="3.6" fill="' + line + '"/><circle cx="134" cy="59" r="3.6" fill="' + line + '"/></g>' +
-    '<g class="mx17Eyes eyes-wide">' +
-    '<ellipse cx="106" cy="58" rx="9.5" ry="11" fill="#fff"/><ellipse cx="134" cy="58" rx="9.5" ry="11" fill="#fff"/>' +
-    '<circle cx="106" cy="60" r="3.4" fill="' + line + '"/><circle cx="134" cy="60" r="3.4" fill="' + line + '"/></g>' +
-    '<g class="mx17Eyes eyes-fear">' +
-    '<ellipse cx="106" cy="58" rx="10" ry="11.5" fill="#fff"/><ellipse cx="134" cy="58" rx="10" ry="11.5" fill="#fff"/>' +
-    '<circle cx="106" cy="61" r="2.6" fill="' + line + '"/><circle cx="134" cy="61" r="2.6" fill="' + line + '"/></g>' +
-    '<path d="M120 62 q4 8-2 12" fill="none" stroke="rgba(160,110,70,.8)" stroke-width="3" stroke-linecap="round"/>' +
-    '<g class="mx17Blush" fill="rgba(240,140,150,.55)">' +
-    '<ellipse cx="92" cy="72" rx="10" ry="6"/><ellipse cx="148" cy="72" rx="10" ry="6"/></g>' +
-    '<g class="mx17Sweat"><path d="M162 44 q8 12 0 18 q-8-6 0-18z" fill="#7ac7f2"/></g>' +
-    '<g class="mx17Vein" stroke="#c0392b" stroke-width="3.6" stroke-linecap="round">' +
-    '<path d="M158 30 v14 M151 37 h14 M153 32 l10 10 M163 32 l-10 10"/></g>';
-  var mouthY = look.beard === "long" || look.beard === "short" ? 80 : 82;
-  var mouths =
-    '<path class="mx17Mouth mouth-neutral" d="M108 ' + mouthY + ' q12 7 24 0" fill="none" stroke="#8a4a3a" stroke-width="4" stroke-linecap="round"/>' +
-    '<path class="mx17Mouth mouth-calm" d="M110 ' + mouthY + ' q10 5 20 0" fill="none" stroke="#8a4a3a" stroke-width="3.6" stroke-linecap="round"/>' +
-    '<path class="mx17Mouth mouth-happy" d="M104 ' + (mouthY - 2) + ' q16 16 32 0 q-4 14-16 14 q-12 0-16-14z" fill="#7a3428"/>' +
-    '<g class="mx17Mouth mouth-laugh"><path d="M100 ' + (mouthY - 3) + ' q20 22 40 0 q-5 20-20 20 q-15 0-20-20z" fill="#7a3428"/>' +
-    '<ellipse cx="120" cy="' + (mouthY + 11) + '" rx="10" ry="5" fill="#d96a7a"/></g>' +
-    '<path class="mx17Mouth mouth-stern" d="M107 ' + (mouthY + 2) + ' h26" stroke="#8a4a3a" stroke-width="4.4" stroke-linecap="round"/>' +
-    '<path class="mx17Mouth mouth-worried" d="M106 ' + (mouthY + 3) + ' q7-6 14 0 q7 6 14 0" fill="none" stroke="#8a4a3a" stroke-width="4" stroke-linecap="round"/>' +
-    '<ellipse class="mx17Mouth mouth-surprised" cx="120" cy="' + (mouthY + 3) + '" rx="8" ry="10" fill="#7a3428"/>' +
-    '<path class="mx17Mouth mouth-fear" d="M107 ' + (mouthY + 2) + ' q6-7 13 0 q6 7 13 0 l-3 8 h-20z" fill="#7a3428"/>' +
-    '<path class="mx17Mouth mouth-sad" d="M108 ' + (mouthY + 7) + ' q12-8 24 0" fill="none" stroke="#8a4a3a" stroke-width="4" stroke-linecap="round"/>' +
-    '<path class="mx17Mouth mouth-proud" d="M106 ' + (mouthY + 1) + ' q16 4 28-5" fill="none" stroke="#8a4a3a" stroke-width="4.2" stroke-linecap="round"/>';
-  var apron = look.kind === "smith" ?
-    '<path d="M92 108 h56 l8 118 h-72z" fill="#4a3a2c" opacity=".92"/>' +
-    '<rect x="104" y="150" width="32" height="26" rx="4" fill="none" stroke="#8a6a42" stroke-width="3"/>' : "";
-  var beads = look.prop === "beads" ?
-    '<g fill="#8c4a2f"><circle cx="98" cy="104" r="5"/><circle cx="108" cy="114" r="5"/>' +
-    '<circle cx="120" cy="118" r="5.5"/><circle cx="132" cy="114" r="5"/><circle cx="142" cy="104" r="5"/></g>' : "";
-  var monkSash = look.kind === "monk" ?
-    '<path d="M84 96 L156 150 L148 168 L76 114z" fill="#8c2b21" opacity=".9"/>' : "";
-  return '<svg style="width:100%;height:100%;display:block" viewBox="0 0 240 330" role="img" aria-label="' + escapeHtml(look.name) + '人像">' +
-    '<circle cx="120" cy="152" r="106" fill="rgba(246,236,210,.10)"/>' +
-    '<circle cx="120" cy="152" r="106" fill="none" stroke="rgba(217,164,65,.5)" stroke-width="3"/>' +
-    '<path d="M36 96 q18-16 36 0 M168 84 q18-16 36 0 M44 236 q16-14 32 0" fill="none" ' +
-    'stroke="rgba(246,236,210,.28)" stroke-width="5" stroke-linecap="round"/>' +
-    '<g class="mx17Fig">' +
-    '<ellipse cx="120" cy="310" rx="74" ry="12" fill="rgba(0,0,0,.35)"/>' + backProp +
-    '<path d="M94 238 h22 v52 h-22zM124 238 h22 v52 h-22z" fill="#3a3a44"/>' +
-    '<path d="M86 288 h36 v13 h-38zM118 288 h36 v13 h-38z" fill="#2b2118"/>' +
-    '<g class="mx17Torso">' +
-    '<path d="M76 148 L164 148 L180 254 Q120 270 60 254 Z" fill="' + robe + '"/>' +
-    '<path d="M120 148 L164 148 L180 254 Q150 262 120 264 Z" fill="' + dark + '"/>' +
-    pat +
-    '<path d="M62 242 Q120 258 178 242 L180 254 Q120 270 60 254 Z" fill="' + sash + '" opacity=".9"/>' +
-    '<path d="M74 94 Q120 78 166 94 L170 156 Q120 170 70 156 Z" fill="' + robe + '"/>' +
-    '<path d="M120 84 Q150 84 166 94 L170 156 Q146 164 120 166 Z" fill="' + dark + '"/>' +
-    apron + monkSash +
-    '<path d="M96 86 L120 116 L144 86 L132 80 L120 98 L108 80 Z" fill="#f6ecd2"/>' +
-    '<path d="M96 86 L120 116 L144 86" fill="none" stroke="' + sash + '" stroke-width="5" stroke-linejoin="round"/>' +
-    beads +
-    '<rect x="70" y="146" width="100" height="17" rx="4" fill="' + sash + '"/>' +
-    '<rect x="110" y="148" width="20" height="13" rx="3" fill="#d9a441" stroke="rgba(0,0,0,.35)"/>' +
-    '<path d="M138 163 h15 l-3 34 h-10z" fill="' + sash + '"/>' +
-    '</g>' +
-    '<g class="mx17ArmL"><path d="M78 96 L44 158 L70 172 L90 120 Z" fill="' + robe + '"/>' +
-    '<path d="M44 158 L70 172 L66 182 L40 168 Z" fill="' + sash + '"/>' +
-    '<circle cx="54" cy="178" r="12" fill="' + skin + '"/>' + propL + '</g>' +
-    '<g class="mx17ArmR"><path d="M162 96 L196 158 L170 172 L150 120 Z" fill="' + robe + '"/>' +
-    '<path d="M196 158 L170 172 L174 182 L200 168 Z" fill="' + sash + '"/>' +
-    propR + '<circle cx="186" cy="178" r="12" fill="' + skin + '"/></g>' +
-    '<g class="mx17Head">' + hairBack +
-    '<rect x="108" y="82" width="24" height="22" rx="7" fill="' + skin + '"/>' +
-    '<circle cx="84" cy="58" r="9" fill="' + skin + '"/><circle cx="156" cy="58" r="9" fill="' + skin + '"/>' +
-    '<ellipse cx="120" cy="56" rx="37" ry="41" fill="' + skin + '"/>' +
-    beardSvg + face + mouths + hairTop +
-    '</g></g></svg>';
-}
-
-// ---- 表情動作判定（台詞情緒 + NPC 性格 + 玩家境界／惡名）----
-function mx17Emotion(name, text, options, look) {
-  var t = String(text || "");
-  var opts = (options || []).map(function (o) { return o.label || ""; }).join(" ");
-  var hash = look.hash + t.length;
-  function pick(arr) { return arr[hash % arr.length]; }
-  var civilian = ["elder", "shop", "granny", "waiter", "porter", "carriage", "scholar"].indexOf(look.kind) >= 0;
-  var jimo = false;
-  try { jimo = typeof factionDef === "function" && factionDef() && factionDef().name === "極魔"; } catch (e) {}
-  if (look.kind === "board") return ["neutral", "none"];
-  if (char && civilian && (char.infamy >= 60 || jimo) &&
-      /極魔|惡名|紅名|嚇|官府|告示|唔好喺城/.test(t + name)) return ["fear", "plead"];
-  if (char && civilian && char.infamy >= 60) return ["worried", "plead"];
-  if (/哈哈|笑死|好笑/.test(t)) return ["laugh", "laugh"];
-  if (/交任務|領獎勵|領 300|領 600|領 2500|打得好|後生可畏|恭喜|成功啦|除咗|通晒|有出息/.test(t + opts))
-    return ["happy", pick(["nod", "wave", "bow"])];
-  if (/吓|竟然|原來你|乜嘢|唔係掛|點解會/.test(t)) return ["surprised", "wave"];
-  if (/危險|血唔夠|唔夠銀|銀兩唔夠|小心啲|愁|病|唔好心急/.test(t))
-    return ["worried", pick(["shake", "think", "explain"])];
-  if (/唔准|規矩|警告|唔好惹|追捕|官府|考試|考過|唔合格|開紅.*小心|小心開紅/.test(t))
-    return ["stern", pick(["point", "hips", "shake"])];
-  if (/唉|可惜|冇辦法|遲啲先|唔好意思/.test(t)) return ["sad", "sigh"];
-  if (/歡迎|客官|請入|隨便睇|新入|招牌|老字號|鎮店|平靚正/.test(t))
-    return ["happy", look.kind === "shop" ? "welcome" : pick(["wave", "nod"])];
-  if (/多謝|唔該|好膽識|好！|啱好|夠你忙|夠俾/.test(t)) return ["happy", pick(["nod", "bow", "wave"])];
-  if (look.kind === "monk") return ["calm", "bow"];
-  if (look.kind === "official" || look.kind === "constable") return ["stern", pick(["explain", "point"])];
-  if (look.kind === "instructor" || look.kind === "escort") return ["proud", pick(["hips", "point"])];
-  if (look.kind === "smith") return ["proud", pick(["hips", "explain"])];
-  if (look.kind === "shop" || look.kind === "waiter") return ["happy", pick(["welcome", "explain"])];
-  if (look.kind === "elder" || look.kind === "sage") return ["neutral", pick(["beard", "explain", "nod"])];
-  if (look.kind === "heroine") return ["happy", pick(["wave", "hips", "nod"])];
-  if (look.kind === "granny") return ["happy", pick(["nod", "wave"])];
-  if (look.kind === "carriage" || look.kind === "porter") return ["neutral", pick(["explain", "wave"])];
-  if (look.kind === "scholar") return ["neutral", pick(["think", "explain"])];
-  return ["neutral", pick(["nod", "explain", "bow"])];
-}
-
-// ---- 對話 DOM 重排：左人像舞台（名＋身份牌喺像下），右文字＋選項 ----
-var mx17StageEl = null;
-function mx17EnsureDlgDom() {
-  var dlg = $("dialogue");
-  if (!dlg || mx17StageEl) return;
-  var head = dlg.querySelector(".mxDlgHead");
-  var body = dlg.querySelector(".mxDlgBody");
-  var opts = $("dlgOpts");
-  if (!head || !body || !opts) return;
-  var stage = document.createElement("div");
-  stage.className = "mx17Stage emo-neutral ges-none";
-  stage.id = "mx17Stage";
-  stage.innerHTML = '<div class="mx17StageSvg" style="flex:1 1 auto;min-height:0;width:100%;display:flex"></div>';
-  var main = document.createElement("div");
-  main.className = "mx17Main";
-  dlg.insertBefore(stage, dlg.firstChild);
-  dlg.appendChild(main);
-  stage.appendChild(head);
-  main.appendChild(body);
-  main.appendChild(opts);
-  mx17StageEl = stage;
-}
-var mx17OrigOpenDialogue = openDialogue;
-openDialogue = function (name, text, options) {
-  mx17EnsureDlgDom();
-  mx17OrigOpenDialogue(name, text, options);
-  var dlg = $("dialogue");
-  if (!dlg || !mx17StageEl) return;
-  dlg.classList.add("mx17Dlg");
-  var look = mx17NpcLook(name);
-  var eg = mx17Emotion(name, text, options, look);
-  var svgBox = mx17StageEl.querySelector(".mx17StageSvg");
-  if (svgBox) svgBox.innerHTML = mx17PortraitSvg(look);
-  mx17StageEl.className = "mx17Stage";
-  void mx17StageEl.offsetWidth; // 重啟動作動畫，每句台詞都郁
-  mx17StageEl.className = "mx17Stage emo-" + eg[0] + " ges-" + eg[1];
-  mx17StageEl.setAttribute("data-mx17emo", eg[0]);
-  mx17StageEl.setAttribute("data-mx17ges", eg[1]);
-  mx17StageEl.setAttribute("data-mx17kind", look.kind);
-};
-
-
-// ---- 地圖擴展：分區地形 + 怪群分佈 + 寶箱／採集點 ----
-MX17_CHESTS = MX17_CHESTS || {};    // zone -> [{id,x,y,kind,label}]
-MX17_PLATFORMS = MX17_PLATFORMS || {}; // zone -> [{x,y,w,h,label}]
-MX17_SIGNS = MX17_SIGNS || {};     // zone -> [{x,y,title,sub}]
-function mx17Rand(seed) {
-  var s = seed * 7919 + 12345;
-  return function () { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
-}
-function mx17TraitDefaults() {
-  var table = {
-    scorpion: "poison", reed: "poison", flower: "poison", foguang: "poison",
-    dunefox: "fire", feitian: "fire", fengchan: "fire", shandao_tiger: "fire",
-    snowape: "ice", crow: "ice", zhongloubat: "ice", nightbat: "ice",
-    puppet: "summon", qincaster: "summon", mogaoyao: "summon", zhenzhu: "summon",
-    egret: "flee", carp: "flee", haichaoxie: "flee", small: null
-  };
-  Object.keys(table).forEach(function (t) {
-    if (MONSTER_TYPES[t] && table[t]) MONSTER_TYPES[t].trait = table[t];
-  });
-}
-function mx17EliteOpts(type, extra) {
-  var b = MONSTER_TYPES[type] || {};
-  var o = { name: (b.name || type) + "·精英", elite: true,
-    hp: Math.round((b.hp || 100) * 2.4), atk: Math.round((b.atk || 10) * 1.25),
-    exp: Math.round((b.exp || 10) * 3), silverMin: (b.silverMin || 10) * 3,
-    silverMax: (b.silverMax || 20) * 3, skillPts: (b.skill || 1) * 2,
-    aggroRange: Math.max(b.aggroRange || 200, 300) };
-  if (extra) for (var k in extra) o[k] = extra[k];
-  return o;
-}
-function mx17AddChest(z, id, x, y, kind, label) {
-  if (!MX17_CHESTS[z]) MX17_CHESTS[z] = [];
-  MX17_CHESTS[z].push({ id: z + "-" + id, x: x, y: y, kind: kind || "chest",
-    label: label || (kind === "herb" ? "藥草" : "寶箱") });
-}
-function mx17AddSign(z, x, y, title, sub) {
-  if (!MX17_SIGNS[z]) MX17_SIGNS[z] = [];
-  MX17_SIGNS[z].push({ x: x, y: y, title: title, sub: sub });
-}
-// 地形物件：野外圖入 def.trees/rocks（繪製＋碰撞共用）；第二批美術圖入 B2_LAYOUT
-function mx17Terrain(z, def, kind, x, y, r) {
-  if (z === "nandaihe" && ((x >= 2752 && y >= 576 && y <= 1023) ||
-      (x >= 2944 && y <= 575) || (x >= 3008 && y >= 1536) || y >= 2176))
-    return; // 海面唔種樹／唔放礁，唔好喺碼頭邊形成卡位袋口
-  if (typeof B2_ZONES !== "undefined" && B2_ZONES[z]) {
-    var treeIds = { yumen: ["common_nature_dead_poplar_01"],
-      mingsha: ["common_nature_poplar_01", "common_nature_dead_poplar_01"],
-      taer: ["common_nature_pine_01"],
-      huaqing: ["huaqing_nature_crabapple_01", "common_nature_willow_01"],
-      mogao: ["common_nature_dead_poplar_01"],
-      shaolin: ["common_nature_pine_01"],
-      kaifeng: ["common_nature_pine_01", "common_nature_poplar_01", "common_nature_willow_01"],
-      taishan: ["common_nature_pine_01", "taishan_nature_welcoming_pine_01"],
-      baima: ["baima_nature_ginkgo_01", "common_nature_pine_01"],
-      nandaihe: ["common_nature_willow_01", "common_nature_poplar_01"] };
-    var ids = kind === "tree"
-      ? (treeIds[z] || ["common_nature_pine_01", "common_nature_poplar_01", "common_nature_willow_01"])
-      : ["common_nature_rock_01", "common_nature_rock_02"];
-    var id = ids[Math.abs(Math.round(x + y)) % ids.length];
-    B2_LAYOUT[z].push([id, x, y + (kind === "rock" ? 24 : 8), null, null, {}]);
-  } else if (kind === "tree") {
-    def.trees = def.trees || []; def.trees.push([x, y, r || 44]);
-  } else {
-    def.rocks = def.rocks || []; def.rocks.push({ x: x, y: y, r: r || 48 });
-  }
-}
-function mx17Pack(def, type, cx, cy, n, rad, rnd, optsEach) {
-  for (var i = 0; i < n; i++) {
-    var ang = i / n * Math.PI * 2 + rnd() * 0.7;
-    var rr2 = rad * (0.45 + rnd() * 0.55);
-    var x = Math.round(cx + Math.cos(ang) * rr2);
-    var y = Math.round(cy + Math.sin(ang) * rr2 * 0.72);
-    def.spawns.push([type, x, y, optsEach || {}]);
-  }
-}
-// 六種分區（參考最初版本：林地／高台／營地／廢墟／河岸／山道），
-// 每圖按 route 輪換位置，唔係複製貼上；障礙有迷宮感但留足缺口唔卡路。
-function mx17Feature(z, def, kind, cx, cy, types, rnd) {
-  var A = types.melee, B = types.strong, C = types.ranged, D = types.charger;
-  var i, ang;
-  if (kind === "forest") {
-    for (i = 0; i < 9; i++) {
-      ang = i / 9 * Math.PI * 2;
-      if (i === 4) continue; // 南邊入口缺口
-      mx17Terrain(z, def, "tree", Math.round(cx + Math.cos(ang) * 205),
-        Math.round(cy + Math.sin(ang) * 150), 42 + (i % 3) * 5);
-    }
-    mx17Terrain(z, def, "tree", cx - 120, cy - 70, 46);
-    mx17Terrain(z, def, "tree", cx + 130, cy + 60, 44);
-    mx17Pack(def, A, cx, cy, 6, 88, rnd); // 群居密集一窩
-    mx17AddSign(z, cx - 210, cy + 185, "林地", "群居怪密集");
-  } else if (kind === "platform") {
-    if (!MX17_PLATFORMS[z]) MX17_PLATFORMS[z] = [];
-    MX17_PLATFORMS[z].push({ x: cx - 170, y: cy - 110, w: 340, h: 220, label: "高台" });
-    [[-185, -95], [185, -95], [-185, 105], [185, 105]].forEach(function (p) {
-      mx17Terrain(z, def, "rock", cx + p[0], cy + p[1], 44);
-    });
-    mx17Pack(def, C, cx, cy - 20, 4, 95, rnd); // 遠程怪守高台
-    mx17Pack(def, A, cx, cy + 185, 2, 70, rnd);
-    mx17AddSign(z, cx - 230, cy + 150, "高台", "遠程怪守台");
-  } else if (kind === "camp") {
-    for (i = 0; i < 10; i++) {
-      ang = i / 10 * Math.PI * 2;
-      if (i === 2 || i === 3) continue; // 營門缺口（東南）
-      mx17Terrain(z, def, i % 2 ? "rock" : "tree",
-        Math.round(cx + Math.cos(ang) * 215), Math.round(cy + Math.sin(ang) * 158), 44);
-    }
-    mx17AddChest(z, "camp", cx, cy - 30, "chest", "營地寶箱");
-    def.spawns.push([B, cx + 60, cy + 55,
-      mx17EliteOpts(B, { guardX: cx, guardY: cy - 30,
-        trait: (MONSTER_TYPES[B] || {}).behavior === "caster" ? "summon" : "charge",
-        behavior: (MONSTER_TYPES[B] || {}).behavior === "caster" ? "caster" : "charger" })]);
-    mx17Pack(def, A, cx - 90, cy + 80, 3, 65, rnd);
-    mx17AddSign(z, cx + 245, cy + 120, "營地", "精英守寶箱");
-  } else if (kind === "ruins") {
-    // 石牆迷宮：三行錯位石牆，每行留缺口，盡頭死胡同有寶箱
-    var gaps = [1, 4, 2];
-    for (var row = 0; row < 3; row++) {
-      for (i = 0; i < 6; i++) {
-        if (i === gaps[row]) continue;
-        mx17Terrain(z, def, "rock", cx - 265 + i * 106, cy - 130 + row * 118, 50);
-      }
-    }
-    mx17Terrain(z, def, "rock", cx - 300, cy - 190, 52);
-    mx17Terrain(z, def, "rock", cx + 300, cy - 190, 52);
-    mx17Terrain(z, def, "tree", cx - 330, cy + 60, 44);
-    mx17Terrain(z, def, "tree", cx + 330, cy + 60, 44);
-    mx17AddChest(z, "ruins", cx + 40, cy - 205, "chest", "廢墟寶箱");
-    def.spawns.push([B, cx - 60, cy - 185, mx17EliteOpts(B, { guardX: cx + 40, guardY: cy - 205 })]);
-    mx17Pack(def, A, cx, cy + 215, 3, 80, rnd);
-    mx17AddSign(z, cx - 320, cy + 190, "廢墟", "死胡同有寶箱");
-  } else if (kind === "marsh") {
-    [[-190, -90], [-70, -130], [90, -110], [200, -60], [-160, 90], [170, 100]].forEach(function (p) {
-      mx17Terrain(z, def, "tree", cx + p[0], cy + p[1], 44);
-    });
-    mx17Terrain(z, def, "rock", cx + 40, cy + 130, 46);
-    mx17AddChest(z, "herb1", cx - 110, cy + 40, "herb", "藥草");
-    mx17AddChest(z, "herb2", cx + 150, cy - 20, "herb", "藥草");
-    mx17Pack(def, C, cx, cy, 5, 105, rnd, { trait: "flee" }); // 膽小群居，殘血逃跑
-    mx17AddSign(z, cx - 240, cy + 165, "河岸", "採藥點 · 膽小怪群");
-  } else if (kind === "mountain") {
-    for (i = 0; i < 6; i++) {
-      if (i !== 2) mx17Terrain(z, def, "rock", cx - 250 + i * 100, cy - 90 + i * 26, 52);
-      if (i !== 4) mx17Terrain(z, def, "rock", cx - 200 + i * 100, cy + 60 + i * 26, 50);
-    }
-    mx17Terrain(z, def, "tree", cx - 290, cy + 150, 44);
-    mx17Terrain(z, def, "tree", cx + 300, cy - 140, 44);
-    mx17Pack(def, D, cx + 30, cy + 10, 4, 95, rnd); // 衝鋒怪守山道
-    def.spawns.push([B, cx + 250, cy + 170,
-      mx17EliteOpts(B, { patrol: [[cx - 260, cy + 190], [cx + 280, cy + 190],
-        [cx + 280, cy - 190], [cx - 260, cy - 190]] })]); // 精英巡邏路線
-    mx17AddSign(z, cx - 300, cy + 215, "山道", "精英巡邏");
-  }
-}
-function mx17ExpandZone(z) {
-  var def = MAP_DEFS[z];
-  if (!def || !def.spawns) return;
-  var rnd = mx17Rand(def.route || 1);
-  var uniq = [];
-  def.spawns.forEach(function (sp) {
-    if (uniq.indexOf(sp[0]) < 0 && !(MONSTER_TYPES[sp[0]] || {}).boss) uniq.push(sp[0]);
-  });
-  if (!uniq.length) return;
-  function byBeh(list, fallback) {
-    for (var i = 0; i < uniq.length; i++)
-      if (list.indexOf((MONSTER_TYPES[uniq[i]] || {}).behavior) >= 0) return uniq[i];
-    return fallback;
-  }
-  var types = {
-    melee: byBeh(["melee"], uniq[0]),
-    ranged: byBeh(["ranged", "caster"], uniq[uniq.length - 1]),
-    charger: byBeh(["charger"], byBeh(["melee"], uniq[0])),
-    strong: uniq.slice().sort(function (a, b) {
-      return ((MONSTER_TYPES[b] || {}).hp || 0) - ((MONSTER_TYPES[a] || {}).hp || 0);
-    })[0]
-  };
-  var slots = [[2880, 430], [3020, 1150], [2880, 1930], [1780, 1970], [760, 1970], [2560, 1580]];
-  if (z === "huanghe") slots[0] = [2880, 660]; // 黃河水面以南河岸
-  if (z === "longmen") slots[0] = [2900, 520];
-  if (z === "nandaihe") {
-    // batch3b-3：河岸分區原本落漁船南邊海面（柳樹種入水、怪群封碼頭），
-    // 搬去西南沙灘陸地；東北格亦避開海面／燈塔礁岸。
-    slots[0] = [2350, 430];
-    slots[1] = [2320, 1280];
-  }
-  var kinds = ["forest", "platform", "camp", "ruins", "marsh", "mountain"];
-  var rot = (def.route || 0) % kinds.length;
-  kinds.forEach(function (kind, i) {
-    var slot = slots[(i + rot) % slots.length];
-    // 高台／營地唔好貼東邊傳送口；廢墟要夠闊，固定放南邊兩格
-    if (kind === "ruins") slot = rot % 2 ? slots[3] : slots[2];
-    if (kind === "camp" && slot === slots[1]) slot = slots[2];
-    mx17Feature(z, def, kind, slot[0], slot[1], types, rnd);
-  });
-  // 獨行強怪：東北同西南各一隻分散，唔成群
-  def.spawns.push([types.strong, 2520, 300, mx17EliteOpts(types.strong, {})]);
-  def.spawns.push([types.strong, 420, 1980, {}]);
-  if (z === "qinling" && def.traps) {
-    def.traps.push({ x: 2880, y: 1150, r: 100, dmg: 80 });
-    def.traps.push({ x: 1780, y: 1750, r: 100, dmg: 85 });
-  }
-  if (def.nightSpawns) { // 月牙泉夜晚新區都有夜怪群
-    var nightTypes = [];
-    def.nightSpawns.forEach(function (sp) {
-      if (nightTypes.indexOf(sp[0]) < 0) nightTypes.push(sp[0]);
-    });
-    var saveSpawns = def.spawns;
-    def.spawns = def.nightSpawns;
-    mx17Pack(def, nightTypes[0], 2880, 430, 5, 90, rnd);
-    mx17Pack(def, nightTypes[nightTypes.length - 1], 1780, 1970, 4, 85, rnd);
-    def.spawns.push([nightTypes[nightTypes.length - 1], 2880, 1930,
-      mx17EliteOpts(nightTypes[nightTypes.length - 1], { guardX: 2880, guardY: 1900 })]);
-    def.spawns = saveSpawns;
-  }
-}
-// 鄭州：城東市集＋城南新街（安全區同步擴大），東南郊外盜匪營
-function mx17ExpandZhengzhou() {
-  var def = MAP_DEFS.zhengzhou;
-  def.safe = { x: 100, y: 470, w: 2350, h: 980 };
-  def.spawns = def.spawns.filter(function (sp) { return sp[1] > 2450 || sp[2] > 1450; });
-  var rnd = mx17Rand(66);
-  mx17Pack(def, "riverbandit", 2920, 1780, 5, 95, rnd);
-  def.spawns.push(["riverbandit", 2920, 1650,
-    mx17EliteOpts("riverbandit", { guardX: 2920, guardY: 1780, trait: "charge", behavior: "charger" })]);
-  mx17Pack(def, "carp", 1500, 1820, 4, 90, rnd, { trait: "flee" });
-  mx17AddChest("zhengzhou", "camp", 2920, 1780, "chest", "盜匪營寶箱");
-  mx17AddChest("zhengzhou", "herb1", 760, 1820, "herb", "藥草");
-  mx17AddSign("zhengzhou", 2580, 1520, "城東郊", "盜匪營 · 小心");
-  var L = B2_LAYOUT.zhengzhou;
-  [2520, 2790, 3060].forEach(function (x) {
-    L.push(["zhengzhou_building_city_wall_01", x, 192, null, null, {}]);
-    L.push(["common_nature_pine_01", x - 120, 150, null, null, {}]);
-  });
-  L.push(["common_building_stable_01", 2620, 745, "東市馬廄", -70, {}]);
-  L.push(["zhengzhou_building_weapons_stall_01", 2620, 1010, "兵器", -140, {}]);
-  L.push(["zhengzhou_building_herbal_stall_01", 2980, 1010, "藥材", -140, {}]);
-  L.push(["zhengzhou_building_recruitment_hall_01", 2980, 560, "東市客棧", null, {}]);
-  L.push(["common_object_signpost_01", 2480, 880, null, 0, { sign: ["鄭州東市", "市集街區"] }]);
-  L.push(["common_object_well_01", 2800, 1180, null, null, {}]);
-  [2560, 2800, 3040].forEach(function (x) {
-    L.push(["common_object_lantern_post_01", x, 880, null, null, {}]);
-    L.push(["common_object_crate_01", x - 90, 820, null, null, {}]);
-  });
-  L.push(["common_object_signpost_01", 1200, 1560, null, 0, { sign: ["城南新街", "市集 · 藥圃"] }]);
-  L.push(["zhengzhou_building_herbal_stall_01", 900, 1720, "藥材", -140, {}]);
-  L.push(["zhengzhou_building_weapons_stall_01", 1900, 1720, "兵器", -140, {}]);
-  L.push(["common_object_well_01", 1500, 1800, null, null, {}]);
-  [420, 760, 1300, 1750, 2150].forEach(function (x, i) {
-    L.push([i % 2 ? "common_nature_willow_01" : "common_nature_poplar_01", x, 1880, null, null, {}]);
-    L.push(["common_object_lantern_post_01", x + 160, 1640, null, null, {}]);
-  });
-  // 東南盜匪營地形
-  [[2720, 1620], [3120, 1620], [2720, 1960], [3120, 1960]].forEach(function (p, i) {
-    L.push([i % 2 ? "common_nature_rock_01" : "common_nature_pine_01", p[0], p[1], null, null, {}]);
-  });
-}
-// 蘭州城東市 NPC + 台詞
-function mx17CityNpcs() {
-  NPC_DEFS.push(
-    { name: "東市掌櫃錢滿倉", robe: "#8a6a2e", sash: "#f2d16b", homeX: 2980, homeY: 860, radius: 0, role: "shop", fixed: true },
-    { name: "酒樓小二阿順", robe: "#4a7a3a", sash: "#f3e5c3", homeX: 2620, homeY: 880, radius: 170 },
-    { name: "東市婆婆", robe: "#7a3b6e", sash: "#f6ecd2", homeX: 2800, homeY: 1220, radius: 190 }
-  );
-  FLAVOUR["酒樓小二阿順"] = [
-    "客官，東市新開張！酒樓喺北邊，錢掌櫃嗰度乜都有得賣，歡迎隨便睇。",
-    "城東加咗成條街，行去東邊就到。南門出城去蘭州郊，而家東林南澤都多咗怪，客官小心啲。",
-    "聽講郊外營地有寶箱，不過有精英怪守住。冇返咁上下功夫，唔好亂闖。"
-  ];
-  FLAVOUR["東市婆婆"] = [
-    "後生，東市啲街新鋪好，行路都順啲。你去郊外記得帶藥，河岸邊有藥草採。",
-    "我後生嗰陣，蘭州郊東邊成片林，而家啲小呆呆成窩成窩咁，嚇死人。",
-    "廢墟死胡同有寶箱㗎，不過石牆迷宮咁，入到去要記住點出嚟。"
-  ];
-  if (NOTICE_BOARDS.city) NOTICE_BOARDS.city.text +=
-    " 城東新開東市街區，錢掌櫃有貨賣；蘭州郊向東向南擴大咗，東林、南澤、廢墟、狼營都有新怪群同寶箱。";
-}
-// 蘭州城東市／蘭州郊新區物件（美術素材重用）
-function mx17LzProps(zone, list, lzProp) {
-  var treeTypes = ["nature_broadleaf_01", "nature_poplar_01", "nature_willow_01", "nature_pine_01"];
-  if (zone === "city") {
-    [2500, 2770, 3040].forEach(function (wx) {
-      list.push(lzProp("building_city_wall_01", wx, 1596));
-      list.push(lzProp("building_city_wall_01", wx, 64));
-    });
-    list.push(lzProp("building_residence_02", 2620, 520, "東市酒樓"));
-    list.push(lzProp("building_residence_01", 2980, 520, "雜貨行", -64));
-    list.push(lzProp("building_residence_01", 2620, 1220, "民居", -64));
-    list.push(lzProp("building_residence_02", 2980, 1220, "東市客棧"));
-    list.push(lzProp("building_cloth_stall_01", 2780, 967, "布匹", -60));
-    list.push(lzProp("building_bun_stall_01", 2980, 967, "包子", -60));
-    list.push(lzProp("building_bun_stall_01", 2560, 702, "糖葫蘆", -88));
-    list.push(lzProp("object_signpost_01", 2480, 800, null, 0, { sign: ["蘭州東市", "市集街區"] }));
-    list.push(lzProp("object_well_01", 2800, 1120));
-    [2520, 2800, 3080].forEach(function (x, i) {
-      list.push(lzProp("object_lantern_post_01", x, 880));
-      list.push(lzProp(treeTypes[i % 4], x - 140, 1330));
-      list.push(lzProp(i % 2 ? "object_barrel_01" : "object_crate_01", x + 90, 820));
-    });
-    return;
-  }
-  // 蘭州郊東林／南澤／南嶺廢墟／狼營
-  [[2700, 300], [2950, 260], [3150, 430], [2600, 540], [3000, 560], [2780, 640],
-   [500, 1850], [900, 2080], [1250, 1880], [2100, 2080], [2500, 1880], [3180, 2080],
-   [2620, 1400], [3150, 1450]].forEach(function (p, i) {
-    list.push(lzProp(treeTypes[(i + 2) % 4], p[0], p[1] + 8));
-  });
-  [[2550, 1050], [2850, 1250], [3150, 1100], [1550, 2050], [2000, 2050],
-   [1650, 1820], [1950, 1820], [2680, 2050], [3080, 2050]].forEach(function (p, i) {
-    list.push(lzProp(i % 2 ? "nature_rock_02" : "nature_rock_01", p[0], p[1] + 24));
-  });
-  list.push(lzProp("building_residence_01", 2880, 1760, "獵戶營地", -64));
-  list.push(lzProp("object_signpost_01", 2560, 700, null, 0, { sign: ["東林", "小呆呆成窩"] }));
-  list.push(lzProp("object_signpost_01", 760, 1760, null, 0, { sign: ["南澤", "採藥點"] }));
-  list.push(lzProp("object_signpost_01", 1780, 1780, null, 0, { sign: ["南嶺廢墟", "寶箱 · 大呆呆守"] }));
-  list.push(lzProp("object_signpost_01", 2620, 1980, null, 0, { sign: ["狼營", "狼王精英巡邏"] }));
-  list.push(lzProp("object_lantern_post_01", 2820, 800));
-  list.push(lzProp("object_lantern_post_01", 1850, 1980));
-  [[2760, 1820, 0], [3000, 1820, 1], [700, 2020, 0]].forEach(function (c) {
-    list.push(lzProp(c[2] ? "object_barrel_01" : "object_crate_01", c[0], c[1]));
-  });
-}
-// 蘭州郊新區怪群
-var mx17OrigMakeMonsters = makeMonsters;
-makeMonsters = function () {
-  var list = mx17OrigMakeMonsters();
-  var id = 200;
-  function pack(type, cx, cy, n, rad, opts) {
-    for (var i = 0; i < n; i++) {
-      var ang = i / n * Math.PI * 2 + 0.6;
-      var x = Math.round(cx + Math.cos(ang) * rad * (0.5 + (i % 3) * 0.28));
-      var y = Math.round(cy + Math.sin(ang) * rad * 0.72 * (0.5 + (i % 3) * 0.28));
-      var m = monster(id++, type, x, y, opts || {});
-      list.push(m);
-    }
-  }
-  pack("small", 2880, 430, 6, 92);                    // 東林群居一窩
-  pack("small", 760, 1980, 5, 100, { trait: "flee" }); // 南澤膽小群
-  pack("wolf", 2920, 1960, 5, 100);                   // 狼營
-  list.push(monster(id++, "big", 2620, 1180));        // 獨行大呆呆
-  list.push(monster(id++, "big", 1780, 1960,
-    mx17EliteOpts("big", { guardX: 1780, guardY: 1900 }))); // 廢墟守寶箱
-  list.push(monster(id++, "wolf", 2880, 1720,
-    mx17EliteOpts("wolf", { name: "狼王·精英", behavior: "charger", trait: "charge",
-      patrol: [[2620, 1720], [3120, 1720], [3120, 2120], [2620, 2120]] })));
-  return list;
-};
-mx17AddChest("wild", "forest", 2880, 360, "chest", "東林寶箱");
-mx17AddChest("wild", "ruins", 1780, 1900, "chest", "廢墟寶箱");
-mx17AddChest("wild", "camp", 2920, 1960, "chest", "狼營寶箱");
-mx17AddChest("wild", "herb1", 660, 2050, "herb", "藥草");
-mx17AddChest("wild", "herb2", 880, 1920, "herb", "藥草");
-
-// ---- 寶箱／採集繪製、碰撞、小地圖、互動 ----
-function mx17ChestState(c) {
-  if (!char || !char.mx17 || !char.mx17.opened) return true;
-  var at = char.mx17.opened[c.id] || 0;
-  var cd = c.kind === "herb" ? 6 * 60 * 1000 : 12 * 60 * 1000;
-  return Date.now() - at >= cd;
-}
-function mx17Collides(x, y, fr, z) {
-  var list = MX17_CHESTS[z] || [];
-  for (var i = 0; i < list.length; i++) {
-    var c = list[i];
-    if (c.kind !== "chest") continue;
-    var dx = x - c.x, dy = y - c.y;
-    if (dx * dx + dy * dy < (fr + 26) * (fr + 26)) return true;
-  }
-  return false;
-}
-function mx17MinimapDots(ctx, s, oy, z) {
-  (MX17_CHESTS[z] || []).forEach(function (c) {
-    ctx.fillStyle = c.kind === "herb" ? "#7ac74f" : "#f2d16b";
-    ctx.beginPath(); ctx.arc(c.x * s, oy + c.y * s, 3, 0, Math.PI * 2); ctx.fill();
-  });
-  (MX17_PLATFORMS[z] || []).forEach(function (p) {
-    ctx.fillStyle = "rgba(246,236,210,.55)";
-    ctx.fillRect(p.x * s, oy + p.y * s, p.w * s, p.h * s);
-  });
-}
-function mx17FieldGround(ctx, def, time) {
-  var z = def._zone;
-  (MX17_PLATFORMS[z] || []).forEach(function (p) {
-    ctx.fillStyle = "rgba(0,0,0,.22)";
-    rr(ctx, p.x + 8, p.y + 16, p.w, p.h, 18); ctx.fill();
-    ctx.fillStyle = def.alt;
-    rr(ctx, p.x, p.y, p.w, p.h, 18); ctx.fill();
-    ctx.strokeStyle = def.accent; ctx.lineWidth = 4;
-    rr(ctx, p.x, p.y, p.w, p.h, 18); ctx.stroke();
-    ctx.strokeStyle = "rgba(90,64,36,.55)"; ctx.lineWidth = 3;
-    for (var i = 1; i < 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(p.x + 18, p.y + p.h * i / 4);
-      ctx.lineTo(p.x + p.w - 18, p.y + p.h * i / 4);
-      ctx.stroke();
-    }
-    // 南邊石階入口
-    ctx.fillStyle = def.path;
-    ctx.fillRect(p.x + p.w / 2 - 52, p.y + p.h - 6, 104, 34);
-    ctx.strokeStyle = "rgba(90,64,36,.7)";
-    ctx.strokeRect(p.x + p.w / 2 - 52, p.y + p.h - 6, 104, 34);
-    ctx.fillStyle = "rgba(43,33,24,.88)";
-    ctx.font = "900 20px 'Noto Serif TC','Songti TC',serif";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(p.label, p.x + p.w / 2, p.y + 26);
-  });
-}
-function mx17DrawChest(ctx, c, time) {
-  var ready = mx17ChestState(c);
-  ctx.fillStyle = "rgba(0,0,0,.3)";
-  ctx.beginPath(); ctx.ellipse(c.x, c.y + 16, 40, 12, 0, 0, Math.PI * 2); ctx.fill();
-  if (c.kind === "herb") {
-    ctx.strokeStyle = "#38602c"; ctx.lineWidth = 5; ctx.linecap = "round";
-    for (var i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(c.x + i * 11, c.y + 14);
-      ctx.quadraticCurveTo(c.x + i * 15, c.y - 12, c.x + i * 19, c.y - 30 - Math.abs(i) * -4);
-      ctx.stroke();
-    }
-    ctx.fillStyle = ready ? "#7ac74f" : "#9aa48a";
-    [[-24, -26], [0, -38], [24, -26], [-12, -16], [14, -18]].forEach(function (p) {
-      ctx.beginPath(); ctx.ellipse(c.x + p[0], c.y + p[1], 13, 8, p[0] * 0.02, 0, Math.PI * 2); ctx.fill();
-    });
-    if (ready) drawNameTag(ctx, c.x, c.y - 62, c.label, "#b8e6a8", false);
-    return;
-  }
-  if (ready) {
-    var pulse = 0.55 + Math.sin(time * 3.2) * 0.25;
-    ctx.fillStyle = "rgba(242,209,107," + pulse * 0.35 + ")";
-    ctx.beginPath(); ctx.ellipse(c.x, c.y - 6, 58, 40, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.fillStyle = "#7a4a2f";
-  rr(ctx, c.x - 38, c.y - 18, 76, 38, 7); ctx.fill();
-  ctx.strokeStyle = "#54371f"; ctx.lineWidth = 3.5; ctx.stroke();
-  ctx.fillStyle = ready ? "#8c5a34" : "#6e5138";
-  if (ready) { rr(ctx, c.x - 38, c.y - 40, 76, 26, 10); ctx.fill(); ctx.stroke(); }
-  else {
-    ctx.save();
-    ctx.translate(c.x - 38, c.y - 18); ctx.rotate(-0.5);
-    rr(ctx, 0, -24, 76, 24, 10); ctx.fill(); ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = "#3a2c20";
-    ctx.fillRect(c.x - 30, c.y - 20, 60, 8);
-  }
-  ctx.fillStyle = "#d9a441";
-  ctx.fillRect(c.x - 7, c.y - 26, 14, 22);
-  ctx.beginPath(); ctx.arc(c.x, c.y - 12, 5, 0, Math.PI * 2);
-  ctx.fillStyle = "#54371f"; ctx.fill();
-  if (ready) drawNameTag(ctx, c.x, c.y - 66, c.label, "#ffe9a8", false);
-}
-function mx17ZoneDrawables(drawables, z) {
-  (MX17_SIGNS[z] || []).forEach(function (sg) {
-    drawables.push({ baseY: sg.y, draw: function () {
-      drawSignpost(ctx, sg.x, sg.y, sg.title, sg.sub);
-    } });
-  });
-  (MX17_CHESTS[z] || []).forEach(function (c) {
-    drawables.push({ baseY: c.y + 20, draw: function () {
-      mx17DrawChest(ctx, c, performance.now() / 1000);
-    } });
-  });
-}
-var mx17NearChest = null;
-function mx17EnsureChar() {
-  if (char && !char.mx17) char.mx17 = { opened: {} };
-  if (char && !char.mx17.opened) char.mx17.opened = {};
-}
-function mx17OpenChest(c) {
-  if (!char || !mx17ChestState(c)) return;
-  mx17EnsureChar();
-  char.mx17.opened[c.id] = Date.now();
-  var route = (MAP_DEFS[zone] || {}).route || 1;
-  if (c.kind === "herb") {
-    addMat("herb", 2);
-    addFloater(player.x, player.y - 96, "藥草 ×2", "#b8e6a8", 20);
-    pushChat("[採集] 採到藥草 ×2，藥圃嗰邊嘅藥草差唔多。");
-    sfx("quest");
-  } else {
-    var silver = Math.round((170 + route * 175) * (0.85 + Math.random() * 0.5));
-    char.silver += silver;
-    var extra = "";
-    if (Math.random() < 0.6) { char.potions++; extra += "、金瘡藥 ×1"; }
-    if (Math.random() < 0.45) { char.skillPoints += 4 + route; extra += "、技能點 " + (4 + route); }
-    addFloater(player.x, player.y - 96, "+" + silver + " 文", "#f2d16b", 21);
-    pushChat("[寶箱] 開咗" + c.label + "，得到 " + silver + " 文" + extra + "。");
-    showToast("開咗" + c.label + "：+" + silver + " 文" + extra, 3400);
-    sfx("coin");
-  }
-  persist(); renderHud();
-}
-
-// ---- 怪物特性運行：毒／火／冰附加、召喚、巡邏、守護 ----
-var mx17Dots = {};
-function mx17TraitHit(m) {
-  if (!m || !m.trait || dead || isSafeHere()) return;
-  var atk = m.atk || 10;
-  if (m.trait === "poison" && !mx17Dots.poison) {
-    mx17Dots.poison = { t: 4, tick: 0, dps: Math.max(2, atk * 0.12) };
-    addFloater(player.x, player.y - 122, "中毒！", "#7ac74f", 20);
-  } else if (m.trait === "fire" && !mx17Dots.burn) {
-    mx17Dots.burn = { t: 3, tick: 0, dps: Math.max(3, atk * 0.16) };
-    addFloater(player.x, player.y - 122, "燃燒！", "#ff9a5a", 20);
-  } else if (m.trait === "ice") {
-    if (typeof partyRuntime !== "undefined")
-      partyRuntime.slowT = Math.max(partyRuntime.slowT || 0, 2.2);
-    addFloater(player.x, player.y - 122, "凍結減速", "#7ac7f2", 20);
-  }
-}
-var mx17OrigUpdateMonsters = updateMonsters;
-updateMonsters = function (dt) {
-  // 巡邏／守護：未激怒時按路線行、離守護點太遠就行返去
-  monsters.forEach(function (m) {
-    if (m.dead || m.aggro) return;
-    if (m.patrol && m.patrol.length) {
-      m.mx17PatrolI = m.mx17PatrolI || 0;
-      var wp = m.patrol[m.mx17PatrolI % m.patrol.length];
-      if (Math.hypot(m.x - wp[0], m.y - wp[1]) < 46) {
-        m.mx17PatrolI++;
-        wp = m.patrol[m.mx17PatrolI % m.patrol.length];
-      }
-      m.tx = wp[0]; m.ty = wp[1]; m.wait = 0;
-    } else if (m.guardX != null &&
-        Math.hypot(m.x - m.guardX, m.y - m.guardY) > 330) {
-      m.tx = m.guardX + 50; m.ty = m.guardY + 70; m.wait = 0;
-    }
-  });
-  mx17OrigUpdateMonsters(dt);
-  // 召喚：施法怪激怒後定期召小怪（上限防爆怪）
-  var summonedAlive = monsters.filter(function (m) { return m.summoned && !m.dead; }).length;
-  monsters.slice().forEach(function (m) {
-    if (m.dead || !m.aggro || m.trait !== "summon") return;
-    m.mx17SummonCd = (m.mx17SummonCd == null ? 5 : m.mx17SummonCd) - dt;
-    if (m.mx17SummonCd > 0) return;
-    m.mx17SummonCd = 14;
-    if (summonedAlive >= 4 || monsters.length >= 44) return;
-    var base = MONSTER_TYPES[m.type] || {};
-    for (var i = 0; i < 2; i++) {
-      var minion = monster(5000 + Math.floor(Math.random() * 4000), m.type,
-        m.x + (i ? 95 : -95), m.y + 60, {
-          name: (base.name || m.name) + "·召喚", hp: Math.round((base.hp || 100) * 0.42),
-          atk: Math.round((base.atk || 10) * 0.7), exp: Math.round((base.exp || 10) * 0.3),
-          trait: null, aggro: true, aggroRange: 9999
-        });
-      minion.summoned = true;
-      monsters.push(minion);
-      summonedAlive++;
-    }
-    addFloater(m.x, m.y - 128, "召喚！", "#c9a8e8", 21);
-    sfx("fury");
-  });
-  // 召喚怪死咗即清走，唔重生
-  for (var i = monsters.length - 1; i >= 0; i--) {
-    if (monsters[i].summoned && monsters[i].dead) {
-      if (target === monsters[i]) clearTarget();
-      monsters.splice(i, 1);
-    }
-  }
-  // 玩家毒／燃燒持續傷害（唔會毒死，留 1 血）
-  if (char && !dead) {
-    ["poison", "burn"].forEach(function (kind) {
-      var dot = mx17Dots[kind];
-      if (!dot) return;
-      dot.t -= dt; dot.tick -= dt;
-      if (dot.tick <= 0) {
-        dot.tick = 1;
-        if (!isSafeHere()) {
-          char.hp = Math.max(1, char.hp - dot.dps);
-          addFloater(player.x, player.y - 104,
-            (kind === "poison" ? "毒 " : "燃 ") + Math.round(dot.dps),
-            kind === "poison" ? "#7ac74f" : "#ff9a5a", 17);
-          renderHud();
-        }
-      }
-      if (dot.t <= 0) delete mx17Dots[kind];
-    });
-  }
-};
-
-// ---- 初始化：擴展全部地圖、清快取、重建怪／NPC、存檔位置保險 ----
-mx17TraitDefaults();
-Object.keys(MAP_DEFS).forEach(function (z) { MAP_DEFS[z]._zone = z; });
-["yumen", "mingsha", "taer", "huaqing", "huanghe", "qinling", "longmen",
- "mogao", "shaolin", "kaifeng", "taishan", "baima", "nandaihe"].forEach(mx17ExpandZone);
-mx17ExpandZhengzhou();
-mx17CityNpcs();
-npcs = makeNpcs();
-LZ_PROPS_CACHE = {}; LZ_RECTS = {}; B2_CACHE = {};
-zoneMonsters = {}; zoneNpcsCache = {};
-if (typeof autoGridCache !== "undefined") autoGridCache = {};
-if (zone !== "arena") monsters = monstersForZone(zone);
-if (typeof player !== "undefined" && player) {
-  player.x = Math.max(60, Math.min(mapW(zone) - 60, player.x));
-  player.y = Math.max(60, Math.min(mapH(zone) - 60, player.y));
-  unstuckPlayer();
-}
-mx17EnsureChar();
-// 寶箱／採集互動掣
-var mx17ActBtn = document.createElement("button");
-mx17ActBtn.id = "mx17ActBtn";
-mx17ActBtn.type = "button";
-document.body.appendChild(mx17ActBtn);
-mx17ActBtn.addEventListener("click", function () {
-  if (mx17NearChest) { sfx("click"); mx17OpenChest(mx17NearChest); }
-});
-setInterval(function () {
-  mx17NearChest = null;
-  if (char && !dead && !dlgOpen && !panelOpen && !craftOpen && zone !== "arena") {
-    var best = 105;
-    (MX17_CHESTS[zone] || []).forEach(function (c) {
-      if (!mx17ChestState(c)) return;
-      var d = Math.hypot(c.x - player.x, c.y - player.y);
-      if (d < best) { best = d; mx17NearChest = c; }
-    });
-  }
-  if (mx17NearChest) {
-    mx17ActBtn.textContent = (mx17NearChest.kind === "herb" ? "採藥 · " : "開寶箱 · ") +
-      mx17NearChest.label;
-    mx17ActBtn.classList.add("show");
-  } else mx17ActBtn.classList.remove("show");
-}, 150);
-var mx17OrigStartGame = startGame;
-startGame = function () {
-  var out = mx17OrigStartGame.apply(null, arguments);
-  mx17EnsureChar();
-  setTimeout(function () {
-    if (!char) return;
-    pushChat("[江湖] 新一輪：物品詳情改一粒「來源」掣，撳開彈窗睇獲取途徑，唔再佔版面裁底；" +
-      "隊伍改三人隊（你加兩位出戰隊友，其餘自動轉後備唔刪，去隊伍頁換人），八個陣法全部三人版、" +
-      "加成同隊友攻血加強補償，合擊技一位隊友企啱陣位就放得。");
-  }, 1600);
-  return out;
-};
-window.__mx17 = {
-  state: function () {
-    return { zone: zone, mapW: mapW(zone), mapH: mapH(zone),
-      monsters: monsters.length,
-      chests: (MX17_CHESTS[zone] || []).length,
-      platforms: (MX17_PLATFORMS[zone] || []).length,
-      emo: mx17StageEl ? mx17StageEl.getAttribute("data-mx17emo") : null,
-      ges: mx17StageEl ? mx17StageEl.getAttribute("data-mx17ges") : null,
-      kind: mx17StageEl ? mx17StageEl.getAttribute("data-mx17kind") : null };
-  },
-  zoneInfo: function (z) {
-    var def = MAP_DEFS[z];
-    return { w: mapW(z), h: mapH(z), spawns: def && def.spawns ? def.spawns.length : 0,
-      chests: (MX17_CHESTS[z] || []).length,
-      platforms: (MX17_PLATFORMS[z] || []).length,
-      signs: (MX17_SIGNS[z] || []).length };
-  },
-  portrait: function (name, text) {
-    var look = mx17NpcLook(name);
-    return { kind: look.kind, hair: look.hair, beard: look.beard, prop: look.prop,
-      eg: mx17Emotion(name, text || "", [], look) };
-  }
-};
-
-
-// ================= 獲取指導（batch3b-4，batch3b-6 改來源掣＋彈窗）=================
-// 全部來源由現有數據表即時生成：商店貨架（LANZHOU_SHOP／MAP_DEFS.shop）、
-// 怪跌落表（解析 maybeDropGear 本身）、出沒地圖（MAP_DEFS.spawns）、
-// 分解產出（decomposeYield 試算）、懸賞／每日／幫會／試煉塔獎勵規則。
-// 唔改存檔、唔改平衡、唔改 75%/60% 介面比例。冇固定來源就明講限定／待開放。
-var mxGuideNavTarget = null;   // {zone,x,y,name} 安全區 NPC 導航目標
-var mxGuideDropCache = null;
-var mxGuideDlgGuard = false;
-
-function mxGuideZoneName(z) { return (MAP_DEFS[z] && MAP_DEFS[z].name) || z; }
-function mxGuideRoute(z) { var r = MAP_DEFS[z] && MAP_DEFS[z].route; return typeof r === "number" ? r : 99; }
-// 搵某圖某 role 嘅 NPC（城用 NPC_DEFS，野外圖用 MAP_DEFS.npcs）；nameRe 可按名搵
-function mxGuideNpc(z, role, nameRe) {
-  var list = z === "city"
-    ? NPC_DEFS.map(function (n) { return { name: n.name, role: n.role, x: n.homeX, y: n.homeY }; })
-    : ((MAP_DEFS[z] && MAP_DEFS[z].npcs) || []);
-  for (var i = 0; i < list.length; i++) {
-    if (nameRe && nameRe.test(list[i].name)) return list[i];
-    if (!nameRe && list[i].role === role) return list[i];
-  }
-  return null;
-}
-function mxGuideNpcAnywhere(nameRe) {
-  var zones = ["city"].concat(ROUTE_ZONES);
-  for (var i = 0; i < zones.length; i++) {
-    var n = mxGuideNpc(zones[i], null, nameRe);
-    if (n) return { zone: zones[i], npc: n };
-  }
-  return null;
-}
-// 全部商店：蘭州 + 各圖 shop 貨架，連賣家 NPC
-function mxGuideShops() {
-  var out = [{ zone: "city", shop: LANZHOU_SHOP, seller: mxGuideNpc("city", "shop") }];
-  Object.keys(MAP_DEFS).forEach(function (z) {
-    var def = MAP_DEFS[z];
-    if (def && def.shop) out.push({ zone: z, shop: def.shop, seller: mxGuideNpc(z, "shop") });
-  });
-  out.sort(function (a, b) { return mxGuideRoute(a.zone) - mxGuideRoute(b.zone); });
-  return out;
-}
-// 鐵匠鋪石貨架：base 清單由 smithStones 本身解析，唔抄死
-function mxGuideSmithBase() {
-  try {
-    var m = String(smithStones).match(/base\s*=\s*\[([^\]]*)\]/);
-    if (m) return m[1].match(/"([a-z0-9_]+)"/g).map(function (s) { return s.replace(/"/g, ""); });
-  } catch (e) {}
-  return [];
-}
-// 怪跌裝表：解析 maybeDropGear 本身嘅 table，機會率 = 累計門檻差
-function mxGuideDropTable() {
-  if (mxGuideDropCache) return mxGuideDropCache;
-  var table = {};
-  try {
-    var src = String(maybeDropGear);
-    var re = /(\w+):\s*\[((?:\[[^\]]*\],?\s*)+)\]/g, m;
-    while ((m = re.exec(src))) {
-      var entries = [], prev = 0, em, ere = /\[\s*([\d.]+)\s*,\s*"([a-z0-9_]+)"\s*\]/g;
-      while ((em = ere.exec(m[2]))) {
-        var p = parseFloat(em[1]);
-        entries.push({ defId: em[2], chance: Math.max(0, p - prev) });
-        prev = p;
-      }
-      if (entries.length) table[m[1]] = entries;
-    }
-  } catch (e) {}
-  mxGuideDropCache = table;
-  return table;
-}
-// 怪出沒地圖（跟 spawns／nightSpawns 即時表；蘭州郊係 makeMonsters 固定三種）
-function mxGuideMonsterZones(type) {
-  var out = [];
-  if (type === "small" || type === "big" || type === "wolf") out.push({ zone: "wild", night: false });
-  Object.keys(MAP_DEFS).forEach(function (z) {
-    var def = MAP_DEFS[z];
-    if (!def) return;
-    var day = (def.spawns || []).some(function (sp) { return sp[0] === type; });
-    var night = (def.nightSpawns || []).some(function (sp) { return sp[0] === type; });
-    if (day || night) out.push({ zone: z, night: night && !day });
-  });
-  out.sort(function (a, b) { return mxGuideRoute(a.zone) - mxGuideRoute(b.zone); });
-  return out;
-}
-// ---- 來源列 HTML：btn 種類 nav（安全區自動行去）／map（野外只睇地圖，唔送死）／tab／craft ----
-function mxGuideBtn(btn) {
-  if (!btn) return "";
-  var lab = btn.label || (btn.kind === "nav" ? "前往" : btn.kind === "map" ? "睇地圖" : "去睇");
-  var code = btn.kind === "nav" ? "nav|" + btn.zone + "|" + Math.round(btn.x) + "|" + Math.round(btn.y) + "|" + btn.name
-    : btn.kind === "map" ? "map|" + btn.zone
-    : btn.kind === "tab" ? "tab|" + btn.tab + "|" + (btn.sub || "")
-    : btn.kind === "skill" ? "skill|" + btn.id + "|" + (btn.grp || "")
-    : "craft";
-  return '<button class="mxBtn mxGuideBtn" type="button" data-mxg="' + escapeHtml(code) + '">' +
-    mxIcon(btn.kind === "nav" ? "nav" : btn.kind === "map" ? "map" : btn.kind === "craft" ? "craft" : "eye") +
-    escapeHtml(lab) + "</button>";
-}
-function mxGuideNavBtn(z, npc, label) {
-  if (!npc) return { kind: "map", zone: z };
-  return { kind: "nav", zone: z, x: npc.x, y: npc.y, name: npc.name, label: label || "前往" };
-}
-function mxGuideRow(icon, color, title, detail, btn) {
-  return '<div class="mxGuideRow"><span class="mxGuideIco" style="background:' + color + '">' +
-    mxIcon(icon) + '</span><div class="mxGuideMain"><div class="mxGuideName">' + escapeHtml(title) +
-    '</div><div class="mxGuideDet">' + escapeHtml(detail) + "</div></div>" + mxGuideBtn(btn) + "</div>";
-}
-function mxGuideBlockHtml(title, rows, note, compact) {
-  if (!rows.length && !note) return "";
-  return '<div class="mxGuide' + (compact ? " compact" : "") + '"><div class="mxGuideT">' +
-    mxIcon("eye") + escapeHtml(title || "獲取途徑") + "</div>" + rows.join("") +
-    (note ? '<div class="mxGuideNote">' + escapeHtml(note) + "</div>" : "") + "</div>";
-}
-// batch3b-6：詳情只顯示一粒「來源」掣，撳先彈窗睇清單，唔佔版面唔裁底
-var mxSrcRegistry = {}, mxSrcSeq = 0;
-function mxSrcButton(title, html) {
-  if (!html) return "";
-  var id = "s" + (++mxSrcSeq);
-  mxSrcRegistry[id] = { title: title || "來源", html: html };
-  var keys = Object.keys(mxSrcRegistry);
-  if (keys.length > 240) keys.slice(0, keys.length - 240).forEach(function (k) {
-    delete mxSrcRegistry[k];
-  });
-  return '<button class="mxSrcBtn" type="button" data-mxsrc="' + id + '">' + mxIcon("eye") +
-    '<span class="mxSrcName">來源 · ' + escapeHtml(title || "獲取途徑") + "</span>" +
-    '<span class="mxSrcHint">撳開睇 ›</span></button>';
-}
-function mxGuideBlock(title, rows, note, compact) {
-  return mxSrcButton(title, mxGuideBlockHtml(title, rows, note, compact));
-}
-function mxSrcModalEl() {
-  var el = document.getElementById("mxSrcModal");
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "mxSrcModal";
-    el.className = "hidden";
-    el.innerHTML = '<div class="mxSrcBox" role="dialog" aria-modal="true">' +
-      '<div class="mxSrcHead"><div class="mxSrcTitle"></div>' +
-      '<button class="mxSrcClose" type="button" aria-label="關閉來源">✕</button></div>' +
-      '<div class="mxSrcBody"></div></div>';
-    document.body.appendChild(el);
-    el.addEventListener("click", function (e) {
-      if (e.target === el || e.target.closest(".mxSrcClose")) mxSrcClose();
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") mxSrcClose();
-    });
-  }
-  return el;
-}
-function mxSrcOpen(id) {
-  var entry = mxSrcRegistry[id];
-  if (!entry) return;
-  var el = mxSrcModalEl();
-  el.querySelector(".mxSrcTitle").textContent = entry.title;
-  var body = el.querySelector(".mxSrcBody");
-  body.innerHTML = entry.html;
-  body.scrollTop = 0;
-  el.classList.remove("hidden");
-}
-function mxSrcClose() {
-  var el = document.getElementById("mxSrcModal");
-  if (el) el.classList.add("hidden");
-}
-function mxGuidePct(c) { return "約 " + Math.max(1, Math.round(c * 100)) + "%"; }
-function mxGuideOwnedGear(defId) {
-  return !!(char && char.gear.some(function (g) { return g.def === defId; }));
-}
-
-// ---- 裝備來源 ----
-function mxGuideGearRows(defId) {
-  var def = GEAR_DEFS[defId], rows = [];
-  if (!def) return rows;
-  if (defId === "wood_sword" || defId === "cloth")
-    rows.push(mxGuideRow("home", "#3f7a34", "開局裝備", "新角色一出世就著緊，唔使買。", null));
-  mxGuideShops().forEach(function (s) {
-    if ((s.shop.gear || []).indexOf(defId) < 0) return;
-    rows.push(mxGuideRow("bag", "#8a5a34", "商店購買 · " + mxGuideZoneName(s.zone),
-      (s.seller ? "搵「" + s.seller.name + "」" : "商店") + " · " + def.price + " 文 · 要 Lv." +
-      (def.lv || 1) + " 先買得著得" + (char && char.level < (def.lv || 1) ? "（你而家 Lv." + char.level + "）" : ""),
-      mxGuideNavBtn(s.zone, s.seller)));
-  });
-  var drops = mxGuideDropTable();
-  Object.keys(drops).forEach(function (type) {
-    drops[type].forEach(function (e) {
-      if (e.defId !== defId) return;
-      var mt = MONSTER_TYPES[type];
-      if (type === "jianghu") {
-        rows.push(mxGuideRow("pk", "#96281b", "開紅擊退蒙面江湖人",
-          "Lv." + (mt ? mt.lv : 16) + " · 跌落機會" + mxGuidePct(e.chance) +
-          "。要開紅先打得，唔會自動鎖定，野外小心惡名。", { kind: "tab", tab: "map" }));
-        return;
-      }
-      if (type === "hero") {
-        var hz = Object.keys(typeof HERO_SPOTS !== "undefined" ? HERO_SPOTS : {});
-        rows.push(mxGuideRow("party", "#7a3b4f", "江湖人跌落",
-          "各地江湖人（" + hz.map(mxGuideZoneName).join("、") + "）擊退有機會跌 · " + mxGuidePct(e.chance) +
-          "；送禮好感高亦有回禮送合等級頭飾／飾物。", hz.length ? { kind: "map", zone: hz[0] } : null));
-        return;
-      }
-      var zones = mxGuideMonsterZones(type);
-      var ztxt = zones.length
-        ? zones.map(function (z) { return mxGuideZoneName(z.zone) + (z.night ? "（夜晚）" : ""); }).join("、")
-        : "野外";
-      rows.push(mxGuideRow(mt && mt.boss ? "boss" : "monster", mt && mt.boss ? "#8c2b21" : "#4a7a3a",
-        (mt && mt.boss ? "頭目跌落 · " : "打怪跌落 · ") + (mt ? mt.name : type),
-        ztxt + " · 怪 Lv." + (mt ? mt.lv : "?") + " · 機會" + mxGuidePct(e.chance) +
-        "，品質有機會升一至兩級" + (mt && mt.boss ? "，頭目保底升一級" : "") +
-        "。野外唔自動導航送死，睇地圖自己揀路。",
-        zones.length ? { kind: "map", zone: zones[0].zone } : null));
-    });
-  });
-  if (def.slot === "head" || def.slot === "trinket")
-    rows.push(mxGuideRow("bounty", "#31556e", "懸賞交榜獎勵",
-      "交榜有機會送合等級" + (def.slot === "head" ? "頭飾" : "飾物") +
-      "（普通榜約 25%、頭目榜約 60%），等級跟懸賞走。去各地安全區懸賞榜接榜。",
-      { kind: "tab", tab: "quest", sub: "bounty" }));
-  if (!rows.length)
-    rows.push(mxGuideRow("lock", "#5a4630", "暫無固定來源",
-      "而家數據表入面冇商店、冇怪跌、冇任務獎勵出呢件，屬活動／限定或者待開放，唔好白行。", null));
-  rows.push(mxGuideRow("craft", "#c97b2d", "打造提升（唔係配方）",
-    "呢件冇打造配方，靠買／跌返嚟；打造頁可以強化（Lv." + CRAFT_UNLOCK.enhance +
-    " 解鎖）、鑲組合石（Lv." + CRAFT_UNLOCK.combine + "）、分解（Lv." + CRAFT_UNLOCK.decompose +
-    "）。強化石、組合石來源撳背包粒石睇。", { kind: "craft" }));
-  return rows;
-}
-function mxGuideGearBlock(defId, compact) {
-  var def = GEAR_DEFS[defId];
-  var set = typeof setOfDef === "function" ? setOfDef(defId) : null;
-  var note = set ? "套裝「" + set.name + "」其中一件：著齊 2／3／5 件有加成，未齊嘅件去角色頁「套裝」睇點集齊。" : "";
-  return mxGuideBlock("獲取途徑 · " + (def ? def.name : defId), mxGuideGearRows(defId), note, compact);
-}
-// 一句版（套裝缺件／圖鑑用）：第一個真來源
-function mxGuideGearShort(defId) {
-  var def = GEAR_DEFS[defId];
-  if (defId === "wood_sword" || defId === "cloth")
-    return { text: "開局裝備，新角色一出世就著緊", btn: null };
-  var shop = mxGuideShops().filter(function (s) { return (s.shop.gear || []).indexOf(defId) >= 0; })[0];
-  if (shop) return { text: mxGuideZoneName(shop.zone) + "「" + (shop.seller ? shop.seller.name : "商店") +
-    "」買 · " + def.price + " 文", btn: mxGuideNavBtn(shop.zone, shop.seller) };
-  var drops = mxGuideDropTable(), found = null;
-  Object.keys(drops).forEach(function (type) {
-    if (found) return;
-    drops[type].forEach(function (e) { if (e.defId === defId) found = { type: type, chance: e.chance }; });
-  });
-  if (found) {
-    var mt = MONSTER_TYPES[found.type], zones = mxGuideMonsterZones(found.type);
-    return { text: (zones.length ? mxGuideZoneName(zones[0].zone) + "打" : "打") +
-      (mt ? mt.name : found.type) + " Lv." + (mt ? mt.lv : "?") + " 跌 · " + mxGuidePct(found.chance),
-      btn: zones.length ? { kind: "map", zone: zones[0].zone } : null };
-  }
-  if (def && (def.slot === "head" || def.slot === "trinket"))
-    return { text: "交懸賞有機會送合等級件", btn: { kind: "tab", tab: "quest", sub: "bounty" } };
-  return { text: "暫無固定來源（活動／限定／待開放）", btn: null };
-}
-
-// ---- 材料／消耗品／寶石來源 ----
-function mxGuideMatRows(id) {
-  var rows = [], m = MAT_DEFS[id];
-  if (id === "potion" || id === "mpPotion") {
-    var price = id === "potion" ? POTION_PRICE : MP_POTION_PRICE;
-    var citySeller = mxGuideNpc("city", "shop");
-    rows.push(mxGuideRow("bag", "#8a5a34", "各城商店都有賣",
-      "蘭州城「" + (citySeller ? citySeller.name : "書籍商人沈掌櫃") + "」同各地商店 NPC · " + price + " 文一支。",
-      mxGuideNavBtn("city", citySeller)));
-    if (id === "potion") {
-      rows.push(mxGuideRow("gem", "#7a3b6e", "野外寶箱／每日獎勵箱",
-        "開寶箱有機會出金瘡藥；每日任務鏈獎勵箱送金瘡藥 ×2。", { kind: "tab", tab: "quest", sub: "daily" }));
-      if (typeof MX16_GUILD_SHOP !== "undefined")
-        rows.push(mxGuideRow("flag", "#8c2b21", "幫會商店", "幫會貢獻換金瘡藥 ×5，要先創幫（Lv.30）。",
-          { kind: "tab", tab: "party" }));
-    }
-    return rows;
-  }
-  if (!m) return rows;
-  mxGuideShops().forEach(function (s) {
-    if ((s.shop.stones || []).indexOf(id) < 0) return;
-    rows.push(mxGuideRow("bag", "#8a5a34", "商店購買 · " + mxGuideZoneName(s.zone),
-      (s.seller ? "搵「" + s.seller.name + "」" : "商店") + " · " + m.price + " 文。",
-      mxGuideNavBtn(s.zone, s.seller)));
-  });
-  if (mxGuideSmithBase().indexOf(id) >= 0) {
-    var smith = mxGuideNpc("city", "smith");
-    rows.push(mxGuideRow("craft", "#c97b2d", "鐵匠鋪買石",
-      "各地鐵匠「買石頭」都有基本石架；蘭州城搵「" + (smith ? smith.name : "鐵匠老魯") + "」· " + m.price + " 文。",
-      mxGuideNavBtn("city", smith)));
-  }
-  if (typeof MX16_GUILD_SHOP !== "undefined") {
-    MX16_GUILD_SHOP.forEach(function (it) {
-      if (it.mat !== id) return;
-      rows.push(mxGuideRow("flag", "#8c2b21", "幫會商店",
-        "幫會貢獻 " + it.cost + " 換「" + it.name + "」，要先創幫（Lv.30 + 10000 文）。",
-        { kind: "tab", tab: "party" }));
-    });
-  }
-  // 打怪跌石（maybeDropMats 規則）
-  if (m.kind === "enh") {
-    var lvTxt = id === "enh1" ? "Lv.10 以下怪為主" : id === "enh2" ? "Lv.10 以上怪" : "Lv.16 以上怪";
-    rows.push(mxGuideRow("monster", "#4a7a3a", "打怪跌落",
-      lvTxt + "打倒有機會跌強化石；頭目必跌高級強化石 ×2。另交懸賞必送一粒合等級強化石。",
-      { kind: "tab", tab: "quest", sub: "bounty" }));
-  }
-  if (m.kind === "combine")
-    rows.push(mxGuideRow("monster", "#4a7a3a", "打怪跌落（隨機組合石）",
-      "普通怪約 7%、大怪約 11% 跌一粒隨機組合石，頭目必跌一粒；交懸賞約 35% 另送一粒隨機組合石。",
-      { kind: "tab", tab: "quest", sub: "bounty" }));
-  if (id === "luck_jade")
-    rows.push(mxGuideRow("luck", "#c9557a", "打怪／獎勵箱",
-      "打怪約 3% 跌洗玉，頭目約 60%；每日打造、每日任務鏈、幫會日常鏈全清、試煉塔每週獎都有。",
-      { kind: "tab", tab: "quest", sub: "daily" }));
-  if (id === "enh2" || id === "enh3" || id === "luck_jade")
-    rows.push(mxGuideRow("sun", "#c9930a", "每日／試煉塔獎勵",
-      id === "enh2" ? "每日任務鏈獎勵箱送二級強化石 ×2；每日打造懸賞按等級送石 ×2。"
-        : id === "enh3" ? "試煉塔每日首清送高級強化石 ×1、每週清到 10 層送 ×3；幫會日常鏈全清送 ×1。"
-        : "每日打造懸賞、每日任務鏈獎勵箱、試煉塔每週獎都送洗玉。",
-      { kind: "tab", tab: "quest", sub: "daily" }));
-  if (id === "enh1" || id === "st_atk" || id === "st_def") {
-    var smith2 = mxGuideNpc("city", "smith");
-    rows.push(mxGuideRow("quest", "#7a5a34", "第四章任務送",
-      "Lv.10 去蘭州城鐵匠鋪接第四章，老魯送初級強化石 ×3、逆根石 ×1、玄玉 ×1（一次過）。",
-      mxGuideNavBtn("city", smith2)));
-  }
-  // 分解產出（decomposeYield 試算邊種品質出）
-  var decomp = [];
-  for (var q = 0; q <= 3; q++) {
-    var y = decomposeYield({ def: Object.keys(GEAR_DEFS)[0], quality: q, plus: 0 });
-    if (y[id]) decomp.push(QUALITY_DEFS[q].name + "裝 ×" + y[id]);
-  }
-  if (decomp.length)
-    rows.push(mxGuideRow("stone", "#6e6258", "分解裝備",
-      "打造頁分解（Lv." + CRAFT_UNLOCK.decompose + " 解鎖）：" + decomp.join("、") +
-      (id === "iron_scrap" ? "；強化加號愈高額外碎鐵愈多" : "") + "。已裝備要先卸下。",
-      { kind: "craft" }));
-  // 生活採集／釣魚
-  if ((id === "river_fish" || id === "pearl" || id === "herb") &&
-      typeof MX16_LIFE_SPOTS !== "undefined") {
-    var kind = id === "herb" ? "herb" : "fish", spots = [];
-    Object.keys(MX16_LIFE_SPOTS).forEach(function (z) {
-      (MX16_LIFE_SPOTS[z] || []).forEach(function (sp) {
-        if (sp.kind === kind) spots.push({ zone: z, name: sp.name });
-      });
-    });
-    spots.sort(function (a, b) { return mxGuideRoute(a.zone) - mxGuideRoute(b.zone); });
-    if (spots.length)
-      rows.push(mxGuideRow(kind === "fish" ? "drop" : "tree", kind === "fish" ? "#3a7ca5" : "#4a7a3a",
-        kind === "fish" ? "河邊釣魚" : "藥圃採藥",
-        spots.slice(0, 6).map(function (sp) { return mxGuideZoneName(sp.zone) + "「" + sp.name + "」"; }).join("、") +
-        (spots.length > 6 ? " 等" : "") + "，行近就有掣玩時機條" +
-        (id === "pearl" ? "；河珠要完美時機先偶然釣到" : "") + "。野外位唔自動導航，睇地圖去。",
-        { kind: "map", zone: spots[0].zone }));
-  }
-  if (id === "herb" && typeof MX17_CHESTS !== "undefined") {
-    var hz = Object.keys(MX17_CHESTS).filter(function (z) {
-      return (MX17_CHESTS[z] || []).some(function (c) { return c.kind === "herb"; });
-    });
-    if (hz.length)
-      rows.push(mxGuideRow("tree", "#4a7a3a", "野外採集點",
-        hz.map(mxGuideZoneName).join("、") + "有藥草採集點，採到藥草 ×2（有冷卻）。",
-        { kind: "map", zone: hz[0] }));
-  }
-  if (id === "wash_name") {
-    var yamen = mxGuideNpcAnywhere(/知府|府尹/);
-    rows.push(mxGuideRow("wash", "#4a90c2", "鄭州知府洗名",
-      "唔想食丹可以去鄭州搵知府俾錢清零惡名；洗名丹一粒惡名 -40。",
-      yamen ? mxGuideNavBtn(yamen.zone, yamen.npc) : { kind: "map", zone: "zhengzhou" }));
-  }
-  if (!rows.length)
-    rows.push(mxGuideRow("lock", "#5a4630", "暫無固定來源",
-      "而家數據表入面冇商店、冇跌落、冇採集出呢樣，屬活動／限定或者待開放，唔好白行。", null));
-  return rows;
-}
-function mxGuideMatBlock(id, compact) {
-  var name = id === "potion" ? "金瘡藥" : id === "mpPotion" ? "回氣丹"
-    : (MAT_DEFS[id] && MAT_DEFS[id].name) || id;
-  return mxGuideBlock("獲取途徑 · " + name, mxGuideMatRows(id), "", compact);
-}
-
-// ---- 技能／招式／內功：點學、下一步 ----
-function mxGuideSkillNext(def) {
-  var st = skillState(def.id);
-  if (st.layer > 0) return st.layer >= 5 ? "已滿 5 層" : "已學 " + st.layer + " 層，放招練熟練升層";
-  if (st.manual) return "下一步：換啱武器去蘭州秦教頭考演武（" +
-    (examFeeFor(def.id) ? "考試費 " + examFeeFor(def.id) + " 文" : "免費") + "）";
-  var shop = mxGuideShops().filter(function (s) {
-    return (s.shop.manuals || []).indexOf(def.id) >= 0;
-  })[0];
-  if (def.id === "whirl" || def.id === "fury")
-    return "下一步：去蘭州城沈掌櫃買秘籍 " + def.price + " 文" + (def.instant ? "，即買即學" : "，食咗考演武");
-  if (shop) return "下一步：去" + mxGuideZoneName(shop.zone) + "「" +
-    (shop.seller ? shop.seller.name : "商店") + "」買秘籍 " + def.price + " 文（Lv." + def.lv + "+），食咗考演武";
-  return "下一步：暫無商店賣呢本秘籍（活動／限定／待開放）";
-}
-function mxGuideSkillRows(def) {
-  var rows = [], st = skillState(def.id);
-  var wtName = def.weapon === "internal" ? "內功（唔限武器）" : WEAPON_TYPES[def.weapon].name + "招";
-  if (def.id === "whirl" || def.id === "fury") {
-    var shen = mxGuideNpc("city", "shop");
-    rows.push(mxGuideRow("manual", "#7a3b6e", "買秘籍 · 蘭州城",
-      "書籍商人「" + (shen ? shen.name : "沈掌櫃") + "」· " + def.price + " 文 · Lv." + def.lv + "+" +
-      (def.instant ? " · 即買即學，唔使考" : " · 食咗係 0 層，要考演武"),
-      mxGuideNavBtn("city", shen)));
-  } else {
-    mxGuideShops().forEach(function (s) {
-      if ((s.shop.manuals || []).indexOf(def.id) < 0) return;
-      rows.push(mxGuideRow("manual", "#7a3b6e", "買秘籍 · " + mxGuideZoneName(s.zone),
-        (s.seller ? "搵「" + s.seller.name + "」" : "商店") + " · " + def.price + " 文 · Lv." + def.lv +
-        "+ 先買得，食咗係 0 層" + (char && char.level < def.lv ? "（你而家 Lv." + char.level + "）" : ""),
-        mxGuideNavBtn(s.zone, s.seller)));
-    });
-  }
-  if (def.id === "wuhe")
-    rows.push(mxGuideRow("orb", "#c9a441", "前置：集齊五行內功",
-      "要金木水火土五線內功各學識一招先買得" +
-      (typeof wuheMissingText === "function" && wuheMissingText() ? "。未齊：" + wuheMissingText() : "。你已經齊晒") + "。",
-      { kind: "skill", id: def.id, grp: "internal" }));
-  if (!def.instant) {
-    var qin = mxGuideNpc("city", "yanwu");
-    rows.push(mxGuideRow("exam", "#8c2b21", "考演武升 1 層 · 蘭州城",
-      "振威武館「" + (qin ? qin.name : "演武使秦教頭") + "」· 考試費 " +
-      (examFeeFor(def.id) ? examFeeFor(def.id) + " 文" : "免費") + " · " +
-      (def.weapon === "internal" ? "內功唔限武器" : "要拎" + WEAPON_TYPES[def.weapon].name + "先考得，放招亦要拎" +
-        WEAPON_TYPES[def.weapon].name) + " · 演武場唔准食藥。",
-      mxGuideNavBtn("city", qin)));
-  }
-  rows.push(mxGuideRow("exp", "#d9822b", "升層／熟練",
-    st.layer > 0 ? "而家 " + st.layer + " 層，放招儲熟練升層（滿 5 層）；" + wtName + "。"
-      : "考過 1 層之後放招儲熟練升層，滿 5 層；" + wtName + "。技能點嚟自主線、懸賞同打怪，用嚟升被動。",
-    null));
-  // 真招（第五招）
-  if (typeof TRUE_SKILL_OF !== "undefined" && def.weapon !== "internal" &&
-      TRUE_SKILL_OF[def.weapon] === def.id) {
-    var m7s = typeof m7 === "function" ? m7() : {};
-    rows.push(mxGuideRow("bolt", "#7a2e22", "真招《真・" + def.name + "》",
-      (m7s.trueSkills && m7s.trueSkills[def.weapon] ? "已學成，同一格放得出。"
-        : "條件：Lv.30 + 第六章去到少林 + 學識呢招。少林方丈送而家把武器真傳殘頁，其他武器喺招式頁「真招 · 輕功」12000 文買，再去秦教頭考真招 5000 文。"),
-      { kind: "tab", tab: "skills", sub: "true" }));
-  }
-  if (!rows.length)
-    rows.push(mxGuideRow("lock", "#5a4630", "暫無固定來源", "活動／限定／待開放。", null));
-  return rows;
-}
-function mxGuideSkillBlock(def, compact) {
-  return mxGuideBlock("點學 · 《" + def.name + "》", mxGuideSkillRows(def),
-    mxGuideSkillNext(def) + "。", compact);
-}
-
-// ---- 任務：接任務指導 ----
-function mxGuideQuestRows() {
-  var rows = [], t = questText(), mark = questMarkPos();
-  if (t) {
-    var loc = mark ? mxGuideZoneName(mark.zone) : mxGuideZoneName(zone);
-    rows.push(mxGuideRow("quest", "#8c2b21", "而家呢步 · " + loc, t +
-      "。撳「前往」自動導航去目標（推搖桿即取消）；獎勵跟住主線俾銀兩／經驗／技能點。",
-      { kind: "track", label: "前往" }));
-  }
-  var lizheng = mxGuideNpc("city", "quest"), smith = mxGuideNpc("city", "smith");
-  var zhifu = mxGuideNpc("zhengzhou", null, /知府/) || mxGuideNpcAnywhere(/知府/) && mxGuideNpcAnywhere(/知府/).npc;
-  var fuyin = mxGuideNpcAnywhere(/府尹/);
-  rows.push(mxGuideRow("quest", "#7a5a34", "第一至三章 · 蘭州城里正",
-    "開局去廣場南邊「" + (lizheng ? lizheng.name : "里正周伯") +
-    "」接主線，跟追蹤一步步做：打怪、買秘籍、考演武、睇懸賞榜、西行玉門關至華清池。",
-    mxGuideNavBtn("city", lizheng)));
-  rows.push(mxGuideRow("craft", "#c97b2d", "第四章 · 打造（Lv.10）",
-    "蘭州城西南鐵匠鋪「" + (smith ? smith.name : "鐵匠老魯") +
-    "」接：強化 +3、鑲一粒石、分解一件，返去交。獎勵銀兩、技能點同石。",
-    mxGuideNavBtn("city", smith)));
-  rows.push(mxGuideRow("party", "#31556e", "第五章 · 中原（Lv.18）",
-    "去鄭州搵知府接：組隊陣法、黃河四鬼、秦陵、龍門、比武、開紅洗名。",
-    zhifu ? mxGuideNavBtn("zhengzhou", zhifu) : { kind: "map", zone: "zhengzhou" }));
-  rows.push(mxGuideRow("boss", "#4a3a5e", "第六章 · 黑姬（Lv.30 或做完第五章）",
-    "蘭州里正／鄭州知府／開封府尹接：莫高窟、少林真招、開封 Lv.40 化境／極魔儀式、泰山、白馬寺、南戴河決戰。",
-    fuyin ? mxGuideNavBtn(fuyin.zone, fuyin.npc) : mxGuideNavBtn("city", lizheng)));
-  return rows;
-}
-function mxGuideBountyRows() {
-  var boardHere = mxGuideNpc(zone, "bounty");
-  var z = boardHere ? zone : "city";
-  var board = boardHere || mxGuideNpc("city", "bounty");
-  return [
-    mxGuideRow("bounty", "#31556e", "去邊接榜",
-      "各地安全區都有懸賞榜，榜跟地圖等級：蘭州城、玉門關、鳴沙山、塔爾寺、華清池一路去到南戴河都有。" +
-      "一次接一張，打夠返任何懸賞榜交榜，即刻可以再接。",
-      mxGuideNavBtn(z, board, "前往懸賞榜")),
-    mxGuideRow("coin", "#c9930a", "獎勵預覽",
-      "每張榜卡寫明銀兩／經驗／技能點；交榜另送合等級強化石一粒，約 35% 另送隨機組合石，" +
-      "約 25%（頭目榜約 60%）送合等級頭飾／飾物。", null),
-    mxGuideRow("monster", "#4a7a3a", "目標去邊打",
-      "每張卡寫明目標地圖同怪等級；撳卡下面「睇地圖」睇位置，野外唔自動導航送死，自己揀路入去。",
-      null)
-  ];
-}
-function mxGuideDailyRows() {
-  var smith = mxGuideNpc(zone, "smith") || mxGuideNpc("city", "smith");
-  var smithZone = mxGuideNpc(zone, "smith") ? zone : "city";
-  var tower = mxGuideNpcAnywhere(/塔老/);
-  return [
-    mxGuideRow("craft", "#c97b2d", "每日打造懸賞 · 鐵匠",
-      "今日打造任意三次（強化／組合／分解，失敗都計），返鐵匠領 600 文、合等級強化石 ×2、洗玉 ×1。",
-      mxGuideNavBtn(smithZone, smith)),
-    mxGuideRow("sun", "#c9930a", "每日任務鏈",
-      "打造 3 次、野外打怪 15 隻、交懸賞 1 次、江湖生活 1 次（釣魚／採藥／打卡），" +
-      "全清領獎勵箱：銀兩、技能點、二級強化石 ×2、洗玉 ×1、金瘡藥 ×2。", null),
-    mxGuideRow("flag", "#8c2b21", "幫會每日／日常鏈",
-      "Lv.30 + 10000 文創幫之後：每日打怪領獎，日常鏈巡山／工坊／生活三步，全清另有獎勵箱同貢獻換石。",
-      { kind: "tab", tab: "party" }),
-    mxGuideRow("tower", "#4a4a5a", "試煉塔／江湖 BOSS",
-      "開封塔老入塔（入塔費 800 文、每日首次免費），每層獎銀兩技能點，每日首清同每週 10 層另有強化石。" +
-      "江湖 BOSS 野外定時現身，貢獻評級另有獎。",
-      tower ? mxGuideNavBtn(tower.zone, tower.npc) : { kind: "map", zone: "kaifeng" })
-  ];
-}
-function mxGuideExamRows() {
-  var qin = mxGuideNpc("city", "yanwu");
-  var pending = typeof pendingExamSkills === "function" ? pendingExamSkills() : [];
-  return [
-    mxGuideRow("exam", "#8c2b21", "去邊考演武 · 蘭州城",
-      "振威武館「" + (qin ? qin.name : "演武使秦教頭") + "」。買秘籍食咗係 0 層，換啱武器先考得；" +
-      "考試費跟招式走，演武場唔准食藥。",
-      mxGuideNavBtn("city", qin)),
-    mxGuideRow("manual", "#7a3b6e", pending.length ? "待考：" + pending.map(function (d) {
-        return "《" + d.name + "》";
-      }).join("、") : "未有待考招式",
-      pending.length ? "換啱武器去秦教頭考，過關升 1 層先放得出。"
-        : "去商店買秘籍食咗先有得考；每招來源喺招式頁撳「來源」掣睇「點學」。",
-      { kind: "tab", tab: "skills" })
-  ];
-}
-
-// ---- 導航：安全區 NPC 自動行去；野外只開地圖 ----
-function mxGuideGo(z, x, y, name) {
-  if (!char || dead || zone === "arena") { showToast("而家去唔到，考完／復活先。", 3000); return; }
-  // 跨圖唔行野外送死：安全區搭馬車去到嗰圖安全區，先自動行去 NPC
-  if (z !== zone) {
-    if (!isSafeHere()) {
-      showToast("野外冇馬車：返安全區先搭車去" + mxGuideZoneName(z) + "，或者睇地圖自己行邊緣路口", 4200);
-      mxGuideOpenMap(z);
-      return;
-    }
-    var cost = carriageCost(z);
-    if (char.silver < cost) {
-      showToast("銀兩唔夠搭馬車去" + mxGuideZoneName(z) + "（車費 " + cost + " 文，你有 " +
-        char.silver + " 文），儲夠或者行邊緣路口", 4200);
-      mxGuideOpenMap(z);
-      return;
-    }
-    char.silver -= cost;
-    var sp = (MAP_DEFS[z] && MAP_DEFS[z].spawn) || (z === "city" ? SPAWN : { x: 1162, y: 300 });
-    if (dlgOpen) closeDialogue();
-    if (craftOpen) closeCraft();
-    setPanel(false);
-    travelTo(z, sp.x, sp.y, "馬車到達" + mxGuideZoneName(z) + "（車費 " + cost + " 文）");
-  }
-  mxGuideNavTarget = { zone: z, x: x, y: y, name: name };
-  if (dlgOpen) closeDialogue();
-  if (craftOpen) closeCraft();
-  setPanel(false);
-  updateSettings({ autoNav: true });
-  showToast("獲取指導導航：自動行去" + mxGuideZoneName(z) + "「" + name + "」，推搖桿即取消", 3600);
-  pushChat("[獲取指導] 導航去" + mxGuideZoneName(z) + "「" + name + "」。");
-  hudCache = ""; renderHud(); renderTracker();
-}
-function mxGuideOpenMap(z) {
-  if (dlgOpen) closeDialogue();
-  if (craftOpen) closeCraft();
-  mxMapSel = z;
-  setPanel(true, "map");
-  renderPanel();
-}
-function mxGuideOpenTab(tab, sub) {
-  if (dlgOpen) closeDialogue();
-  if (craftOpen) closeCraft();
-  if (tab === "quest" && sub) mxQuestTab = sub;
-  if (tab === "skills" && sub) mxSkillCat = sub;
-  setPanel(true, tab);
-  renderPanel();
-}
-document.addEventListener("click", function (e) {
-  var srcBtn = e.target.closest && e.target.closest("[data-mxsrc]");
-  if (srcBtn) {
-    e.preventDefault(); e.stopPropagation();
-    sfx("click");
-    mxSrcOpen(srcBtn.getAttribute("data-mxsrc"));
-    return;
-  }
-  var t = e.target.closest && e.target.closest("[data-mxg],[data-mxguide-track]");
-  if (!t) return;
-  e.preventDefault(); e.stopPropagation();
-  sfx("click");
-  mxSrcClose();
-  if (t.hasAttribute("data-mxguide-track")) {
-    if (!char || dead || zone === "arena") return;
-    updateSettings({ autoNav: true });
-    showToast("自動導航開：行去任務目標，推搖桿即取消", 3200);
-    hudCache = ""; renderHud(); renderTracker();
-    return;
-  }
-  var p = String(t.getAttribute("data-mxg") || "").split("|");
-  if (p[0] === "nav") mxGuideGo(p[1], Number(p[2]), Number(p[3]), p.slice(4).join("|"));
-  else if (p[0] === "map") mxGuideOpenMap(p[1]);
-  else if (p[0] === "tab") mxGuideOpenTab(p[1], p[2]);
-  else if (p[0] === "skill") {
-    if (dlgOpen) closeDialogue();
-    if (craftOpen) closeCraft();
-    mxSkillSel = p[1];
-    if (p[2]) { mxSkillGrp = p[2]; mxSkillCat = p[2] === "internal" ? "internal" : "weapon"; }
-    setPanel(true, "skills"); renderPanel();
-  } else if (p[0] === "craft") {
-    if (dlgOpen) closeDialogue();
-    setPanel(false);
-    openCraft();
-  } else if (p[0] === "track") {
-    if (dlgOpen) closeDialogue();
-    setPanel(false);
-    updateSettings({ autoNav: true });
-    showToast("自動導航開：行去任務目標，推搖桿即取消", 3200);
-    hudCache = ""; renderHud(); renderTracker();
-  }
-}, true);
-// 導航目標接落 questMarkPos：autoTick／追蹤距離自動跟住行；到達即停，唔會衝去任務點
-var mxGuideOrigQuestMark = questMarkPos;
-questMarkPos = function () {
-  if (mxGuideNavTarget && char && zone !== "arena") return mxGuideNavTarget;
-  return mxGuideOrigQuestMark();
-};
 var mxGuideOrigCancelAuto = cancelAuto;
 cancelAuto = function (reason) {
   mxGuideNavTarget = null;
@@ -2566,7 +221,7 @@ renderTracker = function () {
   if (!char || screen !== "game" || els.tracker.classList.contains("hidden")) return;
   if (els.tracker.classList.contains("mxTrackerMini")) return;
   if (els.tracker.querySelector("[data-mxguide-track]")) return;
-  var mark = questMarkPos();
+  var mark = (typeof questMarkPos === "function") ? questMarkPos() : null;
   if (!mark) return;
   var b = document.createElement("button");
   b.type = "button";
@@ -3242,6 +897,24 @@ function mx18StoryTaskProg(id) {
   if (t.type === "spar") return mx18StoryTaskDone(id) ? "切磋已勝" : "未切磋勝出";
   return mx18StoryTaskDone(id) ? "已完成，返嚟交差" : "進行中";
 }
+// batch3b-15/16/17：故事章節表情（每章 [intro, outro]，按劇情揀；冇表嘅人／章節一律平靜）
+var MX18_STORY_EXPR = {
+  atie:       [["堅定", "微笑"], ["落淚", "堅定"], ["堅定", "大笑"]],
+  qingyi:     [["平靜", "落淚"], ["負傷", "微笑"], ["平靜", "落淚"]],
+  changqiang: [["堅定", "微笑"], ["平靜", "微笑"], ["堅定", "微笑"]],
+  tiequan:    [["大笑", "大笑"], ["微笑", "堅定"], ["堅定", "大笑"]],
+  xiaoyan:    [["平靜", "微笑"], ["戒備", "微笑"], ["堅定", "大笑"]],
+  wuying:     [["戒備", "微笑"], ["平靜", "堅定"], ["平靜", "落淚"]],
+  suwen:      [["平靜", "微笑"], ["微笑", "微笑"], ["戒備", "落淚"]],
+  xuanseng:   [["平靜", "微笑"], ["堅定", "平靜"], ["平靜", "堅定"]],
+  huashi:     [["平靜", "微笑"], ["平靜", "微笑"], ["平靜", "落淚"]],
+  butou:      [["戒備", "堅定"], ["戒備", "堅定"], ["堅定", "微笑"]],
+  taishanjianke: [["平靜", "微笑"], ["堅定", "微笑"], ["堅定", "微笑"]]
+};
+function mx18StoryExpr(id, stage, part) {
+  var t = MX18_STORY_EXPR[id];
+  return t && t[stage] ? t[stage][part] : "平靜";
+}
 function mx18StoryDialogue(id) {
   var def = companionDef(id), story = MX18_STORIES[id];
   if (!def || !story) return;
@@ -3250,6 +923,7 @@ function mx18StoryDialogue(id) {
     closeDialogue(); mxPartyTab = "mates"; setPanel(true, "party"); renderPanel();
   } };
   if (s.stage >= 3) {
+    mxExprSet(id, "微笑");
     openDialogue(def.name + " · 故事《" + story.title + "》",
       "故事已經講完。 " + def.name + "望住你：「有你呢個知己，江湖再大都唔孤單。」江湖羈絆被動生效中（每完成一位故事，攻擊同生命 +0.3%）。",
       [backOpt, { label: "告辭", fn: closeDialogue }]);
@@ -3258,13 +932,16 @@ function mx18StoryDialogue(id) {
   var ch = story.chapters[s.stage];
   if (s.active) {
     if (mx18StoryTaskDone(id)) {
+      mxExprSet(id, mx18StoryExpr(id, s.stage, 1));
       openDialogue(def.name + " · " + ch.name, ch.outro, [
         { label: "完成呢一章 · 領獎勵", fn: function () {
           var t = ch.task;
           if (t.type === "collect") addMat(t.mat, -t.n);
           s.stage++; s.active = false; s.taskDone = false;
           var c = mx16Comp(id);
+          var cFavorBefore = c.favor;
           c.favor = Math.min(100, c.favor + 3);
+          if (typeof mxAnimFavorCheck === "function") mxAnimFavorCheck(id, cFavorBefore, c.favor);
           var reward = s.stage >= 3
             ? { skill: 150, mats: { luck_jade: 2, enh3: 1 } }
             : s.stage === 2 ? { skill: 80, mats: { enh2: 2 } }
@@ -3282,6 +959,7 @@ function mx18StoryDialogue(id) {
           showToast(def.name + "故事 " + s.stage + "/3 完成", 4600);
           persist(); renderHud();
           if (typeof mx16CheckAch === "function") mx16CheckAch();
+          mxExprSet(id, s.stage >= 3 ? "大笑" : "微笑");
           openDialogue(def.name, (giftTxt ? giftTxt + "\n\n" : "") +
             (s.stage >= 3
               ? "《" + story.title + "》全篇完。江湖羈絆被動再加一層（攻擊同生命 +0.3%），稱號去角色頁「江湖志」裝備。"
@@ -3308,6 +986,8 @@ function mx18StoryDialogue(id) {
       [backOpt, { label: "知道啦", fn: closeDialogue }]);
     return;
   }
+  mxExprSet(id, mx18StoryExpr(id, s.stage, 0));
+  mxAnimNext = id; // batch3b-20：故事章節開頭用影片頭像（冇影片自動靜態）
   openDialogue(def.name + " · " + ch.name, ch.intro, [
     { label: "接個人任務：" + ch.task.obj, fn: function () {
       s.active = true; s.taskDone = false;
@@ -3440,7 +1120,8 @@ questText = function () {
   }
   return t;
 };
-var mx18OrigQuestMark = questMarkPos;
+var mx18OrigQuestMark = (typeof questMarkPos === "function")
+  ? questMarkPos : function () { return null; };
 questMarkPos = function () {
   if (typeof mxGuideNavTarget !== "undefined" && mxGuideNavTarget) return mx18OrigQuestMark();
   var pin = char && !mx18SuppressPin ? mx18PinnedDef() : null;
@@ -3741,62 +1422,102 @@ var mx18OrigPartyHtml = mxPartyHtml;
 mxPartyHtml = function () {
   var html = mx18OrigPartyHtml();
   if (!char || mxPartyTab !== "mates" || !char.m6.party.length) return html;
-  var rows = char.m6.party.map(function (member) {
+  // batch3b-22：故事改整齊兩欄格仔——名／故事名／進度／狀態標籤分明，
+  // 可接同進行中排前突出，唔再係一牆掣。
+  var items = char.m6.party.map(function (member) {
     var def = companionDef(member.id), story = MX18_STORIES[member.id];
-    if (!def || !story) return "";
+    if (!def || !story) return null;
     var s = mx18StoryState(member.id), favor = mx16Comp(member.id).favor;
-    var label = s.stage >= 3 ? "故事完成《" + story.title + "》"
-      : s.active ? (mx18StoryTaskDone(member.id) ? "故事可交 · " + story.chapters[s.stage].name
-          : "故事進行中 · " + mx18StoryTaskProg(member.id))
-      : favor >= MX18_STORY_FAVOR[s.stage] ? "故事新章可接 · " + story.chapters[s.stage].name
-      : "故事《" + story.title + "》" + s.stage + "/3（好感 " + favor + "/" + MX18_STORY_FAVOR[s.stage] + " 解鎖）";
-    return '<button type="button" class="mxChip" data-mx18story="' + member.id + '">' +
-      escapeHtml(def.name + " · " + label) + "</button>";
+    var state, rank, tag;
+    if (s.stage >= 3) { state = "done"; rank = 3; tag = "全篇完成 ✓"; }
+    else if (s.active) {
+      state = "active"; rank = 0;
+      tag = mx18StoryTaskDone(member.id) ? "可交差" : "進行中 " + mx18StoryTaskProg(member.id);
+    } else if (favor >= MX18_STORY_FAVOR[s.stage]) {
+      state = "ready"; rank = 0; tag = "新章可接";
+    } else {
+      state = "locked"; rank = 2;
+      tag = "好感 " + favor + "/" + MX18_STORY_FAVOR[s.stage] + " 解鎖";
+    }
+    var chapter = s.stage >= 3 ? "三章講完，江湖羈絆生效中"
+      : story.chapters[s.stage].name;
+    return { id: member.id, def: def, story: story, s: s, favor: favor,
+      state: state, rank: rank, tag: tag, chapter: chapter };
+  }).filter(Boolean);
+  items.sort(function (a, b) {
+    return a.rank - b.rank || b.favor - a.favor;
+  });
+  var readyN = items.filter(function (x) { return x.state === "ready" || x.state === "active"; }).length;
+  var rows = items.map(function (x) {
+    return '<button type="button" class="mxStoryRow ' + x.state +
+      '" data-mx18story="' + x.id + '" aria-label="' +
+      escapeHtml(x.def.name + "故事《" + x.story.title + "》，" + x.tag) + '">' +
+      '<span class="mxStoryName">' + escapeHtml(x.def.name) + "</span>" +
+      '<span class="mxStoryTitle">《' + escapeHtml(x.story.title) + "》· " +
+      escapeHtml(x.chapter) + "</span>" +
+      '<span class="mxTag22 ' + x.state + '">' + escapeHtml(x.tag) + "</span>" +
+      '<span class="mxStoryMeta">故事 ' + x.s.stage + "/3 · 好感 " + x.favor + "/100</span>" +
+      "</button>";
   }).join("");
-  return html + '<div class="mx16Card" style="margin-top:calc(var(--u)*7px)">' +
-    '<div class="t">江湖人故事</div><div class="d">好感 5／25／50 解鎖三章背景故事同個人任務，' +
-    "完成俾技能點、材料、禮物同稱號，仲有江湖羈絆被動。撳下面聽故事／交差。</div>" +
-    '<div class="mx16TitleRow">' + rows + "</div></div>";
+  return html + '<div class="mx22Sec">江湖人故事' +
+    '<span class="mx22SecSub">' + (readyN ? readyN + " 位有新章／進行中" : "好感 5／25／50 解鎖三章") +
+    '</span></div><div class="mx16Card mxStoryBox">' +
+    '<div class="d">完成俾技能點、材料、禮物同稱號，仲有江湖羈絆被動。' +
+    "撳一位聽故事／交差；贈禮升好感喺上面隊友卡。</div>" +
+    '<div class="mxStoryGrid">' + rows + "</div></div>";
 };
 // ---- 江湖志：人物誌 ----
 function mx18PeopleHtml() {
-  var html = '<div style="margin-top:calc(var(--u)*10px);font-weight:900;color:#8a5a10">人物誌 · 江湖人</div>' +
-    '<div class="mx16Strip"><span class="k">江湖羈絆</span><span>故事全篇 ' + mx18StoryDoneCount() +
-    "/11 位 · 攻擊同生命 +" + (mx18StoryDoneCount() * 0.3).toFixed(1) +
+  // batch3b-22：人物誌卡分行——名＋狀態標籤一行、定位一行、好感／故事一行
+  var html = '<div class="mx22Sec" data-mx22sec="people">人物誌 · 江湖人' +
+    '<span class="mx22SecSub">故事全篇 ' + mx18StoryDoneCount() + '/11 位</span></div>' +
+    '<div class="mx16Strip"><span class="k">江湖羈絆</span><span>攻擊同生命 +' +
+    (mx18StoryDoneCount() * 0.3).toFixed(1) +
     "%。好感 5／25／50 解鎖故事三章，隊伍頁撳「故事」聽同交差。</span></div>" +
-    '<div class="mx16Grid" style="margin-top:calc(var(--u)*5px)">';
+    '<div class="mx16Grid" style="margin-top:calc(var(--u)*7px)">';
   COMPANION_DEFS.forEach(function (def) {
     var story = MX18_STORIES[def.id], s = mx18StoryState(def.id);
     var recruited = m6().party.some(function (mem) { return mem.id === def.id; });
     var favor = mx16Comp(def.id).favor;
     var dots = [0, 1, 2].map(function (i) { return i < s.stage ? "●" : "○"; }).join("");
-    html += '<div class="mx16Card' + (s.stage >= 3 ? " done" : "") + '"><div class="t">' +
-      (recruited ? escapeHtml(def.name) + "《" + escapeHtml(story.title) + "》" : "？？？（未招募）") +
-      '</div><div class="d">' +
-      (recruited
-        ? escapeHtml(def.desc) + " · " + WEAPON_TYPES[def.weapon].name + "<br>好感 " + favor +
-          "/100 · 故事 " + dots + " " + s.stage + "/3" +
-          (s.stage >= 3 ? " · 全篇完成"
-            : s.active ? " · " + story.chapters[s.stage].name + "進行中（" + mx18StoryTaskProg(def.id) + "）"
-            : favor >= MX18_STORY_FAVOR[s.stage] ? " · " + story.chapters[s.stage].name + "可接（隊伍頁撳故事）"
-            : " · 下一章要好感 " + MX18_STORY_FAVOR[s.stage])
-        : "Lv." + def.lvReq + " + " + def.cost + " 文招募（鄭州招賢館／開封招募使）。" +
-          escapeHtml(def.desc) + "，招募之後先知佢嘅故事。") +
+    var exprFace = recruited && typeof mxAnimHtml === "function"
+      ? mxAnimHtml(def.id, "mxAnimPeople", "mxExprMini") : "";
+    var state = !recruited ? ["locked", "未招募"]
+      : s.stage >= 3 ? ["done", "全篇完成"]
+      : s.active ? ["active", story.chapters[s.stage].name + "進行中"]
+      : favor >= MX18_STORY_FAVOR[s.stage] ? ["ready", story.chapters[s.stage].name + "可接"]
+      : ["locked", "下一章要好感 " + MX18_STORY_FAVOR[s.stage]];
+    html += '<div class="mx16Card mxPeopleCard' + (s.stage >= 3 ? " done" : "") + '">' +
+      '<div class="mxPeopleTop">' + exprFace + '<div class="mxPeopleTx">' +
+      '<div class="t">' + (recruited
+        ? escapeHtml(def.name) + "《" + escapeHtml(story.title) + "》"
+        : "？？？（未招募）") +
+      '<span class="mxTag22 ' + state[0] + '">' + escapeHtml(state[1]) + "</span></div>" +
+      '<div class="d mxPeopleRole">' + (recruited
+        ? escapeHtml(def.desc) + " · " + WEAPON_TYPES[def.weapon].name
+        : "Lv." + def.lvReq + " + " + def.cost + " 文招募（鄭州招賢館／開封招募使）") +
       "</div>" +
-      (recruited ? '<div class="mxBar" style="margin-top:calc(var(--u)*4px)"><i style="width:' +
-        favor + '%"></i></div>' : "") + "</div>";
+      '<div class="d mxPeopleFavor">' + (recruited
+        ? "好感 " + favor + "/100 · 故事 " + dots + " " + s.stage + "/3" +
+          (s.active ? " · " + mx18StoryTaskProg(def.id)
+            : state[0] === "ready" ? " · 去隊伍頁撳「故事」" : "")
+        : escapeHtml(def.desc) + "，招募之後先知佢嘅故事。") +
+      "</div></div></div>" +
+      (recruited ? '<div class="mxBar"><i style="width:' + favor + '%"></i></div>' : "") +
+      "</div>";
   });
   html += "</div>";
   var heroFavor = (char.mx15 && char.mx15.heroFavor) || {};
   var heroNames = Object.keys(heroFavor).filter(function (n) { return heroFavor[n] > 0; });
   if (heroNames.length) {
-    html += '<div style="margin-top:calc(var(--u)*9px);font-weight:900;color:#8a5a10">野外江湖人好感</div>' +
+    html += '<div class="mx22Sec">野外江湖人好感</div>' +
       '<div class="mx16Strip"><span>' + heroNames.map(function (n) {
         return escapeHtml(n) + " 好感 " + heroFavor[n];
       }).join(" · ") + "。贈禮／切磋／請教都會加好感，好感高有回禮。</span></div>";
   }
   var doneN = Object.keys(mx18().sideDone).length;
-  html += '<div class="mx16Strip"><span class="k">支線記錄</span><span>完成 ' + doneN + "/" +
+  html += '<div class="mx16Strip" style="margin-top:calc(var(--u)*8px)">' +
+    '<span class="k">支線記錄</span><span>完成 ' + doneN + "/" +
     MX18_SIDE.length + " 條：" +
     MX18_SIDE.map(function (d) {
       return (mx18SideDone(d.id) ? "✓ " : mx18SideState(d.id) ? "… " : "○ ") + escapeHtml(d.name);
@@ -3842,6 +1563,7 @@ document.addEventListener("click", function (e) {
     "<tr><td>支線</td><td>8 條分佈蘭州／玉門／鄭州／開封／南戴河／少林／泰山／白馬寺，每條 3–4 步：搵人、送信、調查、護送、切磋、收集、抉擇分支。未接 NPC 頭上有「支」標記，任務頁「支線」分頁有指導同前往。</td></tr>" +
     "<tr><td>江湖人故事</td><td>11 位隊友各有 3 章背景故事，好感 5／25／50 解鎖對話同個人任務；完成俾技能點、材料、禮物、稱號同江湖羈絆被動（每位攻擊／生命 +0.3%）。</td></tr>" +
     "<tr><td>人物誌</td><td>角色頁「江湖志」新增人物誌：已識江湖人、好感、故事進度、野外江湖人好感同支線記錄。</td></tr>" +
+    "<tr><td>影片頭像</td><td>十一位江湖人全有影片頭像：人物誌、招募確認、故事章節開頭、好感升級會眨眼微笑（淡山水背景）；日常對話維持靜態表情。設定「頭像動畫」可關，關咗唔下載影片。</td></tr>" +
     "<tr><td>平衡</td><td>獎勵以稱號、材料、技能點、收藏為主，唔出超模裝備；滿級做支線同故事都有用。存檔、隊伍 3 人、水墨介面、75%/60% 不變。</td></tr>" +
     "</table>";
   scroll.appendChild(box);
@@ -3870,6 +1592,3543 @@ window.__mx18 = {
   pin: function () { return char ? mx18().pin : null; },
   escort: function () { return !!mx18Escort; }
 };
+
+// ================= batch3b-22：介面清晰化（捲動／對話底欄）=================
+// 江湖志分區跳轉：固定表頭下，內容區自己捲去分區標題，第一行完整顯示。
+document.addEventListener("click", function (e) {
+  var t = e.target && e.target.closest && e.target.closest("[data-mx22jump]");
+  if (!t) return;
+  var key = t.getAttribute("data-mx22jump");
+  var sec = document.querySelector('[data-mx22sec="' + key + '"]');
+  var sc = sec && sec.closest(".mxScroll");
+  if (!sec || !sc) return;
+  e.preventDefault();
+  sfx("click");
+  var top = sec.offsetTop - sc.offsetTop;
+  // offsetParent 可能唔係捲動區，逐層計返相對位置
+  var node = sec, acc = 0;
+  while (node && node !== sc) { acc += node.offsetTop; node = node.offsetParent; }
+  if (node === sc) top = acc;
+  sc.scrollTo({ top: Math.max(0, top - 2), behavior: "smooth" });
+});
+// NPC 對話：多選項／長選項用高版面（改長闊比例，唔壓字），
+// 離開掣搬入固定底欄，選項區自己捲，卡高跟內容。
+var mx22OrigOpenDialogue = openDialogue;
+openDialogue = function (name, text, options) {
+  mx22OrigOpenDialogue(name, text, options);
+  var dlg = $("dialogue"), box = $("dlgOpts");
+  if (!dlg || !box) return;
+  var opts = Array.isArray(options) ? options : [];
+  var longOpt = opts.some(function (o) { return (o.label || "").length > 26; });
+  dlg.classList.toggle("mxDlgTall", opts.length > 3 || longOpt);
+  box.scrollTop = 0;
+  if (dlg.classList.contains("mxDlgShop") || opts.length <= 3) return;
+  if (dlg.querySelector(".mxDlgFoot")) return;
+  var exitBtn = null;
+  Array.prototype.forEach.call(box.children, function (btn) {
+    if (/^(離開|告辭|返去|唔買|走先)$/.test((btn.getAttribute("aria-label") || "").trim()))
+      exitBtn = btn;
+  });
+  if (!exitBtn) return;
+  var foot = document.createElement("div");
+  foot.className = "mxDlgFoot";
+  foot.appendChild(exitBtn);
+  dlg.appendChild(foot);
+};
+
+// ===== batch3b-25 收尾：玩家受擊後仰繪製＋探針接口 =====
+var mxFx2OrigDrawCharacter = drawCharacter;
+drawCharacter = function (ctx2, x, y, facing, phase, moving, running, style) {
+  if (mxPlayerLeanT > 0 && char && screen === "game" &&
+      Math.abs(x - player.x) < 1.5 && Math.abs(y - player.y) < 1.5) {
+    var lk = Math.sin(Math.min(1, mxPlayerLeanT / 0.26) * Math.PI);
+    var ldx = Math.cos(mxPlayerLeanAng || 0);
+    ctx2.save();
+    ctx2.translate(x + ldx * 8 * lk, y);
+    ctx2.rotate(ldx * 0.07 * lk);
+    ctx2.translate(-x, -y);
+    mxFx2OrigDrawCharacter(ctx2, x, y, facing, phase, moving, running, style);
+    ctx2.restore();
+  } else {
+    mxFx2OrigDrawCharacter(ctx2, x, y, facing, phase, moving, running, style);
+  }
+};
+window.__mxFx2 = {
+  state: function () {
+    return {
+      version: window.BUILD_VERSION,
+      telegraphs: mxTele.map(function (t) {
+        return { shape: t.shape, x: Math.round(t.x), y: Math.round(t.y),
+          r: t.r || null, len: t.len || null, width: t.width || null,
+          angle: t.angle != null ? Math.round(t.angle * 100) / 100 : null,
+          t: Math.round(t.t * 100) / 100, dur: t.dur,
+          src: t.src ? t.src.name : null, raw: Math.round(t.raw),
+          playerInside: mxTeleContains(t, player.x, player.y) };
+      }),
+      windups: mxFxWindups.map(function (w) {
+        return { sid: w.sid, hostile: !!w.hostile, color: w.color,
+          t: Math.round(w.t * 100) / 100, dur: w.dur,
+          follow: w.follow ? { x: Math.round(w.follow.x), y: Math.round(w.follow.y) } : "player" };
+      }),
+      effects: effects.map(function (e) {
+        return e.kind + ":" + (e.form || "") + (e.hostile ? ":hostile" : "") + ":" + (e.color || "");
+      }),
+      particles: particles.length, particleCap: mxFxCap(),
+      playerLeanT: Math.round(mxPlayerLeanT * 100) / 100,
+      pacing: mxPacingState(),
+      hp: char ? Math.round(char.hp) : null,
+      mates: (char && char.m6 ? activeParty() : []).map(function (member) {
+        var rt = partyRuntime.members[member.id];
+        var def = companionDef(member.id);
+        return { id: member.id, robe: def ? def.robe : null,
+          atkN: rt ? (rt.mxAtkN || 0) : null, hp: rt ? Math.round(rt.hp) : null };
+      })
+    };
+  },
+  bossTele: function (shape) {
+    var boss = monsters.filter(function (m) { return m.boss && !m.dead; })[0] ||
+      monsters.filter(function (m) { return !m.dead; })[0];
+    if (!boss) return null;
+    boss.aggro = true;
+    var ang = Math.atan2(player.y - boss.y, player.x - boss.x);
+    if (shape === "fan") mxTeleAdd({ shape: "fan", x: boss.x, y: boss.y, r: 225,
+      half: 0.68, angle: ang, dur: 0.8, src: boss, raw: boss.atk * 1.5, label: "探針扇形" });
+    else if (shape === "line") mxTeleAdd({ shape: "line", x: boss.x, y: boss.y,
+      len: 360, width: 96, angle: ang, dur: 0.7, src: boss, raw: boss.atk * 1.5, label: "探針直線" });
+    else mxTeleAdd({ shape: "circle", x: player.x, y: player.y, r: 140, dur: 0.95,
+      src: boss, raw: boss.atk * 1.5, label: "探針紅圈" });
+    return boss.name;
+  },
+  pacing: function () { return mxPacingState(); },
+  combo: function () { mx16ComboCharge = 100; mx16FireCombo(); },
+  comboCharge: function (n) { mx16ComboCharge = n; mx16ComboBtn(); }
+};
+
+
+// ================= batch3b-27：甲乙組版面修（丙組唔郁） =================
+// 甲：地圖圖例唔切＋方向直觀、打造入主分頁、鐵匠買石停留分頁、面板統一。
+// 乙：江湖志／設定真子分頁、任務 7→4、地圖合頁、背包一行、招募左清單右詳情、
+//     大畫面面板跟高度放大（CSS）。存檔／數值／節奏／特效／自動規則一律唔郁。
+function mx27Parse(html) {
+  var d = document.createElement("div");
+  d.innerHTML = html;
+  return d;
+}
+function mx27TabBtn(attr, val, icon, label, cur) {
+  return '<button class="mxSubTab" type="button" ' + attr + '="' + val +
+    '" aria-pressed="' + String(cur === val) + '">' + mxIcon(icon) + label + "</button>";
+}
+
+// ---- 任務：7 個子分頁合併做 4 個（主線／支線／懸賞／日常・演武）----
+// 內層內容全部保留：支線頁內切 支線|江湖人故事|其他進行中；日常頁內切 每日|演武。
+var mx27OrigQuestHtml = mxQuestHtml;
+mxQuestHtml = function () {
+  var html = mx27OrigQuestHtml();
+  if (!char) return html;
+  var group = (mxQuestTab === "side" || mxQuestTab === "story" || mxQuestTab === "other")
+    ? "side" : (mxQuestTab === "daily" || mxQuestTab === "exam") ? "daily" : mxQuestTab;
+  var doc = mx27Parse(html);
+  var tabs = doc.querySelector(".mxPageHead .mxPageTabs");
+  if (tabs) {
+    tabs.innerHTML =
+      mx27TabBtn("data-mxquesttab", "main", "quest", "主線", group) +
+      mx27TabBtn("data-mxquesttab", "side", "flag", "支線", group) +
+      mx27TabBtn("data-mxquesttab", "bounty", "bounty", "懸賞", group) +
+      mx27TabBtn("data-mxquesttab", "daily", "sun", "日常・演武", group);
+  }
+  var inner = "";
+  if (group === "side") {
+    inner = '<div class="mxStickyTabs mx27InnerTabs"><span class="lab">支線內容</span>' +
+      '<span class="mxSubTabs">' +
+      mx27TabBtn("data-mxquesttab", "side", "flag", "支線", mxQuestTab) +
+      mx27TabBtn("data-mxquesttab", "story", "party", "江湖人故事", mxQuestTab) +
+      mx27TabBtn("data-mxquesttab", "other", "quest", "其他進行中", mxQuestTab) +
+      "</span></div>";
+  } else if (group === "daily") {
+    inner = '<div class="mxStickyTabs mx27InnerTabs"><span class="lab">日常內容</span>' +
+      '<span class="mxSubTabs">' +
+      mx27TabBtn("data-mxquesttab", "daily", "sun", "每日", mxQuestTab) +
+      mx27TabBtn("data-mxquesttab", "exam", "exam", "演武", mxQuestTab) +
+      "</span></div>";
+  }
+  if (inner) {
+    var head = doc.querySelector(".mxPageHead");
+    if (head) head.insertAdjacentHTML("afterend", inner);
+  }
+  return doc.innerHTML;
+};
+
+// ---- 地圖：路線＋地點詳情合一頁（左格右詳情），圖例固定底部 ----
+// 路線一律左至右、序號＋箭頭，唔再第二行右至左。
+var mx27OrigMapHtml = mxMapHtml;
+mxMapHtml = function () {
+  if (!char) return mx27OrigMapHtml();
+  if (mxMapTab === "elem") {
+    var elemDoc = mx27Parse(mx27OrigMapHtml());
+    var elemTabs = elemDoc.querySelector(".mxPageHead .mxPageTabs");
+    if (elemTabs) elemTabs.innerHTML =
+      mx27TabBtn("data-mxmaptab", "route", "map", "路線・詳情", "elem") +
+      mx27TabBtn("data-mxmaptab", "elem", "orb", "五行相剋", "elem");
+    return elemDoc.innerHTML;
+  }
+  mxMapTab = "route";
+  var routeDoc = mx27Parse(mx27OrigMapHtml());
+  mxMapTab = "detail";
+  var detailDoc = mx27Parse(mx27OrigMapHtml());
+  mxMapTab = "route";
+  var head = routeDoc.querySelector(".mxPageHead");
+  var headTabs = head ? head.querySelector(".mxPageTabs") : null;
+  if (headTabs) headTabs.innerHTML =
+    mx27TabBtn("data-mxmaptab", "route", "map", "路線・詳情", "route") +
+    mx27TabBtn("data-mxmaptab", "elem", "orb", "五行相剋", "route");
+  var explore = routeDoc.querySelector(".mx16Strip");
+  var nodes = Array.prototype.slice.call(routeDoc.querySelectorAll("[data-mxmapsel]"));
+  nodes.sort(function (a, b) {
+    return ROUTE_ZONES.indexOf(a.getAttribute("data-mxmapsel")) -
+      ROUTE_ZONES.indexOf(b.getAttribute("data-mxmapsel"));
+  });
+  nodes.forEach(function (node, i) {
+    var no = document.createElement("span");
+    no.className = "mx27NodeNo";
+    no.textContent = (i + 1) + "/" + nodes.length;
+    node.insertBefore(no, node.firstChild);
+    node.setAttribute("aria-label",
+      "第 " + (i + 1) + " 站：" + (node.getAttribute("aria-label") || ""));
+  });
+  var routeGrid = document.createElement("div");
+  routeGrid.className = "mx27Route";
+  nodes.forEach(function (node) { routeGrid.appendChild(node); });
+  var legendStrip = routeDoc.querySelector(".mxMapStrip");
+  var detailCard = detailDoc.querySelector(".mxMapDetail");
+  var detailStrip = detailDoc.querySelector(".mxMapStrip");
+  if (detailCard) {
+    Array.prototype.forEach.call(detailCard.querySelectorAll("[data-mxmaptab]"),
+      function (b) { b.remove(); });
+  }
+  var out = document.createElement("div");
+  if (head) out.appendChild(head);
+  var grid = document.createElement("div");
+  grid.className = "mx27MapGrid";
+  var left = document.createElement("div");
+  left.className = "mx27MapLeft";
+  if (explore) left.appendChild(explore);
+  left.appendChild(routeGrid);
+  var right = document.createElement("div");
+  right.className = "mx27MapRight";
+  if (detailCard) right.appendChild(detailCard);
+  if (detailStrip) right.appendChild(detailStrip);
+  grid.appendChild(left);
+  grid.appendChild(right);
+  out.appendChild(grid);
+  var legend = document.createElement("div");
+  legend.className = "mx27MapLegend";
+  legend.setAttribute("data-mx27legend", "1");
+  legend.innerHTML = '<span class="k">圖例</span>' +
+    '<span class="mxNote">路線由左至右，序號跟住行；下一行由左邊繼續。撳節點右邊即睇詳情。</span>';
+  if (legendStrip) {
+    Array.prototype.slice.call(legendStrip.childNodes).forEach(function (node) {
+      legend.appendChild(node);
+    });
+  }
+  out.appendChild(legend);
+  return out.innerHTML;
+};
+
+// ---- 江湖志：章節掣改真正子分頁（稱號／成就／探索／人物誌）----
+var mx27LifeTab = "title";
+var mx27OrigLifeHtml = mx16LifeHtml;
+mx16LifeHtml = function () {
+  var html = mx27OrigLifeHtml();
+  if (!char) return html;
+  var doc = mx27Parse(html);
+  var panes = { title: [], ach: [], explore: [], people: [] };
+  var cur = "title";
+  Array.prototype.slice.call(doc.childNodes).forEach(function (node) {
+    if (node.nodeType === 1 && node.classList.contains("mx22Jump")) return;
+    if (node.nodeType === 1 && node.getAttribute("data-mx22sec")) {
+      cur = node.getAttribute("data-mx22sec");
+      if (!panes[cur]) cur = "title";
+    }
+    if (node.nodeType === 1 && node.classList.contains("mxSrcBtn")) {
+      panes.ach.push(node);
+      return;
+    }
+    panes[cur].push(node);
+  });
+  if (!panes[mx27LifeTab]) mx27LifeTab = "title";
+  var bar = '<div class="mx27InnerTabs mx27LifeTabs"><span class="lab">江湖志</span>' +
+    '<span class="mxSubTabs">' +
+    mx27TabBtn("data-mx27life", "title", "sun", "稱號", mx27LifeTab) +
+    mx27TabBtn("data-mx27life", "ach", "check", "成就", mx27LifeTab) +
+    mx27TabBtn("data-mx27life", "explore", "map", "探索", mx27LifeTab) +
+    mx27TabBtn("data-mx27life", "people", "party", "人物誌", mx27LifeTab) +
+    "</span></div>";
+  var body = document.createElement("div");
+  panes[mx27LifeTab].forEach(function (node) { body.appendChild(node); });
+  return bar + body.innerHTML;
+};
+document.addEventListener("click", function (e) {
+  var t = e.target && e.target.closest && e.target.closest("[data-mx27life]");
+  if (!t) return;
+  mx27LifeTab = t.getAttribute("data-mx27life");
+  mxScrollReset = true;
+  sfx("click");
+  renderPanel();
+});
+
+// ---- 背包：篩選＋排序合成一行 ----
+var mx27OrigBagHtml = mxBagHtml;
+mxBagHtml = function () {
+  var html = mx27OrigBagHtml();
+  if (!char) return html;
+  var doc = mx27Parse(html);
+  var head = doc.querySelector(".mxPageHead");
+  var tabs = head ? head.querySelector(".mxPageTabs") : null;
+  var sortBtn = doc.querySelector("[data-bagsort]");
+  if (head && tabs && sortBtn) {
+    head.classList.add("mx27BagHead");
+    sortBtn.classList.add("mx27BagSort");
+    tabs.appendChild(sortBtn);
+    var sticky = doc.querySelector(".mxStickyTabs");
+    if (sticky && !sticky.children.length) sticky.remove();
+  }
+  return doc.innerHTML;
+};
+
+// ---- 招募：左清單右詳情（隊友頁唔大改，丙組）----
+var mx27RecruitSel = null;
+var mx27OrigPartyHtml = mxPartyHtml;
+mxPartyHtml = function () {
+  if (!char || mxPartyTab !== "recruit") return mx27OrigPartyHtml();
+  var m = m6(), fs = formationStatus();
+  var html = mxPageHead("party", "隊伍", "data-mxpartytab",
+    [["formation", "陣法", "formation"], ["mates", "隊友", "party"],
+     ["recruit", "招募", "plus"]], mxPartyTab,
+    mxChip("party", "出戰 " + (activeParty().length + 1) + "/3 人") +
+    mxChip("formation", formationDef(m.formation).name + (fs.active ? "生效" : "未生效"),
+      fs.active ? "green" : "dim") +
+    mxChip("coin", char.silver + " 文"));
+  html += '<div class="mxPartyStrip"><span><span class="k">出戰</span> <span class="v">' +
+    (activeParty().length + 1) + '/3 人</span></span><span><span class="k">陣法</span> ' +
+    '<span class="v">' + formationDef(m.formation).name + '</span></span>' +
+    '<span class="mxNote">左邊揀人，右邊睇詳情同招募。出戰最多 3 人包括自己，' +
+    '出戰滿咗新人自動入後備，名冊可招齊全部江湖人；招募費一次性，醫者會幫你加血。</span></div>';
+  if (!COMPANION_DEFS.some(function (d) { return d.id === mx27RecruitSel; }))
+    mx27RecruitSel = COMPANION_DEFS[0].id;
+  var list = "";
+  ["dmg", "tank", "heal"].forEach(function (role) {
+    var defs = COMPANION_DEFS.filter(function (d) { return d.role === role; });
+    if (!defs.length) return;
+    list += '<div class="mx27RecruitRole">' + mxIcon(mxRoleIcon(role)) + mxRoleLab(role) +
+      "（" + defs.length + " 位）</div>";
+    list += defs.map(function (def) {
+      var member = m.party.filter(function (p) { return p.id === def.id; })[0];
+      var state = member ? (member.active ? "出戰中" : "後備中")
+        : char.level < def.lvReq ? "Lv." + def.lvReq + "+"
+        : char.silver < def.cost ? def.cost + " 文" : "可招募";
+      var el = def.element && ELEMENTS[def.element] ? ELEMENTS[def.element] : null;
+      return '<button class="mx27RecruitRow" type="button" data-mx27recruitsel="' + def.id +
+        '" aria-pressed="' + String(mx27RecruitSel === def.id) + '">' + mxCompFace(def) +
+        '<span style="min-width:0"><span class="nm">' + escapeHtml(def.name) + '</span><br>' +
+        '<span class="mt">' + mxRoleLab(def.role) + " · " + WEAPON_TYPES[def.weapon].name +
+        (el ? " · " + el.name : "") + " · Lv." + def.lvReq + "+ · " + def.cost + ' 文</span></span>' +
+        '<span class="st">' + state + "</span></button>";
+    }).join("");
+  });
+  var def = companionDef(mx27RecruitSel);
+  var member = m.party.filter(function (p) { return p.id === def.id; })[0];
+  var can = !member && m.party.length < COMPANION_DEFS.length &&
+    char.level >= def.lvReq && char.silver >= def.cost;
+  var el2 = def.element && ELEMENTS[def.element] ? ELEMENTS[def.element] : null;
+  var favor = (typeof mx16Comp === "function") ? mx16Comp(def.id).favor : 0;
+  var story = (typeof MX18_STORIES !== "undefined") ? MX18_STORIES[def.id] : null;
+  var storyState = (typeof mx18StoryState === "function") ? mx18StoryState(def.id) : null;
+  var lack = member ? ""
+    : m.party.length >= COMPANION_DEFS.length ? "名冊已滿，去「隊友」頁換人上陣。"
+    : char.level < def.lvReq ? "要 Lv." + def.lvReq + " 先招募到，你而家 Lv." + char.level + "。"
+    : char.silver < def.cost ? "銀兩唔夠：要 " + def.cost + " 文，你有 " + char.silver + " 文。"
+    : "";
+  var detail = '<div class="mxCard"><div class="mx27RecruitTop">' + mxCompFace(def) +
+    '<div style="min-width:0"><div class="mx27RecruitName">' + escapeHtml(def.name) + "</div>" +
+    '<div class="mxCompMeta">' + mxRoleLab(def.role) + " · " + WEAPON_TYPES[def.weapon].name +
+    (el2 ? " · " + el2.name + "屬性" : "") + "</div>" +
+    '<div class="mxCompMeta">' + escapeHtml(def.desc) + "</div></div></div>" +
+    mxKvRows([
+      ["招募條件", "Lv." + def.lvReq + "+ · " + def.cost + " 文（一次性）"],
+      ["加入位置", member ? (member.active ? "出戰中" : "後備中")
+        : activeParty().length >= 2 ? "後備（出戰已滿 3/3）" : "出戰（連你 " +
+          (activeParty().length + 2) + "/3 人）"],
+      ["好感", favor + "/100（贈禮／並肩作戰提升，30／80 解鎖專屬被動）"],
+      story ? ["故事", "《" + story.title + "》" +
+        (storyState ? " · 進度 " + storyState.stage + "/3" : "") +
+        "，好感 5／25／50 解鎖三章"] : null,
+      ["銀兩", char.silver + " 文"]
+    ]) +
+    (lack ? '<div class="mxNote">' + escapeHtml(lack) + "</div>" : "") +
+    '<div class="mx27RecruitBtns">' +
+    (member
+      ? '<button class="mxBtn" type="button" disabled>' + mxIcon("check") +
+        (member.active ? "已出戰" : "已入後備") + "</button>" +
+        '<button class="mxBtn" type="button" data-mxpartytab="mates">' +
+        mxIcon("party") + "去隊友頁</button>"
+      : '<button class="mxBtn primary" type="button" data-recruit="' + def.id + '"' +
+        (can ? "" : " disabled") + ">" + mxIcon("plus") +
+        (activeParty().length >= 2 ? "招募入後備" : "招募出戰") + " · " + def.cost + " 文</button>") +
+    "</div></div>";
+  html += '<div class="mx27RecruitGrid"><div class="mx27RecruitList">' + list +
+    '</div><div class="mx27RecruitDetail">' + detail + "</div></div>";
+  return html;
+};
+document.addEventListener("click", function (e) {
+  var t = e.target && e.target.closest && e.target.closest("[data-mx27recruitsel]");
+  if (!t) return;
+  mx27RecruitSel = t.getAttribute("data-mx27recruitsel");
+  sfx("click");
+  renderPanel();
+});
+
+// ---- 設定：左分類子分頁（遊戲／顯示／聲音／存檔／系統），脫困入系統 ----
+var mx27SetCat = "game";
+function mx27SettingsInit() {
+  var sec = $("settingsSection");
+  if (!sec || sec.querySelector(".mx27SetWrap")) return;
+  var scroll = sec.querySelector(":scope > .mxScroll");
+  if (!scroll) return;
+  var pool = [];
+  Array.prototype.slice.call(scroll.childNodes).forEach(function (node) {
+    if (node.nodeType !== 1) return;
+    if (node.classList.contains("mxSetDetails")) {
+      var body = node.querySelector(".mxSetDetailsBody");
+      if (body) Array.prototype.slice.call(body.childNodes).forEach(function (child) {
+        if (child.nodeType === 1 &&
+            !child.classList.contains("mxSetGroup")) pool.push(child);
+      });
+    } else pool.push(node);
+  });
+  var byLab = {}, byId = {}, qualityRows = [], others = [];
+  pool.forEach(function (node) {
+    if (node.id) byId[node.id] = node;
+    var lab = node.querySelector ? node.querySelector(".lab") : null;
+    if ((node.classList.contains("row") || node.classList.contains("sliderRow")) && lab)
+      byLab[lab.textContent.trim()] = node;
+    else if (node.classList.contains("qualityRow")) qualityRows.push(node);
+    else if (!node.id) others.push(node);
+  });
+  function dangerBox(title, nodes) {
+    var box = document.createElement("div");
+    box.className = "mx27Danger";
+    box.innerHTML = '<div class="mx27DangerT">' + mxIcon("boss") + title + "</div>";
+    nodes.forEach(function (n) { if (n) box.appendChild(n); });
+    return box;
+  }
+  var saveQuality = null, pwaQuality = null, forceQuality = null;
+  qualityRows.forEach(function (row) {
+    if (row.querySelector("#saveNowBtn")) saveQuality = row;
+    else if (row.querySelector("#forceUpdateSettingsBtn")) forceQuality = row;
+    else pwaQuality = row;
+  });
+  var panes = { game: [], display: [], sound: [], save: [], system: [] };
+  function put(cat, node) { if (node) panes[cat].push(node); }
+  ["自動導航（輔助）", "自動戰鬥（輔助）", "左手模式", "搖桿大小", "命中停頓", "震屏"]
+    .forEach(function (name) { put("game", byLab[name]); });
+  ["視角縮放", "介面大小", "技能掣透明度", "傷害數字", "畫質", "開場動畫", "頭像動畫"]
+    .forEach(function (name) { put("display", byLab[name]); });
+  put("sound", byLab["音效"]);
+  put("sound", byLab["震動"]);
+  var soundNote = document.createElement("div");
+  soundNote.className = "mxNote mx27SetWide";
+  soundNote.textContent = "音效同震動即時生效。打擊感嘅命中停頓／震屏喺「遊戲」分類。";
+  panes.sound.push(soundNote);
+  put("save", byLab["存檔"]);
+  put("save", byId.saveCode);
+  put("save", saveQuality);
+  put("save", byId.backupList);
+  put("system", byLab["版本 · 強制更新"]);
+  put("system", pwaQuality);
+  panes.system.push(dangerBox("脫困（唔小心撳都冇損失）",
+    [byId.homeBtn, byId.homeDesc]));
+  panes.system.push(dangerBox("強制更新（清舊快取 · 保留存檔）", [forceQuality]));
+  put("system", byId.settingsNote);
+  others.forEach(function (node) { panes.system.push(node); });
+  Object.keys(byId).forEach(function (id) {
+    var node = byId[id];
+    var placed = Object.keys(panes).some(function (cat) {
+      return panes[cat].indexOf(node) >= 0 ||
+        panes[cat].some(function (p) { return p.contains && p.contains(node); });
+    });
+    if (!placed && node !== scroll) panes.system.push(node);
+  });
+  var cats = [["game", "遊戲", "auto"], ["display", "顯示", "eye"],
+    ["sound", "聲音", "sound"], ["save", "存檔", "save"], ["system", "系統", "settings"]];
+  var wrap = document.createElement("div");
+  wrap.className = "mx27SetWrap";
+  var nav = document.createElement("div");
+  nav.className = "mx27SetNav";
+  nav.setAttribute("role", "tablist");
+  nav.setAttribute("aria-label", "設定分類");
+  nav.innerHTML = cats.map(function (c) {
+    return '<button type="button" data-mx27setcat="' + c[0] + '" aria-pressed="' +
+      String(mx27SetCat === c[0]) + '">' + mxIcon(c[2]) + c[1] + "</button>";
+  }).join("");
+  sec.insertBefore(wrap, scroll);
+  wrap.appendChild(nav);
+  wrap.appendChild(scroll);
+  scroll.innerHTML = "";
+  cats.forEach(function (c) {
+    var pane = document.createElement("div");
+    pane.className = "mx27SetPane" + (mx27SetCat === c[0] ? " on" : "");
+    pane.setAttribute("data-mx27setpane", c[0]);
+    panes[c[0]].forEach(function (node) { pane.appendChild(node); });
+    scroll.appendChild(pane);
+  });
+}
+document.addEventListener("click", function (e) {
+  var t = e.target && e.target.closest && e.target.closest("[data-mx27setcat]");
+  if (!t) return;
+  mx27SetCat = t.getAttribute("data-mx27setcat");
+  sfx("click");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-mx27setcat]"),
+    function (b) {
+      b.setAttribute("aria-pressed",
+        String(b.getAttribute("data-mx27setcat") === mx27SetCat));
+    });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-mx27setpane]"),
+    function (p) {
+      p.classList.toggle("on", p.getAttribute("data-mx27setpane") === mx27SetCat);
+    });
+  var sc = document.querySelector("#settingsSection .mxScroll");
+  if (sc) sc.scrollTop = 0;
+});
+var mx27OrigApplySettings = applySettings;
+applySettings = function () {
+  mx27OrigApplySettings();
+  // 之後先加嘅說明盒／行，唔好漏喺分類外面
+  var scroll = document.querySelector("#settingsSection .mxScroll");
+  var systemPane = document.querySelector('[data-mx27setpane="system"]');
+  if (scroll && systemPane) {
+    Array.prototype.slice.call(scroll.children).forEach(function (node) {
+      if (!node.classList.contains("mx27SetPane")) systemPane.appendChild(node);
+    });
+  }
+  var sec27 = $("settingsSection");
+  if (sec27 && systemPane) {
+    Array.prototype.slice.call(sec27.children).forEach(function (node) {
+      if (!node.classList.contains("mxSetHead") &&
+          !node.classList.contains("mx27SetWrap"))
+        systemPane.appendChild(node);
+    });
+  }
+  // 命中停頓／震屏係之後先加嘅行，歸返「遊戲」分類
+  var gamePane = document.querySelector('[data-mx27setpane="game"]');
+  if (gamePane) {
+    ["swHitStop", "swShake"].forEach(function (id) {
+      var sw = document.getElementById(id);
+      var row = sw && sw.closest(".row");
+      if (row && row.parentElement !== gamePane) gamePane.appendChild(row);
+    });
+  }
+};
+mx27SettingsInit();
+
+// ---- 打造入主分頁列：唔再獨立彈窗疊頁，Esc 同其他頁一致閂成個面板 ----
+function mx27RescueCraft() {
+  var card = $("craftCard"), overlay = $("craftOverlay");
+  if (card && overlay && card.parentElement !== overlay) overlay.appendChild(card);
+  if (overlay) overlay.classList.add("hidden");
+}
+var mx27OrigRenderPanel = renderPanel;
+renderPanel = function () {
+  mx27RescueCraft();
+  if (panelTab !== "craft") craftOpen = false;
+  mx27OrigRenderPanel();
+  if (panelTab === "settings") mx27SettingsInit();
+  if (panelOpen && panelTab === "map") {
+    var legend = document.querySelector("#tabContent [data-mx27legend]");
+    var foot = $("panelFoot");
+    if (legend && foot) {
+      foot.appendChild(legend);
+      foot.classList.remove("hidden");
+    }
+  }
+  if (panelOpen && panelTab === "craft" && char) {
+    var tc = $("tabContent"), card = $("craftCard");
+    if (tc && card) {
+      tc.innerHTML = "";
+      tc.appendChild(card);
+      craftOpen = true;
+      renderCraft();
+    }
+  }
+  requestAnimationFrame(updatePanelScrollHint);
+};
+var mx27OrigSetPanel = setPanel;
+setPanel = function (open, tab) {
+  if (!open) { craftOpen = false; mx27RescueCraft(); }
+  mx27OrigSetPanel(open, tab);
+  if (!open) { craftOpen = false; mx27RescueCraft(); }
+};
+openCraft = function (tab) {
+  if (!char || dead) return;
+  if (zone === "arena") {
+    showToast("演武場唔可以打造，考完試先。", 3000);
+    return;
+  }
+  ensureAudio();
+  if (tab) craftTab = tab;
+  craftConfirmDecomp = false;
+  var g = craftGear();
+  if (g) {
+    ensureSockets(g);
+    var empty = g.sockets.indexOf(null);
+    craftSocket = empty >= 0 ? empty : 0;
+  }
+  setPanel(true, "craft");
+};
+closeCraft = function () {
+  if (panelOpen && panelTab === "craft") { setPanel(false); return; }
+  craftOpen = false;
+  mx27RescueCraft();
+  hudCache = "";
+  renderHud(); renderSkills(); renderTracker();
+};
+
+// ---- 鐵匠：買石後停留石材分頁；結果獨立一行；銀兩唔重複 ----
+var mx27DlgCatByTitle = {};
+document.addEventListener("click", function (e) {
+  var t = e.target && e.target.closest && e.target.closest("[data-mxdlgcat]");
+  if (!t) return;
+  var name = $("dlgName") ? $("dlgName").textContent : "";
+  if (name) mx27DlgCatByTitle[name] = t.getAttribute("data-mxdlgcat");
+});
+var mx27OrigOpenDialogue = openDialogue;
+openDialogue = function (name, text, options) {
+  mx27OrigOpenDialogue(name, text, options);
+  var oldResult = document.querySelector(".mx27DlgResult");
+  if (oldResult) oldResult.remove();
+  // 銀兩已經喺右上角牌顯示，對白入面唔再重複
+  var roleEl = $("mxDlgRole"), textEl = $("dlgText");
+  if (roleEl && textEl && char && roleEl.textContent.indexOf(char.silver + " 文") >= 0) {
+    textEl.textContent = textEl.textContent
+      .replace(/你有\s*\d+\s*文。?/g, "")
+      .replace(/，銀\s*\d+\s*文。?/g, "。")
+      .replace(/銀\s*\d+\s*文。?/g, "")
+      .replace(/。。+/g, "。").replace(/\s{2,}/g, " ").trim();
+  }
+  var bar = document.querySelector(".mxDlgCats");
+  if (!bar || !Array.isArray(options)) return;
+  var desired = mx27DlgCatByTitle[name] || null;
+  if (!desired && typeof mxDlgOptCat === "function") {
+    var counts = {};
+    options.forEach(function (o) {
+      var c = mxDlgOptCat(o.label || "");
+      if (c !== "exit" && c !== "service" && c !== "other")
+        counts[c] = (counts[c] || 0) + 1;
+    });
+    Object.keys(counts).forEach(function (c) {
+      if (counts[c] >= Math.ceil(options.length / 2) && counts[c] > 1) desired = c;
+    });
+  }
+  if (!desired) return;
+  var btn = bar.querySelector('[data-mxdlgcat="' + desired + '"]');
+  if (btn && btn.getAttribute("aria-pressed") !== "true") btn.click();
+};
+function mx27DlgResult(note) {
+  if (!note) return;
+  var textEl = $("dlgText");
+  if (!textEl || !textEl.parentElement) return;
+  var old = document.querySelector(".mx27DlgResult");
+  if (old) old.remove();
+  var div = document.createElement("div");
+  div.className = "mx27DlgResult";
+  div.setAttribute("role", "status");
+  div.textContent = note;
+  textEl.parentElement.insertBefore(div, textEl);
+}
+var mx27OrigTalkSmith = talkSmith;
+talkSmith = function (name, note) {
+  mx27OrigTalkSmith(name, "");
+  mx27DlgResult(note);
+};
+var mx27OrigOpenSmithShop = openSmithShop;
+openSmithShop = function (name, note) {
+  mx27OrigOpenSmithShop(name, "");
+  mx27DlgResult(note);
+};
+var mx27OrigOpenGenericShop = openGenericShop;
+openGenericShop = function (name, note) {
+  mx27OrigOpenGenericShop(name, "");
+  mx27DlgResult(note);
+};
+
+window.__mx27 = {
+  state: function () {
+    return {
+      version: window.BUILD_VERSION,
+      panelOpen: panelOpen, panelTab: panelTab, craftOpen: craftOpen,
+      craftInPanel: !!document.querySelector("#tabContent > #craftCard"),
+      questTab: mxQuestTab, mapTab: mxMapTab, lifeTab: mx27LifeTab,
+      setCat: mx27SetCat, recruitSel: mx27RecruitSel,
+      panelSize: (function () {
+        var p = $("panel");
+        return p ? [Math.round(p.getBoundingClientRect().width),
+          Math.round(p.getBoundingClientRect().height)] : null;
+      })()
+    };
+  }
+};
+
+// ================= batch3b-28：子分頁唔斷行＋高面板內容填滿 =================
+// 掣闊度按字數比例分配；內容少嘅頁加相關資訊區（CSS 只喺高面板顯示，
+// 手機 75% 版面不變）。全部讀現有數據，唔改存檔／數值／玩法。
+function mx28SizeTabs() {
+  var boxes = document.querySelectorAll(
+    "#panel .mxPageTabs, #panel .mxCharTabs, #panel .mxSubTabs, #craftTabs");
+  Array.prototype.forEach.call(boxes, function (box) {
+    Array.prototype.forEach.call(box.querySelectorAll(":scope > button"),
+      function (btn) {
+        btn.style.whiteSpace = "nowrap";
+        if (btn.hasAttribute("data-bagsort") ||
+            btn.classList.contains("mx27BagSort")) {
+          btn.style.setProperty("flex", "0 0 auto", "important");
+          return;
+        }
+        var clone = btn.cloneNode(true);
+        Array.prototype.forEach.call(
+          clone.querySelectorAll(".mxIco,.mxTabBadge"),
+          function (n) { n.remove(); });
+        var len = clone.textContent.replace(/\s+/g, "").length;
+        btn.style.setProperty("flex",
+          Math.max(2.4, len + 1.4) + " 1 0", "important");
+      });
+  });
+}
+function mx28RoadHtml() {
+  var names = ["第一章", "第二章 · 演武", "第三章 · 西行",
+    "第四章 · 打造", "第五章 · 中原", "第六章 · 黑姬"];
+  var rec = ["Lv.1–5", "Lv.5–9", "Lv.9–20", "Lv.10+", "Lv.20–38", "Lv.34–60"];
+  var reward = ["約 300 文＋經驗", "約 900 文＋技能點 30＋藥",
+    "約 6000 文＋技能點 80＋秘籍", "解鎖打造（組合／強化／分解）",
+    "銀兩／技能點／石／隊伍同陣法", "銀兩／技能點／境界同真招"];
+  var chapter = (typeof mxQuestChapter === "function") ? mxQuestChapter() : 0;
+  var cards = names.map(function (n, i) {
+    var cls = chapter && i + 1 < chapter ? "done"
+      : chapter && i + 1 === chapter ? "now" : "todo";
+    var st = cls === "done" ? "已完成 ✓" : cls === "now" ? "進行中" : "未到";
+    return '<div class="mx28Chap ' + cls + '"><div class="t">' + n +
+      '<span class="st">' + st + '</span></div><div class="d">推薦 ' + rec[i] +
+      "（你 Lv." + char.level + "）<br>獎勵／解鎖：" + reward[i] +
+      "</div></div>";
+  }).join("");
+  return '<div class="mx28Extra mx28Road"><div class="mx28SecT">' +
+    mxIcon("map") + '主線章節路線<span class="mxNote">跟上面目標做，章節自動推進</span></div>' +
+    '<div class="mx28RoadGrid">' + cards + "</div></div>";
+}
+function mx28NextTitlesHtml() {
+  var m = mx16();
+  var rows = MX16_ACH.filter(function (a) { return !m.ach[a.id]; })
+    .map(function (a) {
+      var cur = 0;
+      try { cur = a.get(); } catch (e) { cur = 0; }
+      cur = Math.min(cur, a.need);
+      return { a: a, cur: cur, pct: Math.round(cur / a.need * 100) };
+    })
+    .sort(function (x, y) { return y.pct - x.pct || x.a.need - y.a.need; })
+    .slice(0, 6);
+  var body = rows.length
+    ? '<div class="mx28NextGrid">' + rows.map(function (r) {
+        return '<div class="mx28NextCard"><div class="t">' +
+          escapeHtml(r.a.name) + ' · 稱號「' + escapeHtml(r.a.title) +
+          '」</div><div class="d">' + escapeHtml(r.a.unit) + " " + r.cur +
+          "/" + r.a.need + "（" + r.pct + "%），做到即解鎖，返嚟呢頁裝備。</div>" +
+          '<div class="mxBar"><i style="width:' + r.pct + '%"></i></div></div>';
+      }).join("") + "</div>"
+    : '<div class="mxCard mxEmpty">全部成就稱號已經解鎖晒。</div>';
+  return '<div class="mx28Extra mx28Next"><div class="mx28SecT">' +
+    mxIcon("sun") + '就嚟解鎖嘅稱號<span class="mxNote">按進度排，最接近嘅排先</span></div>' +
+    body + '<div class="mx28NextFoot"><span class="mxNote">成就 ' +
+    Object.keys(m.ach).length + "/" + MX16_ACH.length +
+    ' 已達成；每個成就達成另有銀兩 +1000、技能點 +20。</span>' +
+    '<button class="mxBtn" type="button" data-mx27life="ach">' +
+    mxIcon("check") + "睇全部成就</button></div></div>";
+}
+function mx28BagCounts() {
+  var matKinds = 0, matTotal = 0;
+  Object.keys(MAT_DEFS).forEach(function (id) {
+    var n = matCount(id);
+    if (n > 0) { matKinds++; matTotal += n; }
+  });
+  return { matKinds: matKinds, matTotal: matTotal,
+    worn: Object.keys(char.equipped || {}).filter(function (slot) {
+      return !!char.equipped[slot];
+    }).length };
+}
+function mx28PolishBag() {
+  var c = mx28BagCounts();
+  var scroll = document.querySelector("#tabContent > .mxScroll");
+  if (scroll) scroll.classList.add("mx28Fill");
+  // 少物品時左欄補背包總覽填空白（圖鑑來源掣令舊 split 分支行唔到）
+  var wrap = document.querySelector("#tabContent .mxBagGridWrap");
+  var left = wrap ? wrap.children[0] : null;
+  if (left && !left.querySelector(".mxBagOverview") &&
+      left.querySelectorAll(".mxCell:not(.mxCellEmpty)").length <= 9 &&
+      typeof mxBagOverviewHtml === "function") {
+    var holder = document.createElement("div");
+    holder.innerHTML = mxBagOverviewHtml();
+    holder.firstChild.classList.add("mx28Extra");
+    var note = left.querySelector(":scope > .mxNote");
+    if (note) left.insertBefore(holder.firstChild, note);
+    else left.appendChild(holder.firstChild);
+  }
+  var ov = document.querySelector("#tabContent .mxBagOverview");
+  if (ov && !ov.querySelector(".mx28BagExtra")) {
+    var extra = document.createElement("div");
+    extra.className = "mx28Extra mx28BagExtra";
+    extra.innerHTML =
+      '<span>金瘡藥 <b>' + char.potions + ' 支</b></span>' +
+      '<span>回氣丹 <b>' + char.potionsMp + ' 支</b></span>' +
+      '<span>材料 <b>' + c.matTotal + ' 粒 · ' + c.matKinds + ' 種</b></span>';
+    var help = ov.querySelector(":scope > .mxBagHelp");
+    if (help) ov.insertBefore(extra, help); else ov.appendChild(extra);
+  }
+  var card = document.querySelector("#tabContent .mxBagDetailCard");
+  var spacer = card ? card.querySelector(":scope > .mxBagDetailSpacer") : null;
+  if (card && spacer && !card.querySelector(".mx28DetailExtra")) {
+    var pct = Math.min(100, Math.round(char.gear.length / 30 * 100));
+    var box = document.createElement("div");
+    box.className = "mx28Extra mx28DetailExtra";
+    box.innerHTML = '<div class="mx28SecT">' + mxIcon("bag") +
+      '背包清點<span class="mxNote">揀中物品操作喺卡底</span></div>' +
+      '<div class="mx28CapRow"><span class="k">裝備容量</span>' +
+      '<span class="mxBar"><i style="width:' + pct + '%"></i></span>' +
+      '<span class="v">' + char.gear.length + " / 30 件</span></div>" +
+      '<div class="mxBagOvGrid">' +
+      '<div class="mxBagOvCell">銀兩<b>' + char.silver + ' 文</b></div>' +
+      '<div class="mxBagOvCell">著緊裝備<b>' + c.worn + ' / 5 件</b></div>' +
+      '<div class="mxBagOvCell">藥品<b>' +
+      (char.potions + char.potionsMp) + ' 支</b></div>' +
+      '<div class="mxBagOvCell">材料<b>' + c.matTotal + " 粒</b></div></div>";
+    card.insertBefore(box, spacer);
+  }
+}
+function mx28Polish() {
+  if (!panelOpen || !char) return;
+  mx28SizeTabs();
+  var scroll = document.querySelector("#tabContent > .mxScroll");
+  if (panelTab === "bag") { mx28PolishBag(); return; }
+  if (!scroll) return;
+  if (panelTab === "quest" &&
+      ["main", "other", "daily", "exam"].indexOf(mxQuestTab) >= 0) {
+    scroll.classList.add("mx28Fill");
+    var qStrip = scroll.querySelector(":scope > .mxQuestStrip");
+    var qSrc = scroll.querySelector(":scope > .mxSrcBtn");
+    if (qStrip && qSrc) qStrip.appendChild(qSrc);
+    if (mxQuestTab === "main" && !scroll.querySelector(".mx28Road")) {
+      var strip = scroll.querySelector(":scope > .mxQuestStrip");
+      var holder = document.createElement("div");
+      holder.innerHTML = mx28RoadHtml();
+      if (strip) scroll.insertBefore(holder.firstChild, strip);
+      else scroll.appendChild(holder.firstChild);
+    }
+  } else if (panelTab === "char" && mxCharTab === "life") {
+    scroll.classList.add("mx28Life");
+    if (mx27LifeTab === "title") {
+      scroll.classList.add("mx28Fill");
+      if (!scroll.querySelector(".mx28Next")) {
+        var h2 = document.createElement("div");
+        h2.innerHTML = mx28NextTitlesHtml();
+        scroll.appendChild(h2.firstChild);
+      }
+    }
+  } else if (panelTab === "map" && mxMapTab === "elem") {
+    scroll.classList.add("mx28Fill");
+    var elemKeys = ["metal", "wood", "earth", "water", "fire"];
+    Array.prototype.forEach.call(
+      scroll.querySelectorAll(".mxElemGrid .mxBounty"),
+      function (card, i) {
+        if (card.querySelector(".mx28CardExtra")) return;
+        var box = document.createElement("div");
+        box.className = "mx28Extra mx28CardExtra";
+        if (i < elemKeys.length) {
+          var skills = SKILL_DEFS.filter(function (s) {
+            return s.element === elemKeys[i];
+          }).map(function (s) { return "《" + s.name + "》"; });
+          var mons = Object.keys(MONSTER_TYPES).filter(function (id) {
+            return MONSTER_TYPES[id].element === elemKeys[i];
+          }).map(function (id) { return MONSTER_TYPES[id].name; });
+          box.innerHTML =
+            '<div class="mx28MiniRow"><span class="k">呢個屬性嘅招式</span>' +
+            '<span class="v">' + escapeHtml(skills.join(" ") || "暫無") +
+            "</span></div>" +
+            '<div class="mx28MiniRow"><span class="k">呢個屬性嘅怪</span>' +
+            '<span class="v">' +
+            escapeHtml(mons.slice(0, 6).join("、") || "暫無") +
+            (mons.length > 6 ? " 等 " + mons.length + " 種" : "") +
+            "</span></div>";
+        } else {
+          box.innerHTML =
+            '<div class="mx28MiniRow"><span class="k">打怪點揀</span>' +
+            '<span class="v">懸賞卡寫明五行，換剋制招式</span></div>' +
+            '<div class="mx28MiniRow"><span class="k">傷害修正</span>' +
+            '<span class="v">剋 +15% · 被剋 -10%</span></div>';
+        }
+        card.appendChild(box);
+      });
+  } else if (panelTab === "skills" && mxSkillCat === "passive") {
+    scroll.classList.add("mx28Fill");
+    Array.prototype.forEach.call(
+      scroll.querySelectorAll(".mxPassiveGrid .mxSkillCard"),
+      function (card, i) {
+        if (card.querySelector(".mx28CardExtra")) return;
+        var def = PASSIVE_DEFS[i];
+        if (!def) return;
+        var rank = char.passives[def.id] || 0;
+        var box = document.createElement("div");
+        box.className = "mx28Extra mx28CardExtra";
+        box.innerHTML =
+          '<div class="mx28MiniRow"><span class="k">三階成本</span>' +
+          '<span class="v">' + def.costs.join(" / ") + " 點</span></div>" +
+          '<div class="mx28MiniRow"><span class="k">而家進度</span>' +
+          '<span class="v">' + rank + "/3 階" +
+          (rank < 3 ? " · 下一階 " + def.costs[rank] + " 點" : " · 已滿階") +
+          "</span></div>";
+        var btn = card.querySelector(".mxBtn");
+        if (btn) card.insertBefore(box, btn); else card.appendChild(box);
+      });
+  }
+}
+var mx28OrigRenderPanel = renderPanel;
+renderPanel = function () {
+  mx28OrigRenderPanel();
+  mx28Polish();
+};
+window.__mx28 = {
+  state: function () {
+    var scroll = document.querySelector("#tabContent > .mxScroll");
+    var blank = null;
+    if (scroll && scroll.scrollHeight <= scroll.clientHeight + 2 &&
+        scroll.lastElementChild) {
+      blank = Math.round(scroll.getBoundingClientRect().bottom -
+        scroll.lastElementChild.getBoundingClientRect().bottom);
+    }
+    return {
+      version: window.BUILD_VERSION, panelOpen: panelOpen,
+      panelTab: panelTab, questTab: mxQuestTab, charTab: mxCharTab,
+      lifeTab: mx27LifeTab,
+      panelSize: (function () {
+        var p = $("panel");
+        return p ? [Math.round(p.getBoundingClientRect().width),
+          Math.round(p.getBoundingClientRect().height)] : null;
+      })(),
+      tabs: Array.prototype.map.call(
+        document.querySelectorAll(
+          "#panel .mxPageTabs > button, #panel .mxCharTabs > button," +
+          " #panel .mxSubTabs > button"),
+        function (b) {
+          var r = b.getBoundingClientRect();
+          return { text: b.textContent.replace(/\s+/g, ""),
+            w: Math.round(r.width), h: Math.round(r.height),
+            nowrap: getComputedStyle(b).whiteSpace };
+        }),
+      scroll: scroll ? { clientH: scroll.clientHeight,
+        scrollH: scroll.scrollHeight, blankBottom: blank } : null
+    };
+  }
+};
+
+
+// ================= batch3b-29：整合報告未修清單（版面＋經驗顯示） =================
+// 地圖／陣法主格拉高（CSS mx29MapFill／mx29FormFill，大畫面限定）；
+// 手機地圖捲動區底部留白＋圖例底欄不透明分隔；設定聲音補說明卡、
+// 日常任務卡補獎勵／做法行（大畫面限定，手機緊湊不變）。
+function mx29SoundExtraHtml() {
+  var onOff = function (v) { return v ? "開" : "關"; };
+  return '<div class="mx29SoundGrid">' +
+    '<div class="mx29SoundCard"><div class="t">' + mxIcon("sound") +
+    '音效包乜</div><div class="d">普攻、受擊、升級、任務完成、買賣同打造嘅提示聲，撳開關即時生效。關咗音效唔影響任何玩法同數值，夜晚靜靜玩都得。</div></div>' +
+    '<div class="mx29SoundCard"><div class="t">' + mxIcon("vib") +
+    '震動包乜</div><div class="d">撳掣、受擊同重擊嗰陣輕震一下，幫手確認打中咗。裝置或者瀏覽器唔支援震動時會自動略過，唔使另外設定。</div></div>' +
+    '<div class="mx29SoundCard"><div class="t">' + mxIcon("atk") +
+    '打擊感喺邊調</div><div class="d">命中停頓同震屏唔喺聲音分類，喺左邊「遊戲」分類入面，同音效、震動分開調：想要打擊感但唔想出聲，熄音效保留嗰兩個就得。</div></div>' +
+    '</div><div class="mx29SoundState"><span>而家狀態</span>' +
+    '<span>音效 <b>' + onOff(settings.sound) + '</b></span>' +
+    '<span>震動 <b>' + onOff(settings.vibration) + '</b></span>' +
+    '<span>命中停頓 <b>' + onOff(settings.hitStop) + '</b></span>' +
+    '<span>震屏 <b>' + onOff(settings.screenShake) + '</b></span></div>';
+}
+function mx29EnsureSoundExtra() {
+  var pane = document.querySelector('[data-mx27setpane="sound"]');
+  if (!pane) return;
+  var extra = pane.querySelector(".mx29SoundExtra");
+  if (!extra) {
+    extra = document.createElement("div");
+    extra.className = "mx29SoundExtra";
+    pane.appendChild(extra);
+  }
+  extra.innerHTML = mx29SoundExtraHtml();
+}
+function mx29DailyExtraRows(i) {
+  var guild = (typeof m7 === "function") ? m7().guild : null;
+  var rows = [
+    [["獎勵", "銀兩跟等級・強化石 ×2・洗玉 ×1・經驗約本級 4%"],
+     ["點做", "打造頁強化／組合／分解都計，失敗都計；做夠返鐵匠領"]],
+    guild
+      ? [["獎勵", "銀兩跟等級・技能點 80・高級強化石"],
+         ["點做", "野外打怪 10 隻，去隊伍面板領獎"]]
+      : [["創幫", "Lv.30 ＋ 10000 文，喺隊伍面板創幫"],
+         ["之後", "每日打怪 10 隻，領跟等級銀兩・技能點 80・高級強化石"]],
+    [["獎勵", "銀兩・經驗・技能點・合等級強化石"],
+     ["點做", "各地安全區懸賞榜接榜，打夠返任何懸賞榜交榜"]],
+    [["每日首清", "+3000 文・技能點 70・高級強化石 ×1"],
+     ["入口", "開封塔老入塔（每日首次免費）；江湖 BOSS 野外定時現身"]]
+  ];
+  return (rows[i] || rows[0]).map(function (kv) {
+    return '<div class="mx28MiniRow"><span class="k">' + kv[0] +
+      '</span><span class="v">' + kv[1] + "</span></div>";
+  }).join("");
+}
+function mx29Polish() {
+  mx29EnsureSoundExtra();
+  if (!panelOpen || !char) return;
+  // 隊友經驗：開面板即 normalize（玩家升咗級，儲起嘅經驗即刻兌換升級）
+  if (panelTab === "party" && char.m6 && Array.isArray(char.m6.party)) {
+    var before = JSON.stringify(char.m6.party);
+    char.m6.party.forEach(function (mem) {
+      normalizeCompanionExp(mem, char.level);
+    });
+    if (JSON.stringify(char.m6.party) !== before) persist();
+  }
+  var scroll = document.querySelector("#tabContent > .mxScroll");
+  if (!scroll) return;
+  if (panelTab === "map" && mxMapTab === "route") {
+    scroll.classList.add("mx29MapFill", "mx29MapScroll");
+  } else if (panelTab === "party" && mxPartyTab === "formation") {
+    scroll.classList.add("mx29FormFill");
+  } else if (panelTab === "quest" && mxQuestTab === "daily") {
+    scroll.classList.add("mx29DailyFill");
+    Array.prototype.forEach.call(
+      scroll.querySelectorAll(".mxBountyGrid .mxBounty"),
+      function (card, i) {
+        if (card.querySelector(".mx29DailyExtra")) return;
+        var box = document.createElement("div");
+        box.className = "mx28Extra mx28CardExtra mx29DailyExtra";
+        box.innerHTML = mx29DailyExtraRows(i);
+        card.appendChild(box);
+      });
+  }
+}
+var mx29OrigRenderPanel = renderPanel;
+renderPanel = function () {
+  mx29OrigRenderPanel();
+  mx29Polish();
+};
+mx29EnsureSoundExtra();
+window.__mx29 = {
+  normalize: function (member, playerLv) {
+    var m = normalizeCompanionExp(
+      { id: member.id, lv: member.lv, exp: member.exp }, playerLv);
+    return { lv: m.lv, exp: m.exp, need: companionExpNeed(m.lv),
+      text: m.lv >= 60 ? "經驗滿級"
+        : "經驗 " + Math.min(m.exp, companionExpNeed(m.lv)) + "/" +
+          companionExpNeed(m.lv) };
+  },
+  state: function () {
+    var scroll = document.querySelector("#tabContent > .mxScroll");
+    var foot = $("panelFoot");
+    var blank = null, footGap = null;
+    if (scroll && scroll.lastElementChild) {
+      blank = Math.round(scroll.getBoundingClientRect().bottom -
+        scroll.lastElementChild.getBoundingClientRect().bottom);
+    }
+    if (scroll && foot && !foot.classList.contains("hidden")) {
+      footGap = Math.round(foot.getBoundingClientRect().top -
+        scroll.getBoundingClientRect().bottom);
+    }
+    return {
+      version: window.BUILD_VERSION, panelOpen: panelOpen,
+      panelTab: panelTab, mapTab: mxMapTab, partyTab: mxPartyTab,
+      questTab: mxQuestTab,
+      party: (char && char.m6 && char.m6.party || []).map(function (mem) {
+        return { id: mem.id, lv: mem.lv, exp: mem.exp,
+          need: companionExpNeed(mem.lv), text: companionExpText(mem) };
+      }),
+      scroll: scroll ? { clientH: scroll.clientHeight,
+        scrollH: scroll.scrollHeight, blankBottom: blank,
+        padBottom: getComputedStyle(scroll).paddingBottom } : null,
+      footGap: footGap,
+      footBg: foot ? getComputedStyle(foot).backgroundImage : null,
+      soundExtra: !!document.querySelector(".mx29SoundExtra"),
+      dailyExtra: document.querySelectorAll(".mx29DailyExtra").length
+    };
+  }
+};
+
+// batch3b-30 探針：數值節奏驗證（曲線/壓制/怪表/懸賞/招募價）
+window.__mx30 = {
+  state: function () {
+    var pick = function (id) { var m = MONSTER_TYPES[id] || {};
+      return { lv: m.lv, hp: m.hp, atk: m.atk, exp: m.exp,
+        silver: [m.silverMin, m.silverMax] }; };
+    return {
+      version: window.BUILD_VERSION,
+      expNeed: [1, 5, 10, 20, 30, 40, 50, 55, 59].map(function (l) { return expNeed(l); }),
+      companionNeed: [15, 20, 40, 55].map(function (l) { return companionExpNeed(l); }),
+      outMult: [0, 5, 10].map(function (d) {
+        return Math.round(1 / (1 + d * 0.09 + d * d * 0.006) * 1000) / 1000; }),
+      inMult: [0, 5, 10].map(function (d) {
+        return Math.round((1 + d * 0.06 + d * d * 0.004) * 1000) / 1000; }),
+      monsters: { small: pick("small"), big: pick("big"), wolf: pick("wolf"),
+        guard: pick("guard"), tiger: pick("tiger"), luohan: pick("luohan"),
+        foguang: pick("foguang"), heijizhenshen: pick("heijizhenshen") },
+      bounty: BOUNTY_DEFS.filter(function (b) {
+        return ["small8", "mogao5", "foguang6"].indexOf(b.id) >= 0;
+      }).map(function (b) { return { id: b.id, need: b.need, silver: b.silver,
+        exp: b.exp, skill: b.skill }; }),
+      recruit: (typeof COMPANION_DEFS !== "undefined" ? COMPANION_DEFS : []).map(
+        function (d) { return { id: d.id, cost: d.cost, lvReq: d.lvReq }; }),
+      stones: { enh1: MAT_DEFS.enh1.price, enh2: MAT_DEFS.enh2.price,
+        enh3: MAT_DEFS.enh3.price, luck: MAT_DEFS.luck_jade.price }
+    };
+  }
+};
+
+// ================= batch3b-31：任務導航修復＋HUD 自動掣 =================
+// 根因：#tracker pointer-events:none，「前往」掣撳唔到；跨圖目的地停喺
+// 傳送觸發線外；人手鎖定／頭目戰讓路時靜默。以下全部俾返原因提示。
+function mx31BlockReason() {
+  if (!char) return "未入遊戲，開咗角色先。";
+  if (dead) return "你而家倒下咗，復活先用自動輔助。";
+  if (zone === "arena" || (typeof examState !== "undefined" && examState))
+    return "演武場停用自動輔助，自己打先考得過。";
+  if (typeof duelState !== "undefined" && duelState) return "比武中停用自動輔助。";
+  if (typeof towerState !== "undefined" && towerState) return "試煉塔停用自動輔助。";
+  if (char.pkMode) return "開紅狀態停用自動輔助，熄紅先開得。";
+  if (typeof mxSInst !== "undefined" && mxSInst)
+    return "同遊／茶館係安全社交區，結束返原地先開自動打怪。";
+  return null;
+}
+function mx31ZoneName(z) { return (MAP_DEFS[z] && MAP_DEFS[z].name) || z; }
+function mx31RouteText(mark) {
+  if (!mark || mark.zone === zone) return "自動行去任務目標";
+  var cur = ROUTE_ZONES.indexOf(zone), dst = ROUTE_ZONES.indexOf(mark.zone);
+  var via = "";
+  if (zone === "city") via = "經南門出城";
+  else if (zone === "wild" && mark.zone === "city") via = "經北門返城";
+  else if (dst > cur) via = "經東邊路口";
+  else if (dst >= 0 && cur >= 0) via = "經西邊路口";
+  var hops = (cur >= 0 && dst >= 0) ? Math.abs(dst - cur) : 0;
+  return "自動導航" + (via ? via : "") + "去" + mx31ZoneName(mark.zone) +
+    (hops > 1 ? "（共 " + hops + " 張圖，逐站行）" : "") + "嘅任務目標";
+}
+function mx31StartNav() {
+  var block = mx31BlockReason();
+  if (block) { showToast(block, 3400); return false; }
+  var mark = (typeof questMarkPos === "function") ? questMarkPos() : null;
+  if (!mark) {
+    showToast("而家未有任務目標可以導航，接咗主線／懸賞先撳「前往」。", 3600);
+    return false;
+  }
+  if (mark.zone === zone &&
+      Math.hypot(mark.x - player.x, mark.y - player.y) < 85) {
+    showToast("任務目標就喺附近，唔使導航，望吓周圍啦。", 3200);
+    return false;
+  }
+  // 用戶親手撳「前往」＝明確指令：普通怪人手鎖定唔再靜默擋住導航
+  if (target && !target.dead && manualTarget && !target.boss &&
+      !(typeof isJianghuPerson === "function" && isJianghuPerson(target))) {
+    clearTarget();
+  }
+  if (dlgOpen) closeDialogue();
+  if (craftOpen) closeCraft();
+  setPanel(false);
+  updateSettings({ autoNav: true });
+  var yielding = (typeof autoMustYield === "function") && autoMustYield();
+  showToast(yielding
+    ? "自動導航已開，但頭目／江湖人戰鬥中先讓路，打完自動繼續行去" +
+      mx31ZoneName(mark.zone) + "（推搖桿取消）"
+    : mx31RouteText(mark) + "，推搖桿即取消", 4200);
+  pushChat("[系統] " + mx31RouteText(mark) + "。");
+  hudCache = ""; renderHud(); renderTracker();
+  return true;
+}
+function mx31SyncAutoBtns() {
+  var nav = $("mxAutoNavBtn"), bat = $("mxAutoBattleBtn");
+  if (nav) {
+    nav.classList.toggle("on", !!settings.autoNav);
+    nav.setAttribute("aria-pressed", String(!!settings.autoNav));
+    nav.querySelector(".st").textContent = settings.autoNav ? "開" : "關";
+  }
+  if (bat) {
+    bat.classList.toggle("on", !!settings.autoBattle);
+    bat.setAttribute("aria-pressed", String(!!settings.autoBattle));
+    bat.querySelector(".st").textContent = settings.autoBattle ? "開" : "關";
+  }
+  var st = $("mxAutoStatus");
+  if (st) {
+    if (!settings.autoBattle) { st.textContent = ""; st.classList.remove("on"); }
+    else if (!st.textContent && typeof mx32Auto !== "undefined" && mx32Auto.status) {
+      st.textContent = mx32Auto.status; st.classList.add("on");
+    } else st.classList.toggle("on", !!st.textContent);
+  }
+  mx31PlaceAutoBtns();
+}
+function mx31PlaceAutoBtns() {
+  var wrap = $("mxAutoBtns"), hud = $("hud");
+  if (!wrap || !hud) return;
+  var hudBottom = hud.offsetTop + hud.offsetHeight;
+  wrap.style.top = (hudBottom + 6) + "px";
+  // social-4：狀態標籤列（稱號／金鐘等）排喺導航／打怪掣下面，唔再疊住遮字
+  var bb = $("buffBar");
+  if (bb) {
+    var wrapH = wrap.offsetParent !== null ? wrap.offsetHeight : 0;
+    bb.style.top = (hudBottom + 6 + (wrapH ? wrapH + 6 : 0)) + "px";
+  }
+}
+var mx31OrigApplySettings = applySettings;
+applySettings = function () {
+  mx31OrigApplySettings();
+  mx31SyncAutoBtns();
+};
+var mx31OrigRenderHud = renderHud;
+renderHud = function () {
+  mx31OrigRenderHud();
+  mx31PlaceAutoBtns();
+};
+window.addEventListener("resize", mx31PlaceAutoBtns);
+$("mxAutoNavBtn").addEventListener("click", function () {
+  sfx("click");
+  if (settings.autoNav) {
+    updateSettings({ autoNav: false });
+    if (typeof mxGuideNavTarget !== "undefined") mxGuideNavTarget = null;
+    showToast("自動導航關", 2400);
+    hudCache = ""; renderHud(); renderTracker();
+    return;
+  }
+  mx31StartNav();
+});
+$("mxAutoBattleBtn").addEventListener("click", function () {
+  sfx("click");
+  if (settings.autoBattle) {
+    updateSettings({ autoBattle: false });
+    autoAtk = false;
+    showToast("自動打怪關", 2400);
+    hudCache = ""; renderHud(); renderTracker();
+    return;
+  }
+  var block = mx31BlockReason();
+  if (block) { showToast(block, 3400); return; }
+  updateSettings({ autoBattle: true });
+  var yielding = (typeof autoMustYield === "function") && autoMustYield();
+  showToast(isSafeHere()
+    ? "自動打怪已開：安全區停低，行出野外即搜敵追打普通怪（江湖人永不自動選擇）"
+    : yielding
+      ? "自動打怪已開，但頭目／江湖人戰先讓路，HUD 會顯示原因，打完自動恢復"
+      : "自動打怪開：即刻搜敵追打、跟節奏放招、自動閃預警圈、低血食藥；HUD 顯示狀態，推搖桿取消", 4200);
+  hudCache = ""; renderHud(); renderTracker();
+});
+// 到達停低＋搵唔到路／卡住俾原因，唔好靜默原地磨
+var mx31FailKey = "", mx31DetourSeen = 0, mx31DetourCount = 0;
+var mx31DetourX = 0, mx31DetourY = 0, mx31DetourZone = "";
+var mx31OrigAutoTick = autoTick;
+autoTick = function (dt) {
+  if (settings.autoNav && char && !dead &&
+      !(typeof mxGuideNavTarget !== "undefined" && mxGuideNavTarget)) {
+    var mark = (typeof questMarkPos === "function") ? questMarkPos() : null;
+    if (mark && mark.zone === zone &&
+        Math.hypot(mark.x - player.x, mark.y - player.y) < 85 &&
+        !(typeof autoMustYield === "function" && autoMustYield())) {
+      settings.autoNav = false;
+      applySettings(); persist();
+      player.moving = false;
+      showToast("到咗任務目標附近（" + mx31ZoneName(zone) + "），自動導航停低", 3600);
+      pushChat("[系統] 自動導航到達任務目標附近。");
+      hudCache = ""; renderHud(); renderTracker();
+      if (!settings.autoBattle) return;
+    }
+  }
+  mx31OrigAutoTick(dt);
+  if (!settings.autoNav || !char || dead) return;
+  // A* 搵唔到路：即刻講明原因同停低，唔直撞牆
+  if (autoPath === null && autoPathKey && autoPathKey !== mx31FailKey &&
+      performance.now() - autoPathAt < 250) {
+    mx31FailKey = autoPathKey;
+    settings.autoNav = false;
+    applySettings(); persist();
+    showToast("搵唔到路去任務目標，自動導航停低。自己行近啲／換個位置再撳「前往」，或者睇地圖揀路。", 4600);
+    pushChat("[系統] 自動導航搵唔到路，已停低。");
+    hudCache = ""; renderHud(); renderTracker();
+    return;
+  }
+  // 連續繞行三次都過唔到：停低俾原因，唔無限磨牆
+  if (autoStuck.detourUntil > mx31DetourSeen) {
+    mx31DetourSeen = autoStuck.detourUntil;
+    if (mx31DetourZone !== zone ||
+        Math.hypot(player.x - mx31DetourX, player.y - mx31DetourY) > 320) {
+      mx31DetourCount = 0; mx31DetourX = player.x; mx31DetourY = player.y;
+      mx31DetourZone = zone;
+    }
+    mx31DetourCount++;
+    if (mx31DetourCount >= 3) {
+      mx31DetourCount = 0;
+      settings.autoNav = false;
+      applySettings(); persist();
+      showToast("自動導航卡住咗，停低先。自己行開少少再撳「前往」，推搖桿可以人手接管。", 4600);
+      pushChat("[系統] 自動導航卡住，已停低。");
+      hudCache = ""; renderHud(); renderTracker();
+    }
+  }
+};
+window.__mx31 = {
+  state: function () {
+    var hud = $("hud"), wrap = $("mxAutoBtns");
+    return {
+      version: window.BUILD_VERSION,
+      enemyBasic: {
+        normal: mxEnemyBasicRange({}), big: mxEnemyBasicRange({ big: true }),
+        wolf: mxEnemyBasicRange({ type: "wolf" }),
+        boss: mxEnemyBasicRange({ boss: true }),
+        jianghu: mxEnemyBasicRange({ type: "jianghu" }),
+        ranged: mxEnemyShootInterval({ behavior: "ranged" }),
+        caster: mxEnemyShootInterval({ behavior: "caster" })
+      },
+      aggro: {
+        small: monster(1, "small", 0, 0).aggroRange,
+        dunefox: monster(2, "dunefox", 0, 0).aggroRange,
+        egret: monster(3, "egret", 0, 0).aggroRange,
+        tigerBoss: monster(4, "tiger", 0, 0).aggroRange,
+        jianghu: monster(5, "jianghu", 0, 0).aggroRange,
+        scripted: monster(6, "small", 0, 0, { aggroRange: 9999 }).aggroRange
+      },
+      leash: { activity: "unlimited",
+        dropSmall: Math.round(mx32DropRange(monster(1, "small", 0, 0))),
+        dropDunefox: Math.round(mx32DropRange(monster(2, "dunefox", 0, 0))),
+        dropTigerBoss: Math.round(mx32DropRange(monster(4, "tiger", 0, 0))),
+        dropJianghu: Math.round(mx32DropRange(monster(5, "jianghu", 0, 0))),
+        graceNormal: mx32DropGrace({}), graceBossLike: mx32DropGrace({ boss: true }),
+        regenNormal: mx32RegenRate({}), regenBossLike: mx32RegenRate({ boss: true }) },
+      zone: zone, player: { x: Math.round(player.x), y: Math.round(player.y) },
+      mark: (typeof questMarkPos === "function") ? questMarkPos() : null,
+      autoNav: !!settings.autoNav, autoBattle: !!settings.autoBattle,
+      trackerPointerEvents: getComputedStyle(els.tracker).pointerEvents,
+      trackerBtn: !!els.tracker.querySelector("[data-mxguide-track]"),
+      autoBtns: wrap ? {
+        navOn: $("mxAutoNavBtn").classList.contains("on"),
+        battleOn: $("mxAutoBattleBtn").classList.contains("on"),
+        top: wrap.offsetTop, hudBottom: hud ? hud.offsetTop + hud.offsetHeight : null,
+        visible: wrap.offsetParent !== null,
+        rect: (function () { var r = wrap.getBoundingClientRect();
+          return { x: Math.round(r.x), y: Math.round(r.y),
+            w: Math.round(r.width), h: Math.round(r.height) }; })(),
+        buffRect: (function () { var b = $("buffBar");
+          if (!b || b.classList.contains("hidden")) return null;
+          var r = b.getBoundingClientRect();
+          return { x: Math.round(r.x), y: Math.round(r.y),
+            w: Math.round(r.width), h: Math.round(r.height),
+            text: b.textContent }; })()
+      } : null,
+      hudSize: hud ? { w: hud.offsetWidth, h: hud.offsetHeight } : null
+    };
+  },
+  startNav: function () { return mx31StartNav(); },
+  blockReason: function () { return mx31BlockReason(); }
+};
+
+window.__mx32 = {
+  state: function () {
+    return {
+      version: window.BUILD_VERSION, zone: zone,
+      player: { x: Math.round(player.x), y: Math.round(player.y),
+        hp: char ? Math.round(char.hp) : null, potions: char ? char.potions : null },
+      auto: { autoNav: !!settings.autoNav, autoBattle: !!settings.autoBattle,
+        castLock: Math.round(mx32Auto.castLock * 100) / 100,
+        lastCast: mx32Auto.lastCast, windup: mx32PlayerWindup(),
+        threats: mx32Threats().length, combo: combo,
+        atkCd: Math.round(atkCd * 100) / 100,
+        status: mx32Auto.status, statusCode: mx32Auto.statusCode,
+        statusEl: (function () { var e = document.getElementById("mxAutoStatus");
+          return e ? { text: e.textContent, on: e.classList.contains("on") } : null; })(),
+        idleT: Math.round(mx32Auto.idleT * 100) / 100,
+        noTargetT: Math.round(mx32Auto.noTargetT * 100) / 100,
+        yieldT: Math.round(mx32Auto.yieldT * 100) / 100,
+        progressT: Math.round(mx32Auto.progressT * 100) / 100,
+        recoveries: mx32Auto.recoveries,
+        wide: performance.now() < mx32Auto.wideUntil,
+        manualTarget: !!manualTarget, safe: isSafeHere(),
+        block: mxAutoBlockReason(), yieldReason: mxAutoYieldReason(),
+        target: target ? target.name : null,
+        targetDist: target ? Math.round(Math.hypot(target.x - player.x,
+          target.y - player.y)) : null },
+      model: {
+        dropSmall: Math.round(mx32DropRange(monster(1, "small", 0, 0))),
+        dropDunefox: Math.round(mx32DropRange(monster(2, "dunefox", 0, 0))),
+        dropTigerBoss: Math.round(mx32DropRange(monster(4, "tiger", 0, 0))),
+        dropJianghu: Math.round(mx32DropRange(monster(5, "jianghu", 0, 0))),
+        graceNormal: mx32DropGrace({}), graceBossLike: mx32DropGrace({ boss: true }),
+        regenNormal: mx32RegenRate({}), regenBossLike: mx32RegenRate({ boss: true }),
+        regenOocDelay: 4 },
+      monsters: monsters.map(function (m, i) {
+        return { i: i, name: m.name, type: m.type, boss: !!m.boss, hero: !!m.hero,
+          hp: Math.round(m.hp * 10) / 10, maxHp: m.maxHp, dead: m.dead,
+          aggro: m.aggro, mxReturn: !!m.mxReturn,
+          aggroRange: m.aggroRange,
+          dropRange: isFinite(mx32DropRange(m)) ? Math.round(mx32DropRange(m)) : null,
+          commitT: Math.round((m.mx32CommitT || 0) * 100) / 100,
+          lostT: Math.round((m.mx32LostT || 0) * 100) / 100,
+          oocT: Math.round((m.mx32OocT || 0) * 100) / 100,
+          x: Math.round(m.x), y: Math.round(m.y),
+          homeX: Math.round(m.homeX), homeY: Math.round(m.homeY),
+          distHome: Math.round(Math.hypot(m.x - m.homeX, m.y - m.homeY)),
+          distPlayer: Math.round(Math.hypot(m.x - player.x, m.y - player.y)) };
+      })
+    };
+  },
+  setMonster: function (i, patch) {
+    if (!monsters[i]) return null;
+    Object.assign(monsters[i], patch || {});
+    return window.__mx32.state().monsters[i];
+  },
+  hitMonster: function (i, raw) {
+    if (monsters[i]) damageMonster(monsters[i], raw || 10, false);
+    return window.__mx32.state().monsters[i];
+  },
+  deaggro: function (i) {
+    if (monsters[i]) mx32Deaggro(monsters[i]);
+    return window.__mx32.state().monsters[i];
+  },
+  resetZone: function () { mx32ResetZone(monsters); return window.__mx32.state(); }
+};
+
+
+// ================= social-1：完整社交系統 =================
+// 同遊／閒聊／關係／飛鴿／茶館／幫會深化／聊天頻道／知交名錄／相冊。
+// 新增欄位全部掛 char.mxS，舊存檔自動補齊；唔郁戰鬥曲線、自動規則、
+// 江湖人永不自動選擇、UI 75%／zoom。關係被動係社交小加成（每段 +0.4%，封頂 2%）。
+(function () {
+  var style = document.createElement("style");
+  style.textContent =
+    "#mxSocialHud{position:absolute;left:var(--safeL);top:36%;z-index:21;display:flex;flex-direction:column;gap:calc(var(--u)*5px);" +
+    "background:rgba(243,234,208,.95);border:1.5px solid rgba(43,33,24,.75);border-radius:calc(var(--u)*12px);" +
+    "padding:calc(var(--u)*8px) calc(var(--u)*10px);color:#2b2118;max-width:calc(var(--u)*230px);box-shadow:0 4px 14px rgba(43,33,24,.25)}" +
+    "#mxSocialHud .t{font-weight:900;font-size:calc(var(--u)*13px)}" +
+    "#mxSocialHud .d{font-size:calc(var(--u)*11px);line-height:1.45;color:#5a4630}" +
+    "#mxSocialHud .row{display:flex;gap:calc(var(--u)*5px);flex-wrap:wrap}" +
+    "#mxSocialHud button{cursor:pointer;border:1.5px solid #7a6440;background:rgba(43,33,24,.06);color:#2b2118;" +
+    "border-radius:calc(var(--u)*8px);padding:calc(var(--u)*6px) calc(var(--u)*9px);font-weight:800;font-size:calc(var(--u)*12px)}" +
+    "#mxSocialHud button.primary{background:linear-gradient(180deg,#b03a24,#86291a);color:#f7ecd2;border-color:#7a6440}" +
+    "body.panel-open #mxSocialHud,body.dialogue-open #mxSocialHud{display:none!important}" +
+    ".mxSGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*250px),1fr));gap:calc(var(--u)*8px);margin-top:calc(var(--u)*8px)}" +
+    ".mxSCard{border:1.5px solid rgba(122,100,64,.75);border-radius:calc(var(--u)*12px);background:rgba(255,250,235,.55);padding:calc(var(--u)*10px)}" +
+    ".mxSCard .t{font-weight:900;font-size:calc(var(--u)*13.5px)}" +
+    ".mxSCard .d{font-size:calc(var(--u)*11.5px);line-height:1.55;color:#5a4630;margin-top:calc(var(--u)*3px)}" +
+    ".mxSBtns{display:flex;gap:calc(var(--u)*5px);flex-wrap:wrap;margin-top:calc(var(--u)*7px)}" +
+    ".mxSMail{border-left:calc(var(--u)*4px) solid #c9a441}" +
+    ".mxSMail.unread{background:rgba(255,243,205,.85)}" +
+    ".mxSAlbum{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*200px),1fr));gap:calc(var(--u)*8px);margin-top:calc(var(--u)*8px)}" +
+    ".mxSPhoto{border:1.5px solid rgba(122,100,64,.8);border-radius:calc(var(--u)*10px);background:#fffaf0;padding:calc(var(--u)*8px);text-align:center}" +
+    ".mxSPhoto .cap{font-size:calc(var(--u)*11.5px);line-height:1.5;color:#5a4630;margin-top:calc(var(--u)*5px)}" +
+    ".mxSChatTabs{display:flex;gap:calc(var(--u)*4px);flex-wrap:wrap;margin-bottom:calc(var(--u)*5px)}" +
+    ".mxSChatTabs button,.mxSPreset button{cursor:pointer;border:1.5px solid #7a6440;background:rgba(43,33,24,.06);color:#2b2118;" +
+    "border-radius:calc(var(--u)*999px);padding:calc(var(--u)*3px) calc(var(--u)*9px);font-weight:800;font-size:calc(var(--u)*11.5px)}" +
+    ".mxSChatTabs button[aria-pressed='true']{background:linear-gradient(180deg,#b03a24,#86291a);color:#f7ecd2}" +
+    ".mxSPreset{display:flex;gap:calc(var(--u)*4px);flex-wrap:wrap;margin-top:calc(var(--u)*5px)}" +
+    ".mxSTabBadge{display:inline-block;min-width:calc(var(--u)*16px);border-radius:999px;background:#b03a24;color:#fff;" +
+    "font-size:calc(var(--u)*10px);font-weight:900;padding:0 calc(var(--u)*4px);margin-left:calc(var(--u)*3px)}";
+  document.head.appendChild(style);
+})();
+
+// ---- 景點（social-4：獨立安全小地圖，各有景物，唔再借野外地圖）----
+var MXS_SPOTS = [
+  { id: "yueya", name: "月牙泉畔", zone: "mxyueya", x: 840, y: 880, desc: "沙山環抱一彎清泉，晝夜都靚。", flavor: "泉水映住沙脊，風吹沙鳴好似琴聲。" },
+  { id: "fengchan", name: "泰山封禪台", zone: "mxfengchan", x: 840, y: 880, desc: "登高望遠，雲海喺腳下翻。", flavor: "山風獵獵，遠山一層淡過一層。" },
+  { id: "wanghai", name: "南戴河望海樓", zone: "mxwanghai", x: 760, y: 920, desc: "望渤海潮起潮落，聽浪聲。", flavor: "海天一色，潮聲一陣一陣推埋嚟。" },
+  { id: "yeshi", name: "開封夜市", zone: "mxyeshi", x: 840, y: 920, desc: "燈火、食肆、雜耍，人間煙火。", flavor: "燈籠成串，糖炒栗子同羊肉湯嘅香氣混埋一齊。" },
+  { id: "mogao", name: "莫高窟九層樓", zone: "mxmogao", x: 840, y: 880, desc: "壁畫飛天，千年一瞬。", flavor: "窟簷下風鈴輕響，壁畫嘅顏色靜靜發光。" },
+  { id: "huanghe", name: "黃河渡口", zone: "mxhuanghe", x: 840, y: 880, desc: "大河滔滔，渡船來往。", flavor: "黃河水聲轟隆，船家號子遠遠傳嚟。" },
+  { id: "huaqing", name: "華清池飛霜殿", zone: "mxhuaqing", x: 840, y: 900, desc: "溫泉水滑，行宮舊夢。", flavor: "溫泉霧氣裊裊，花香淡淡。" }
+];
+var MXS_ACTS = [
+  { id: "view", name: "賞景", icon: "sun", dx: 0, dy: -150, expr: "驚訝" },
+  { id: "tea", name: "品茶", icon: "chat", dx: -230, dy: 60, expr: "安睡" },
+  { id: "fish", name: "釣魚", icon: "drop", dx: 240, dy: 80, expr: "驚訝" },
+  { id: "poem", name: "對詩閒聊", icon: "manual", dx: -150, dy: -190, expr: "羞澀" },
+  { id: "pot", name: "投壺", icon: "target", dx: 170, dy: -180, expr: "大笑" }
+];
+var MXS_TOPICS = [
+  { id: "news", name: "江湖見聞", expr: "微笑" },
+  { id: "wu", name: "武學心得", expr: "堅定" },
+  { id: "heart", name: "心事", expr: "落淚" },
+  { id: "joke", name: "講笑", expr: "大笑" }
+];
+// 關係適配：結義／拜師／知己，唔全部情緣
+var MXS_REL = {
+  atie: { kind: "結義", need: 50, title: "義結金蘭", passive: "攻擊同生命 +0.4%" },
+  qingyi: { kind: "知己", need: 50, title: "青衫知己", passive: "攻擊同生命 +0.4%" },
+  changqiang: { kind: "結義", need: 50, title: "槍膽義結", passive: "攻擊同生命 +0.4%" },
+  tiequan: { kind: "結義", need: 50, title: "拳義金蘭", passive: "攻擊同生命 +0.4%" },
+  xiaoyan: { kind: "知己", need: 50, title: "燕語知己", passive: "攻擊同生命 +0.4%" },
+  wuying: { kind: "拜師", need: 50, title: "無影門下", passive: "攻擊同生命 +0.4%" },
+  suwen: { kind: "知己", need: 50, title: "素心知己", passive: "攻擊同生命 +0.4%" },
+  xuanseng: { kind: "拜師", need: 50, title: "玄僧門下", passive: "攻擊同生命 +0.4%" },
+  huashi: { kind: "知己", need: 50, title: "飛天知己", passive: "攻擊同生命 +0.4%" },
+  butou: { kind: "結義", need: 50, title: "鐵面義結", passive: "攻擊同生命 +0.4%" },
+  taishanjianke: { kind: "拜師", need: 50, title: "泰山門下", passive: "攻擊同生命 +0.4%" }
+};
+
+// ---- 十一位性格台詞：活動五種＋閒聊四話題，逐位唔同 ----
+var MXS_LINES = {
+  atie: { view: "嘩，呢度望出去，心都闊晒。平時淨係顧住斬怪，原來江湖仲有咁嘅景。",
+    tea: "茶淡咗啲，不過同你飲，淡都變甜。嚟，碰杯——當酒飲！",
+    fish: "魚上釣啦！睇我一刀……唔係，慢慢拉，慢慢拉，唔好嚇走佢。",
+    poem: "對詩我唔識，不過你念一句，我接一句「好！」都算對咗掛？",
+    pot: "投壺我最拿手！睇我一箭入壺——唔入就當冇事發生。",
+    chat: ["最近聽講黃河邊有水匪扮船家，你出門小心啲，有事叫我。",
+      "刀法唔使花巧，劈得準、收得快就夠。你嗰招三連，節奏再穩啲就勁。",
+      "我細個俾師父鬧到大，而家先知佢係驚我學壞。……唔講啦，飲茶。",
+      "你知唔知點解刀客唔驚黑？因為佢有『刀光』照路啊，哈哈！"] },
+  qingyi: { view: "山水如畫，劍客嘅心都要留一角俾風月。今日呢一幕，我記低咗。",
+    tea: "茶要慢慢品，好似劍招要慢慢練。呢一杯，有回甘。",
+    fish: "魚兒咬餌嗰下，同出劍嗰下一樣，要等，要準。……上釣啦。",
+    poem: "你出上句，我對下句。對得唔好，你唔准笑我。……笑都得，細聲啲。",
+    pot: "投壺講手腕同心定，同劍一樣。睇我呢一投——入唔入都唔好起哄。",
+    chat: ["聽講莫高窟壁畫夜晚會發光，有機會同你去睇一次。",
+      "劍貴在意不在招。你心定，招自然就準。",
+      "我離開師門嗰日，師父冇講嘢，淨係遞咗把劍俾我。嗰下我差啲喊。",
+      "你笑起嚟好似……冇嘢，當我冇講。飲茶啦。"] },
+  changqiang: { view: "企得高望得遠，槍客就係要睇清成個戰場——同埋成片山河。",
+    tea: "茶好，解渴又醒神。行軍嗰陣有杯熱茶，係福氣。",
+    fish: "釣魚同守陣一樣，耐性行先。魚唔上釣，就當練定力。",
+    poem: "對詩？我識一句：『長槍在手，天下我有』——係咪好有氣勢？",
+    pot: "投壺距離咁近，我閉眼都入。……唔入嗰陣你當睇唔到。",
+    chat: ["邊關最近平靜，係好事。太平日子先係我哋拚命嘅理由。",
+      "槍要長，人要穩。企唔穩，幾長嘅槍都係擺設。",
+      "我守過三年關，屋企人嘅樣都差唔多唔記得。好彩而家有你哋。",
+      "我支槍咁長，轉身成日打到人。嗰次打到阿鐵，佢追咗我三條街。"] },
+  tiequan: { view: "景靚！等我打套拳助興——唔好走，睇完先走！",
+    tea: "茶太淡啦，下次帶我屋企嘅薑茶嚟，辣到你出汗，先叫過癮。",
+    fish: "魚！睇我一拳……唔得唔得，釣魚要溫柔。慢慢嚟，慢慢嚟。",
+    poem: "對詩我嚟：『拳頭大，道理大』——邊個唔服，出嚟講。",
+    pot: "投壺？睇我一嘢擲入去！擲唔入就擲多次，擲到入為止！",
+    chat: ["市集嗰檔燒餅越嚟越細塊，唔公道！下次我去同佢理論。",
+      "拳法冇捷徑，一日打三千拳，打到手唔痛就入門啦。",
+      "我男人走得早，一個人拉扯大個仔。捱過嚟啦，而家咩都唔驚。",
+      "你嗰樣好似我隔籬檔賣菜嘅——唔好嬲，我係讚你親切！"] },
+  xiaoyan: { view: "嘩——好靚呀！等我飛上去望吓……講笑咋，我冇翼，不過心飛咗上去啦。",
+    tea: "呢杯茶有花香！你聞吓，係咪好似春天？",
+    fish: "魚魚魚！快啲拉——哎呀，俾佢走咗。不過唔緊要，開心就得。",
+    poem: "對詩我最鍾意！你一句我一句，唔准諗太耐，諗太耐罰飲茶。",
+    pot: "投壺我百發百中㗎，弓手嘅眼唔會錯。睇住啦——",
+    chat: ["我喺樹上見到隻白鷺生咗蛋，過幾日帶你去睇，唔准嚇佢。",
+      "射箭要睇風，風向變，箭就偏。做人一樣，要識轉彎。",
+      "我細個成日俾人笑矮，而家我射得最遠。哼，唔好睇小人。",
+      "你知唔知燕子點解飛咁低？因為佢想同我打招呼呀！"] },
+  wuying: { view: "……景唔錯。企喺呢度，冇人搵到我哋。幾好。",
+    tea: "茶，我鍾意。苦，醒神。……多謝你陪我飲。",
+    fish: "釣魚要靜。你已經好靜，唔錯。魚嚟啦，收線。",
+    poem: "對詩……我唔識。不過你念，我聽。聽得明嘅。",
+    pot: "投壺。暗器手嘅基本功。睇好——入咗。唔使拍手。",
+    chat: ["最近有人喺黑市買江湖人嘅行蹤，你小心啲，唔好行夜路。",
+      "出手之前先諗退路。冇退路嘅招，唔好出。",
+      "我冇名，冇家。『無影』係人哋叫嘅。……你叫我，我會應。",
+      "笑話？我唔識講。不過你笑嗰陣，我……唔講啦。"] },
+  suwen: { view: "山水養人。望多陣，心火都降啲。你最近瞓得好唔好？",
+    tea: "呢茶加咗菊花，清肝明目。你成日打打殺殺，要飲多啲。",
+    fish: "魚上釣啦，輕手啲，唔好整傷佢。釣完放返佢都得，開心就好。",
+    poem: "對詩好呀，養心。你一句，我一句，慢慢嚟，唔使急。",
+    pot: "投壺我唔叻，不過陪你玩。入唔入都唔緊要，笑吓就好。",
+    chat: ["最近天氣轉涼，記得加衣。傷風唔好硬撐，嚟搵我開藥。",
+      "醫者先醫心。你心亂，招就亂。深呼吸，慢慢嚟。",
+      "我救過好多人，救唔到嘅都唔少。夜晚諗起，仲會唔開心。",
+      "你笑起嚟，病都好一半。呢句係醫囑，唔准唔聽。"] },
+  xuanseng: { view: "阿彌陀佛。山河大地，皆是禪機。施主，你睇到咩？",
+    tea: "茶禪一味。呢一杯，飲嘅係清淨。善哉。",
+    fish: "釣魚而不殺生，釣起放生，功德無量。施主有慧根。",
+    poem: "對詩好。『菩提本無樹』——施主接下句，唔使急，慢慢悟。",
+    pot: "投壺亦是修行，心定手穩。入與不入，皆是緣法。……入咗，善哉。",
+    chat: ["少林山道最近多咗遊人，方丈話，熱鬧都係修行。",
+      "武功到最後，練嘅係心。心定，金鐘自響。",
+      "貧僧出家前都有牽掛。放低唔係忘記，係唔再俾佢綁住。",
+      "施主笑口常開，福報自來。貧僧呢句唔係笑話，係真心話。"] },
+  huashi: { view: "呢個光影、呢個構圖——等我記低，返去畫入壁畫入面，要有你個背影。",
+    tea: "茶煙裊裊，好似飛天嘅衣帶。飲茶都飲出畫意，你幾識揀地方。",
+    fish: "魚躍出水面嗰下，弧線好靚！可惜冇帶筆，記喺心入面先。",
+    poem: "對詩？詩畫本一家。你念詩，我喺心入面畫。念啦。",
+    pot: "投壺嘅姿勢要靚，入唔入其次。……入咗！姿勢同結果都靚。",
+    chat: ["莫高窟新修復咗一幅飛天，顏色靚到唔捨得眨眼。",
+      "畫畫同練武一樣，手要穩，心要活。你嘅招有畫意。",
+      "我畫咗半世飛天，飛天唔識笑。我想畫一幅識笑嘅，似你咁。",
+      "你企定唔好郁，我幫你畫個像——講笑咋，你郁都得，我記得住。"] },
+  butou: { view: "景係靚，不過企高望遠，順便睇吓有冇可疑人物。職業病，唔好介意。",
+    tea: "茶好。開封府嘅茶冇咁香。難得唔使查案，慢慢飲。",
+    fish: "釣魚同查案一樣，要等，要忍。魚同犯人一樣，急唔嚟。",
+    poem: "對詩我唔叻，不過公文寫得多。……你念，我聽，聽完俾意見。",
+    pot: "投壺講準頭，同擲鐵尺一樣。睇我呢一投，唔入就……再投。",
+    chat: ["開封最近太平，夜市都熱鬧咗。太平就係我哋嘅功勞，唔好驕傲。",
+      "刀法要正，心要正。心唔正，刀再快都係歪。",
+      "我查過一宗冤案，差啲害咗好人。嗰次之後，我查案慢咗，但準咗。",
+      "你笑起嚟唔似壞人。呢句係捕頭嘅專業判斷，唔准笑。"] },
+  taishanjianke: { view: "泰山之巔，雲海翻騰。劍客登高，心劍合一。今日同你嚟，值。",
+    tea: "山泉泡茶，清冽。飲完呢杯，劍意都清啲。",
+    fish: "釣魚練心。心唔靜，魚唔嚟；心唔靜，劍唔準。同一道理。",
+    poem: "對詩好。『會當凌絕頂』——你接下句，接得好，我教你一招。",
+    pot: "投壺如出劍，一擊即中。睇好——入。唔錯，你都試吓。",
+    chat: ["泰山十八盤最近有劍客比劍，輸嘅請飲酒。江湖就係咁熱鬧。",
+      "劍要快，更要準。快而不準，係莽夫；準而不快，係書生。",
+      "我喺泰山練劍十年，師父走嗰日，山上落雪。我企咗成晚。",
+      "你笑嗰陣，劍氣都柔咗。呢句唔係笑話，係觀察。"] }
+};
+var MXS_REL_LINES = {
+  atie: "今日起，你我義結金蘭！有福同享，有難同當，邊個蝦你，先問過我把刀！",
+  qingyi: "知己難求。往後山水江湖，有你同行，我嘅劍就唔孤單啦。",
+  changqiang: "結義！我支槍守邊關，也守你呢個兄弟姊妹。講得出，做得到。",
+  tiequan: "結義啦！以後你就係我屋企人，邊個欺負你，我一拳打過去！",
+  xiaoyan: "知己！以後有好玩嘅第一時間叫你，有唔開心都要同我講，唔准收埋。",
+  wuying: "拜師……我冇教過人。不過你肯學，我就教。暗器同做人，一齊教。",
+  suwen: "知己。往後你受傷我醫，你開心我陪。呢句說話，講一世。",
+  xuanseng: "施主拜入貧僧門下，修武更修心。阿彌陀佛，善哉善哉。",
+  huashi: "知己。我會將你畫入壁畫，千年之後，人哋都知我哋一齊睇過山水。",
+  butou: "結義！公事公辦，私交私交。邊個冤枉你，我查到底。",
+  taishanjianke: "拜入泰山門下，劍要正，心要正。往後我教你劍，你教我笑。"
+};
+var MXS_MAIL_LINES = {
+  daily: ["今日天氣好，諗起你。江湖路遠，記得食飯瞓覺，唔好成日打打殺殺。",
+    "路過市集見到好嘢，諗起你。得閒嚟坐吓，茶我請。",
+    "昨晚發夢同你去遊山玩水，醒咗笑咗。幾時真係去一次？"],
+  invite: ["得閒唔得閒？想約你去遊玩吓，賞景品茶，唔打怪嗰種。你話事，去邊都得。",
+    "我發現個好地方，景靚人少。想同你去，唔帶刀嗰種去法。"],
+  festival: ["佳節將至，問候一聲。願你歲歲平安，江湖順遂，笑口常開。",
+    "節日快樂！記得食好啲，唔好掛住練功。身體要緊。"]
+};
+
+// ===== social-4：獨立地圖場景（茶館內景＋七景點）=====
+// 活動點係絕對座標，坐落景物旁；黃圈／標籤可撳，唔使企啱位。
+var MXS_SCENES = {
+  mxtea: { exit: [780, 1015],
+    rects: [[0, 0, 1560, 215], [120, 250, 400, 190], [1080, 250, 360, 155],
+      [1090, 680, 180, 95], [1275, 515, 160, 65]],
+    circles: [[430, 720, 64], [760, 620, 64], [1080, 905, 64], [180, 520, 26], [1380, 520, 26]] },
+  mxyueya: { exit: [840, 1040], rects: [], circles: [],
+    acts: { view: [840, 200], tea: [430, 875], fish: [840, 645], poem: [1250, 830], pot: [1290, 295] } },
+  mxfengchan: { exit: [840, 1040], rects: [], circles: [],
+    acts: { view: [840, 455], tea: [370, 790], fish: [1260, 925], poem: [420, 455], pot: [1250, 455] } },
+  mxwanghai: { exit: [840, 1040], circles: [],
+    rects: [[0, 0, 620, 300], [780, 0, 900, 300]],
+    acts: { view: [1350, 625], tea: [370, 800], fish: [700, 315], poem: [380, 500], pot: [1050, 880] } },
+  mxyeshi: { exit: [840, 1045], rects: [], circles: [],
+    acts: { view: [840, 455], tea: [350, 650], fish: [1320, 645], poem: [840, 790], pot: [350, 920] } },
+  mxmogao: { exit: [840, 1040], rects: [], circles: [],
+    acts: { view: [850, 575], tea: [370, 800], fish: [1280, 935], poem: [420, 520], pot: [1250, 520] } },
+  mxhuanghe: { exit: [840, 1040], rects: [], circles: [],
+    acts: { view: [420, 540], tea: [370, 855], fish: [845, 305], poem: [1250, 560], pot: [1260, 870] } },
+  mxhuaqing: { exit: [840, 1040], rects: [], circles: [],
+    acts: { view: [840, 735], tea: [360, 820], fish: [1290, 710], poem: [390, 540], pot: [1280, 935] } }
+};
+function mxSScene(z) { return MXS_SCENES[z || zone] || null; }
+function mxSIsSocialZone(z) { return !!MXS_SCENES[z || zone]; }
+function mxSText(x, y, text, size, color) {
+  ctx.fillStyle = color || "#ffe9a8";
+  ctx.font = "900 " + size + "px 'Noto Serif TC','Songti TC',serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y);
+}
+function mxSBox(x, y, w, h, fill, stroke, rad) {
+  ctx.fillStyle = fill; rr(ctx, x, y, w, h, rad || 8); ctx.fill();
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2.5; ctx.stroke(); }
+}
+function mxSWaves(x0, x1, y0, rows, gap, time, color) {
+  ctx.strokeStyle = color || "rgba(255,255,255,.55)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+  for (var r = 0; r < rows; r++) {
+    var y = y0 + r * gap + Math.sin(time * 1.6 + r * 2.1) * 4;
+    for (var x = x0 + (r % 3) * 90; x < x1 - 90; x += 270) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 45, y - 10, x + 90, y);
+      ctx.quadraticCurveTo(x + 135, y + 10, x + 180, y);
+      ctx.stroke();
+    }
+  }
+}
+function mxSReeds(x, y) {
+  ctx.strokeStyle = "#3f7a34"; ctx.lineWidth = 4; ctx.lineCap = "round";
+  for (var i = -3; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(x + i * 11, y + 16);
+    ctx.quadraticCurveTo(x + i * 14, y - 18, x + i * 19, y - 44 - Math.abs(i) * 3);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#8a5a34";
+  ctx.beginPath(); ctx.ellipse(x, y - 48, 6, 15, 0, 0, Math.PI * 2); ctx.fill();
+}
+function mxSTableProp(x, y) {
+  ctx.fillStyle = "rgba(50,40,20,.28)";
+  ctx.beginPath(); ctx.ellipse(x, y + 34, 66, 16, 0, 0, Math.PI * 2); ctx.fill();
+  [[-58, 26], [58, 26], [-58, -22], [58, -22]].forEach(function (s) {
+    ctx.fillStyle = "#7a4a2f";
+    ctx.beginPath(); ctx.ellipse(x + s[0], y + s[1], 17, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#96603a";
+    ctx.beginPath(); ctx.ellipse(x + s[0], y + s[1] - 4, 17, 10, 0, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.fillStyle = "#6e4a2f";
+  ctx.beginPath(); ctx.ellipse(x, y + 8, 52, 30, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#a67c52";
+  ctx.beginPath(); ctx.ellipse(x, y, 54, 31, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#6e4a2f"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.fillStyle = "#31556e";
+  ctx.beginPath(); ctx.ellipse(x - 8, y - 8, 15, 11, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x - 8, y - 19, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#31556e"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x + 5, y - 12); ctx.lineTo(x + 20, y - 18); ctx.stroke();
+  ctx.fillStyle = "#f6ecd2";
+  [[-30, 8], [24, 10], [2, 16]].forEach(function (c) {
+    ctx.beginPath(); ctx.ellipse(x + c[0], y + c[1], 9, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#8a6a42"; ctx.lineWidth = 1.6; ctx.stroke();
+  });
+  ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(x - 12, y - 26);
+  ctx.quadraticCurveTo(x - 18, y - 40, x - 10, y - 52);
+  ctx.stroke();
+}
+function mxSSteleProp(x, y, label) {
+  ctx.fillStyle = "rgba(50,40,20,.28)";
+  ctx.beginPath(); ctx.ellipse(x, y + 30, 44, 12, 0, 0, Math.PI * 2); ctx.fill();
+  mxSBox(x - 34, y - 78, 68, 112, "#9a9284", "#5a4630", 12);
+  mxSBox(x - 26, y - 68, 52, 88, "#b8b0a0", null, 8);
+  mxSText(x, y - 34, label, 21, "#4a3826");
+  ctx.strokeStyle = "rgba(74,56,38,.6)"; ctx.lineWidth = 2;
+  for (var i = 0; i < 3; i++) {
+    ctx.beginPath(); ctx.moveTo(x - 16, y + 2 + i * 13); ctx.lineTo(x + 16, y + 2 + i * 13); ctx.stroke();
+  }
+}
+function mxSPotProp(x, y) {
+  ctx.fillStyle = "rgba(50,40,20,.28)";
+  ctx.beginPath(); ctx.ellipse(x, y + 26, 40, 11, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#8c4a2f";
+  ctx.beginPath();
+  ctx.moveTo(x - 24, y + 24); ctx.lineTo(x - 13, y - 26); ctx.lineTo(x + 13, y - 26); ctx.lineTo(x + 24, y + 24);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#5e2c1c"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.fillStyle = "#3a2418";
+  ctx.beginPath(); ctx.ellipse(x, y - 26, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#c9a441"; ctx.lineWidth = 3.4; ctx.lineCap = "round";
+  [[-8, -64], [6, -72]].forEach(function (a) {
+    ctx.beginPath(); ctx.moveTo(x + a[0] * 0.3, y - 28); ctx.lineTo(x + a[0], y + a[1]); ctx.stroke();
+    ctx.fillStyle = "#c0392b";
+    ctx.beginPath(); ctx.arc(x + a[0], y + a[1], 5, 0, Math.PI * 2); ctx.fill();
+  });
+  mxSText(x, y + 6, "壺", 17, "#ffe9a8");
+}
+function mxSLanternProp(x, y, color, time) {
+  var sway = Math.sin(time * 1.7 + x * 0.01) * 4;
+  ctx.strokeStyle = "rgba(43,33,24,.8)"; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(x, y - 58); ctx.lineTo(x + sway, y - 24); ctx.stroke();
+  ctx.fillStyle = "rgba(255,190,80,.20)";
+  ctx.beginPath(); ctx.arc(x + sway, y, 42, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = color || "#c0392b";
+  ctx.beginPath(); ctx.ellipse(x + sway, y, 21, 25, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#7a2418"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = "rgba(255,233,168,.65)"; ctx.lineWidth = 1.8;
+  [-12, 0, 12].forEach(function (dx) {
+    ctx.beginPath();
+    ctx.moveTo(x + sway + dx, y - 22);
+    ctx.quadraticCurveTo(x + sway + dx * 1.35, y, x + sway + dx, y + 22);
+    ctx.stroke();
+  });
+  mxSText(x + sway, y, "燈", 16, "#ffe9a8");
+  ctx.strokeStyle = "#c9a441"; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(x + sway, y + 25); ctx.lineTo(x + sway, y + 42); ctx.stroke();
+}
+function mxSLanternString(drawables, x0, x1, y, n, time) {
+  drawables.push({ baseY: y + 60, draw: function () {
+    ctx.strokeStyle = "rgba(43,33,24,.75)"; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(x0, y - 66);
+    ctx.quadraticCurveTo((x0 + x1) / 2, y - 26, x1, y - 66); ctx.stroke();
+    var cols = ["#c0392b", "#e8a33d", "#c9557a", "#2e7d74"];
+    for (var i = 0; i < n; i++) {
+      var t = n === 1 ? 0.5 : i / (n - 1);
+      var lx = x0 + (x1 - x0) * t;
+      var ly = y - 66 + Math.sin(t * Math.PI) * 40 + 58;
+      mxSLanternProp(lx, ly, cols[i % cols.length], time);
+    }
+  } });
+}
+function mxSBoatProp(x, y, label) {
+  ctx.fillStyle = "rgba(30,50,60,.30)";
+  ctx.beginPath(); ctx.ellipse(x, y + 34, 118, 18, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#7a4a2f";
+  ctx.beginPath();
+  ctx.moveTo(x - 118, y); ctx.lineTo(x + 118, y); ctx.lineTo(x + 82, y + 38); ctx.lineTo(x - 82, y + 38);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#4a2c1c"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = "#a67c52"; ctx.fillRect(x - 104, y - 10, 208, 13);
+  ctx.fillStyle = "#8c2b21";
+  ctx.beginPath();
+  ctx.moveTo(x - 52, y - 12); ctx.quadraticCurveTo(x, y - 66, x + 52, y - 12); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#5e1c12"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.strokeStyle = "#4a2c1c"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x + 92, y - 34); ctx.lineTo(x + 128, y + 30); ctx.stroke();
+  if (label) mxSText(x, y + 20, label, 17, "#ffe9a8");
+}
+function mxSBlossomProp(x, y, r, time) {
+  ctx.fillStyle = "rgba(50,40,20,.22)";
+  ctx.beginPath(); ctx.ellipse(x, y + 8, r * 0.9, r * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#5e4030"; ctx.lineWidth = 9; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x, y + 6); ctx.quadraticCurveTo(x + 8, y - r * 0.8, x - 6, y - r * 1.35); ctx.stroke();
+  [[0, -1.55, 1], [-0.72, -1.2, 0.72], [0.72, -1.25, 0.78]].forEach(function (c) {
+    ctx.fillStyle = "#e8a8c0";
+    ctx.beginPath(); ctx.arc(x + c[0] * r, y + c[1] * r, r * c[2], 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f6c8dc";
+    ctx.beginPath(); ctx.arc(x + c[0] * r - r * 0.25, y + c[1] * r - r * 0.25, r * c[2] * 0.55, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.fillStyle = "rgba(246,200,220,.85)";
+  for (var i = 0; i < 6; i++) {
+    var px = x - r + ((i * 53 + Math.floor(time * 14)) % (r * 2));
+    var py = y - r * 0.4 + ((i * 37 + Math.floor(time * 22)) % 70);
+    ctx.beginPath(); ctx.ellipse(px, py, 6, 3.4, 0.6, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function mxSSceneGround(ctx2, camX, camY, vw, vh, time, def) {
+  var z = def._zone, W = mapW(z), H = mapH(z);
+  ctx.fillStyle = (z === "mxtea" || z === "mxyeshi") ? "#241c2e" : "#3a3226";
+  ctx.fillRect(camX, camY, vw, vh);
+  if (z === "mxtea") {
+    // 木地板
+    ctx.fillStyle = "#a67c52"; ctx.fillRect(0, 0, W, H);
+    for (var fy = 215; fy < H; fy += 46) {
+      ctx.fillStyle = ((fy / 46) % 2 === 0) ? "rgba(255,240,210,.10)" : "rgba(90,55,25,.12)";
+      ctx.fillRect(0, fy, W, 46);
+      ctx.strokeStyle = "rgba(90,55,25,.45)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, fy); ctx.lineTo(W, fy); ctx.stroke();
+    }
+    for (var fx = 90; fx < W; fx += 180) {
+      ctx.strokeStyle = "rgba(90,55,25,.28)";
+      ctx.beginPath(); ctx.moveTo(fx, 215); ctx.lineTo(fx, H); ctx.stroke();
+    }
+    // 後牆：窗格、招牌、對聯
+    ctx.fillStyle = "#f3e5c3"; ctx.fillRect(0, 0, W, 215);
+    ctx.fillStyle = "#6e4a2f"; ctx.fillRect(0, 198, W, 17);
+    ctx.fillRect(0, 0, W, 26);
+    [150, 470, 950, 1270].forEach(function (wx) {
+      mxSBox(wx, 52, 150, 118, "#cfe4e0", "#6e4a2f", 6);
+      ctx.strokeStyle = "rgba(110,74,47,.75)"; ctx.lineWidth = 3;
+      for (var i = 1; i < 4; i++) {
+        ctx.beginPath(); ctx.moveTo(wx + i * 37.5, 52); ctx.lineTo(wx + i * 37.5, 170); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(wx, 52 + i * 29.5); ctx.lineTo(wx + 150, 52 + i * 29.5); ctx.stroke();
+      }
+    });
+    mxSBox(W / 2 - 205, 42, 410, 92, "#2b2118", "#c9a441", 10);
+    mxSText(W / 2, 80, "聽雨茶館", 44, "#ffe9a8");
+    mxSText(W / 2, 116, "江湖茶館 · 唔打唔殺", 19, "#e8d5a0");
+    [[W / 2 - 268, "茶"], [W / 2 + 238, "酒"]].forEach(function (sc) {
+      mxSBox(sc[0], 42, 52, 150, "#8c2b21", "#c9a441", 6);
+      mxSText(sc[0] + 26, 92, sc[1], 30, "#ffe9a8");
+      mxSText(sc[0] + 26, 142, sc[1] === "茶" ? "香" : "暖", 30, "#ffe9a8");
+    });
+    // 地氈＋說書台面
+    ctx.fillStyle = "rgba(140,43,33,.30)";
+    rr(ctx, 470, 540, 620, 360, 26); ctx.fill();
+    ctx.strokeStyle = "rgba(201,164,65,.8)"; ctx.lineWidth = 3;
+    ctx.setLineDash([16, 11]); rr(ctx, 470, 540, 620, 360, 26); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#8a5a34"; ctx.fillRect(120, 250, 400, 190);
+    ctx.fillStyle = "#96603a"; ctx.fillRect(120, 250, 400, 150);
+    ctx.strokeStyle = "rgba(90,55,25,.5)"; ctx.lineWidth = 2;
+    for (var sy = 285; sy < 440; sy += 36) {
+      ctx.beginPath(); ctx.moveTo(120, sy); ctx.lineTo(520, sy); ctx.stroke();
+    }
+    mxSBox(168, 262, 304, 104, "#f6ecd2", "#7a4a2f", 8);
+    ctx.strokeStyle = "rgba(74,90,70,.75)"; ctx.lineWidth = 3.4; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(190, 340); ctx.lineTo(255, 292); ctx.lineTo(315, 332); ctx.lineTo(380, 288); ctx.lineTo(450, 340);
+    ctx.stroke();
+    mxSText(320, 282, "說書", 24, "#8c2b21");
+    // 側牆陰影
+    ctx.fillStyle = "rgba(70,45,25,.35)";
+    ctx.fillRect(0, 215, 54, H - 215); ctx.fillRect(W - 54, 215, 54, H - 215);
+    ctx.strokeStyle = "#4a2c1c"; ctx.lineWidth = 8; ctx.strokeRect(4, 4, W - 8, H - 8);
+    return;
+  }
+  ctx.fillStyle = def.ground; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = def.alt;
+  for (var i2 = 0; i2 < 26; i2++) {
+    var ax = (i2 * 397) % (W - 160) + 80, ay = (i2 * 271) % (H - 160) + 80;
+    ctx.beginPath(); ctx.ellipse(ax, ay, 120, 44, (i2 % 5) * 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = def.path; ctx.globalAlpha = 0.55;
+  ctx.fillRect(W / 2 - 72, 150, 144, H - 150);
+  ctx.fillRect(150, H - 300, W - 300, 110);
+  ctx.globalAlpha = 1;
+  if (z === "mxyueya") {
+    ctx.fillStyle = "#e2c384";
+    [[300, 190, 430, 120], [1380, 180, 460, 130], [840, 90, 620, 110], [180, 560, 300, 90], [1500, 560, 300, 90]]
+      .forEach(function (d) {
+        ctx.beginPath(); ctx.ellipse(d[0], d[1], d[2], d[3], 0, 0, Math.PI * 2); ctx.fill();
+      });
+    ctx.strokeStyle = "rgba(163,95,31,.55)"; ctx.lineWidth = 4;
+    [[300, 190, 430], [1380, 180, 460], [840, 90, 620]].forEach(function (d) {
+      ctx.beginPath(); ctx.ellipse(d[0], d[1], d[2], d[2] * 0.28, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    });
+    // 月牙泉：一彎清泉，沙丘咬入東北角
+    ctx.fillStyle = "#2e8aa5";
+    ctx.beginPath(); ctx.ellipse(840, 430, 330, 170, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#4ab5c9";
+    ctx.beginPath(); ctx.ellipse(800, 415, 285, 138, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = def.ground;
+    ctx.beginPath(); ctx.ellipse(985, 345, 305, 152, -0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(163,95,31,.7)"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(985, 345, 305, 152, -0.35, Math.PI * 0.55, Math.PI * 1.25); ctx.stroke();
+    mxSWaves(560, 900, 470, 3, 42, time);
+  } else if (z === "mxfengchan") {
+    ctx.fillStyle = "#9a9284";
+    rr(ctx, 500, 385, 680, 105, 14); ctx.fill();
+    ctx.fillStyle = "#b0a892"; rr(ctx, 545, 385, 590, 72, 12); ctx.fill();
+    ctx.strokeStyle = "rgba(90,70,48,.65)"; ctx.lineWidth = 3;
+    for (var sx = 590; sx < 1100; sx += 64) {
+      ctx.beginPath(); ctx.moveTo(sx, 390); ctx.lineTo(sx, 452); ctx.stroke();
+    }
+    ctx.fillStyle = "#3a9ab5";
+    ctx.beginPath(); ctx.ellipse(1260, 790, 185, 100, 0, 0, Math.PI * 2); ctx.fill();
+    mxSWaves(1130, 1360, 760, 2, 44, time);
+    ctx.fillStyle = "rgba(255,255,255,.82)";
+    [[180, 1030], [520, 1075], [1180, 1075], [1520, 1020], [120, 330], [1560, 300]].forEach(function (c, ci) {
+      var cx = c[0] + Math.sin(time * 0.5 + ci * 1.7) * 16;
+      ctx.beginPath();
+      ctx.ellipse(cx, c[1], 150, 42, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - 80, c[1] + 12, 95, 32, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 85, c[1] + 10, 100, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (z === "mxwanghai") {
+    ctx.fillStyle = "#2e7d9a"; ctx.fillRect(0, 0, W, 300);
+    ctx.fillStyle = "#3a96b5"; ctx.fillRect(0, 190, W, 110);
+    mxSWaves(40, W - 40, 70, 5, 46, time);
+    ctx.fillStyle = "#f2e3b8"; ctx.fillRect(0, 300, W, 42);
+    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 5;
+    ctx.beginPath();
+    for (var wx2 = 0; wx2 <= W; wx2 += 60)
+      ctx.lineTo(wx2, 304 + Math.sin(wx2 * 0.02 + time * 2) * 5);
+    ctx.stroke();
+    // 棧橋
+    ctx.fillStyle = "#8a5a34"; ctx.fillRect(620, 205, 160, 210);
+    ctx.fillStyle = "#a67c52";
+    for (var py = 215; py < 410; py += 30) ctx.fillRect(628, py, 144, 20);
+    ctx.fillStyle = "#6e4a2f";
+    ctx.fillRect(612, 205, 12, 210); ctx.fillRect(776, 205, 12, 210);
+  } else if (z === "mxyeshi") {
+    ctx.fillStyle = "rgba(255,190,80,.13)";
+    [[420, 520], [840, 620], [1260, 520], [420, 900], [1260, 900]].forEach(function (g) {
+      ctx.beginPath(); ctx.ellipse(g[0], g[1], 300, 130, 0, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.fillStyle = "#2e4a7a";
+    ctx.beginPath(); ctx.ellipse(1320, 500, 175, 95, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,200,100,.85)";
+    for (var li = 0; li < 9; li++) {
+      ctx.beginPath();
+      ctx.arc(1210 + (li * 47) % 220, 455 + (li * 31) % 85, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    mxSWaves(1200, 1420, 490, 2, 40, time, "rgba(200,220,255,.5)");
+  } else if (z === "mxmogao") {
+    ctx.fillStyle = "#c98a5a"; ctx.fillRect(0, 0, W, 305);
+    ctx.strokeStyle = "rgba(120,70,35,.55)"; ctx.lineWidth = 4;
+    [70, 140, 215, 285].forEach(function (ly) {
+      ctx.beginPath(); ctx.moveTo(0, ly);
+      for (var lx = 0; lx <= W; lx += 120) ctx.lineTo(lx, ly + Math.sin(lx * 0.01 + ly) * 7);
+      ctx.stroke();
+    });
+    // 窟龕兩排（九層樓遮住中間）
+    for (var row = 0; row < 2; row++) {
+      for (var col = 0; col < 9; col++) {
+        var nx = 95 + col * 185, ny = 62 + row * 128;
+        if (nx > 620 && nx < 1080) continue;
+        ctx.fillStyle = "#5e3a22";
+        ctx.beginPath();
+        ctx.moveTo(nx - 42, ny + 78); ctx.lineTo(nx - 42, ny + 8);
+        ctx.quadraticCurveTo(nx, ny - 38, nx + 42, ny + 8);
+        ctx.lineTo(nx + 42, ny + 78); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = ["#c9557a", "#2e7d74", "#c9a441", "#7a3b6e"][(col + row) % 4];
+        ctx.beginPath(); ctx.arc(nx, ny + 30, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f2c79b";
+        ctx.beginPath(); ctx.arc(nx, ny + 8, 9, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.fillStyle = "#3a9ab5";
+    ctx.beginPath(); ctx.ellipse(1280, 805, 180, 100, 0, 0, Math.PI * 2); ctx.fill();
+    mxSWaves(1150, 1380, 780, 2, 42, time);
+  } else if (z === "mxhuanghe") {
+    ctx.fillStyle = "#c9974a"; ctx.fillRect(0, 190, W, 190);
+    ctx.fillStyle = "#b87f38"; ctx.fillRect(0, 190, W, 46);
+    mxSWaves(40, W - 40, 255, 3, 44, time, "rgba(255,240,210,.6)");
+    ctx.fillStyle = "#a88a5e"; ctx.fillRect(0, 380, W, 34);
+    // 渡口棧橋
+    ctx.fillStyle = "#8a5a34"; ctx.fillRect(760, 185, 170, 255);
+    ctx.fillStyle = "#a67c52";
+    for (var py2 = 195; py2 < 435; py2 += 30) ctx.fillRect(768, py2, 154, 20);
+    ctx.fillStyle = "#6e4a2f";
+    ctx.fillRect(752, 185, 12, 255); ctx.fillRect(926, 185, 12, 255);
+  } else if (z === "mxhuaqing") {
+    ctx.fillStyle = "#8a7a62";
+    ctx.beginPath(); ctx.ellipse(840, 482, 352, 184, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#4ab5a5";
+    ctx.beginPath(); ctx.ellipse(840, 475, 335, 170, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#7ad0c0";
+    ctx.beginPath(); ctx.ellipse(800, 460, 270, 128, 0, 0, Math.PI * 2); ctx.fill();
+    mxSWaves(600, 1020, 470, 3, 44, time);
+    ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    for (var si = 0; si < 5; si++) {
+      var sx2 = 640 + si * 100, sway2 = Math.sin(time * 1.3 + si * 1.9) * 12;
+      ctx.beginPath();
+      ctx.moveTo(sx2, 430);
+      ctx.quadraticCurveTo(sx2 + sway2, 385, sx2 - sway2, 338);
+      ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = "rgba(90,64,36,.85)"; ctx.lineWidth = 6;
+  ctx.strokeRect(36, 36, W - 72, H - 72);
+}
+function mxSTeaSeats() {
+  return [[348, 700, 1], [512, 700, 1], [678, 600, 1], [842, 600, 1],
+    [610, 485, 0], [1180, 905, 1]];
+}
+function mxSSceneProps(drawables, time) {
+  var z = zone, sc = mxSScene(z);
+  if (!sc) return;
+  function push(baseY, fn) { drawables.push({ baseY: baseY, draw: fn }); }
+  if (z === "mxtea") {
+    // 說書台桌＋醒木
+    push(438, function () {
+      mxSBox(245, 392, 150, 34, "#6e4a2f", "#4a2c1c", 6);
+      mxSBox(300, 378, 42, 16, "#2b2118", "#c9a441", 4);
+      mxSText(320, 410, "醒木一拍", 16, "#ffe9a8");
+    });
+    // 櫃台＋酒罈茶罐架
+    push(408, function () {
+      mxSBox(1080, 292, 360, 112, "#7a4a2f", "#4a2c1c", 8);
+      mxSBox(1066, 278, 388, 30, "#96603a", "#4a2c1c", 8);
+      for (var i = 0; i < 5; i++) {
+        var jx = 1125 + i * 66;
+        ctx.fillStyle = ["#31556e", "#8c2b21", "#4a7a3a", "#c97b2d", "#7a3b6e"][i];
+        ctx.beginPath(); ctx.ellipse(jx, 262, 21, 25, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#2b2118"; ctx.fillRect(jx - 10, 232, 20, 10);
+      }
+      mxSText(1260, 352, "櫃台", 24, "#ffe9a8");
+    });
+    // 留言板
+    push(628, function () {
+      ctx.fillStyle = "#6e4a2f";
+      ctx.fillRect(1292, 545, 14, 86); ctx.fillRect(1394, 545, 14, 86);
+      mxSBox(1275, 500, 160, 104, "#8a5a34", "#4a2c1c", 8);
+      mxSBox(1287, 512, 136, 80, "#f6ecd2", null, 5);
+      mxSText(1355, 528, "留言板", 20, "#8c2b21");
+      ctx.strokeStyle = "rgba(90,70,48,.7)"; ctx.lineWidth = 2.4;
+      [548, 566, 584].forEach(function (ly, i2) {
+        ctx.beginPath(); ctx.moveTo(1302, ly); ctx.lineTo(1408 - i2 * 22, ly); ctx.stroke();
+      });
+    });
+    // 棋桌
+    push(778, function () {
+      ctx.fillStyle = "rgba(50,40,20,.28)";
+      ctx.beginPath(); ctx.ellipse(1180, 778, 96, 18, 0, 0, Math.PI * 2); ctx.fill();
+      mxSBox(1090, 680, 180, 92, "#a67c52", "#6e4a2f", 8);
+      mxSBox(1112, 692, 136, 68, "#e8d5a0", "#8a6a42", 4);
+      ctx.strokeStyle = "rgba(90,70,48,.8)"; ctx.lineWidth = 1.8;
+      for (var i3 = 1; i3 < 6; i3++) {
+        ctx.beginPath(); ctx.moveTo(1112 + i3 * 22.6, 692); ctx.lineTo(1112 + i3 * 22.6, 760); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(1112, 692 + i3 * 11.3); ctx.lineTo(1248, 692 + i3 * 11.3); ctx.stroke();
+      }
+      [[1157, 715, "#c0392b"], [1203, 726, "#2b2118"], [1180, 748, "#c0392b"], [1225, 704, "#2b2118"]]
+        .forEach(function (pc) {
+          ctx.fillStyle = "#f6ecd2";
+          ctx.beginPath(); ctx.arc(pc[0], pc[1], 11, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = pc[2]; ctx.lineWidth = 2; ctx.stroke();
+          mxSText(pc[0], pc[1], pc[2] === "#c0392b" ? "車" : "馬", 12, pc[2]);
+        });
+      mxSText(1180, 788, "棋桌", 17, "#5a4630");
+    });
+    [[430, 720], [760, 620], [1080, 905]].forEach(function (t) {
+      push(t[1] + 36, function () { mxSTableProp(t[0], t[1]); });
+    });
+    // 柱＋燈籠串＋門口
+    [[180, 520], [1380, 520]].forEach(function (pl) {
+      push(pl[1] + 10, function () {
+        ctx.fillStyle = "#8c2b21"; ctx.fillRect(pl[0] - 17, pl[1] - 215, 34, 225);
+        ctx.fillStyle = "#6e2118"; ctx.fillRect(pl[0] - 23, pl[1] - 215, 46, 20);
+        ctx.fillRect(pl[0] - 23, pl[1] - 12, 46, 22);
+        mxSText(pl[0], pl[1] - 120, "茶", 24, "#ffe9a8");
+      });
+    });
+    mxSLanternString(drawables, 240, 700, 300, 4, time);
+    mxSLanternString(drawables, 860, 1320, 300, 4, time);
+    push(1080, function () {
+      ctx.fillStyle = "#4a2c1c";
+      ctx.fillRect(672, 918, 26, 162); ctx.fillRect(862, 918, 26, 162);
+      mxSBox(648, 884, 264, 46, "#2b2118", "#c9a441", 10);
+      mxSText(780, 907, "門口 · 返原地", 24, "#ffe9a8");
+      ctx.fillStyle = "rgba(74,122,58,.85)";
+      ctx.fillRect(698, 930, 52, 118); ctx.fillRect(810, 930, 52, 118);
+      ctx.strokeStyle = "rgba(43,33,24,.6)"; ctx.lineWidth = 2;
+      for (var i4 = 1; i4 < 4; i4++) {
+        ctx.beginPath(); ctx.moveTo(698 + i4 * 13, 930); ctx.lineTo(698 + i4 * 13, 1048); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(810 + i4 * 13, 930); ctx.lineTo(810 + i4 * 13, 1048); ctx.stroke();
+      }
+    });
+    return;
+  }
+  // 同遊景點共通景物：茶桌／詩碑／投壺壺坐落活動點旁
+  var acts = sc.acts;
+  push(acts.tea[1] - 10, function () { mxSTableProp(acts.tea[0], acts.tea[1] - 46); });
+  push(acts.poem[1] - 60, function () { mxSSteleProp(acts.poem[0], acts.poem[1] - 52, "詩"); });
+  push(acts.pot[1] - 20, function () { mxSPotProp(acts.pot[0], acts.pot[1] - 44); });
+  push(952, function () {
+    drawSignpost(ctx, 620, 952, MAP_DEFS[z].name, "安全區 · 撳黃圈玩");
+  });
+  if (z === "mxyueya") {
+    [[545, 565], [620, 600], [1075, 575], [1150, 540]].forEach(function (r) {
+      push(r[1] + 18, function () { mxSReeds(r[0], r[1]); });
+    });
+  } else if (z === "mxfengchan") {
+    push(acts.view[1] + 8, function () {
+      ctx.fillStyle = "#6e4a2f";
+      ctx.beginPath(); ctx.ellipse(acts.view[0], acts.view[1] - 58, 34, 20, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#c9a441";
+      ctx.beginPath(); ctx.ellipse(acts.view[0], acts.view[1] - 68, 30, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(acts.view[0], acts.view[1] - 78);
+      ctx.quadraticCurveTo(acts.view[0] + Math.sin(time * 1.6) * 12, acts.view[1] - 118,
+        acts.view[0] - Math.sin(time * 1.6) * 10, acts.view[1] - 152);
+      ctx.stroke();
+    });
+    [[1120, 880], [1405, 855]].forEach(function (r) {
+      push(r[1] + 18, function () { mxSReeds(r[0], r[1]); });
+    });
+  } else if (z === "mxwanghai") {
+    push(300, function () { mxSBoatProp(430, 235, "漁船"); });
+    push(acts.fish[1] + 6, function () { mxSReeds(acts.fish[0] - 105, acts.fish[1] + 30); });
+  } else if (z === "mxyeshi") {
+    mxSLanternString(drawables, 220, 760, 470, 5, time);
+    mxSLanternString(drawables, 920, 1460, 470, 5, time);
+    mxSLanternString(drawables, 420, 1260, 700, 6, time);
+  } else if (z === "mxmogao") {
+    [[1120, 880], [1445, 860]].forEach(function (r) {
+      push(r[1] + 18, function () { mxSReeds(r[0], r[1]); });
+    });
+    push(acts.view[1] - 120, function () {
+      mxSBox(acts.view[0] - 86, acts.view[1] - 96, 172, 62, "#f6ecd2", "#8a5a34", 8);
+      mxSText(acts.view[0], acts.view[1] - 72, "飛天壁畫", 21, "#8c2b21");
+      ctx.strokeStyle = "#c9557a"; ctx.lineWidth = 3.4; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(acts.view[0] - 58, acts.view[1] - 48);
+      ctx.quadraticCurveTo(acts.view[0], acts.view[1] - 70, acts.view[0] + 58, acts.view[1] - 48);
+      ctx.stroke();
+    });
+  } else if (z === "mxhuanghe") {
+    push(340, function () { mxSBoatProp(1085, 285, "渡船"); });
+    [[180, 420], [300, 445], [1420, 430]].forEach(function (r) {
+      push(r[1] + 18, function () { mxSReeds(r[0], r[1]); });
+    });
+  } else if (z === "mxhuaqing") {
+    [[260, 705], [1450, 525], [300, 255], [1420, 900]].forEach(function (t) {
+      push(t[1] + 10, function () { mxSBlossomProp(t[0], t[1], 52, time); });
+    });
+  }
+}
+function mxSDrawRing(x, y, label, done, time, exitRing) {
+  var pulse = 1 + Math.sin(time * 3.2) * 0.07;
+  ctx.save();
+  ctx.strokeStyle = exitRing ? "rgba(46,125,116,.95)"
+    : done ? "rgba(122,100,64,.75)" : "rgba(217,164,65,.98)";
+  ctx.fillStyle = exitRing ? "rgba(120,220,200,.22)"
+    : done ? "rgba(122,100,64,.14)" : "rgba(255,233,168,.32)";
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.ellipse(x, y, 64 * pulse, 38 * pulse, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.ellipse(x, y, 48 * pulse, 27 * pulse, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = exitRing ? "#2e7d74" : done ? "#7a6440" : "#d9a441";
+  ctx.beginPath(); ctx.arc(x, y - 62 + Math.sin(time * 3.2) * 5, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#fff7e0"; ctx.lineWidth = 2.4; ctx.stroke();
+  mxSText(x, y - 61 + Math.sin(time * 3.2) * 5, exitRing ? "出" : done ? "✓" : "撳", 14, "#fff7e0");
+  ctx.restore();
+  if (label) drawNameTag(ctx, x, y - 92, label + (done ? " ✓" : ""),
+    exitRing ? "#b8e6d8" : done ? "#d8c9a3" : "#ffe9a8", true);
+}
+// 撳黃圈／標籤／景物即觸發（唔使企啱位）
+function mxSTapWorld(wx, wy) {
+  if (!char || dead || panelOpen || dlgOpen) return false;
+  function hit(x, y, rx, ry) {
+    var dx = (wx - x) / rx, dy = (wy - y) / ry;
+    return dx * dx + dy * dy < 1;
+  }
+  var sc = mxSScene(zone);
+  if (mxSInst && mxSInst.kind === "tour" && sc && sc.acts) {
+    for (var i = 0; i < MXS_ACTS.length; i++) {
+      var a = MXS_ACTS[i], p = mxSActPos(a);
+      if (hit(p.x, p.y - 34, 112, 104)) {
+        var rt = mxSInst.rt;
+        if (rt && Math.hypot(rt.x - p.x, rt.y - p.y) > 150) { rt.x = p.x - 76; rt.y = p.y + 40; }
+        addFloater(p.x, p.y - 116, a.name, "#ffe9a8", 22);
+        sfx("click");
+        mxSDoAct(a.id);
+        return true;
+      }
+    }
+    if (hit(sc.exit[0], sc.exit[1] - 30, 105, 100)) { mxSEndInst(true); return true; }
+    var rt2 = mxSInst.rt;
+    if (rt2 && hit(rt2.x, rt2.y - 40, 82, 92)) { mxSChatMenu(mxSInst.compId); return true; }
+    return false;
+  }
+  if (mxSInst && mxSInst.kind === "tea") {
+    var npcsHere = currentNpcs();
+    for (var n = 0; n < npcsHere.length; n++) {
+      if (hit(npcsHere[n].x, npcsHere[n].y - 40, 80, 92)) { talkTo(npcsHere[n]); return true; }
+    }
+    var gathered = mxSTeaGathered(), seats = mxSTeaSeats();
+    for (var g = 0; g < gathered.length && g < seats.length; g++) {
+      if (hit(seats[g][0], seats[g][1] - 40, 78, 90)) { mxSChatMenu(gathered[g].id); return true; }
+    }
+    if (hit(780, 985, 130, 105)) { mxSEndInst(true); return true; }
+    if (wx > 110 && wx < 530 && wy > 240 && wy < 455) { mxSTeaStory(); return true; }
+    if (wx > 1060 && wx < 1460 && wy > 225 && wy < 420) { mxSTeaMenu(); return true; }
+    if (wx > 1075 && wx < 1285 && wy > 660 && wy < 795) { mxSTeaChess(); return true; }
+    if (wx > 1260 && wx < 1450 && wy > 485 && wy < 640) { mxSBoardMenu(); return true; }
+    var tables = [[430, 720], [760, 620], [1080, 905]];
+    for (var t = 0; t < tables.length; t++) {
+      if (hit(tables[t][0], tables[t][1] - 16, 105, 88)) { mxSTeaChatMenu(); return true; }
+    }
+    return false;
+  }
+  if (!mxSInst && sc) {
+    if (hit(sc.exit[0], sc.exit[1] - 30, 120, 110)) { mxSLeaveOrphan(); return true; }
+  }
+  return false;
+}
+function mxSLeaveOrphan() {
+  var ret = char ? mxS().instRet : null;
+  if (char) mxS().instRet = null;
+  var ok = ret && MAP_DEFS[ret.zone] && !mxSIsSocialZone(ret.zone);
+  travelTo(ok ? ret.zone : "city", ok ? ret.x : SPAWN.x, ok ? ret.y : SPAWN.y, "返到原地");
+  if (typeof mxMapSel !== "undefined") mxMapSel = zone;
+  persist(); renderHud();
+  return true;
+}
+document.addEventListener("pointerdown", function (e) {
+  if (!char || screen !== "game" || (!mxSInst && !mxSIsSocialZone())) return;
+  if (!e.target || (e.target.id !== "cv" && e.target.id !== "joyZone")) return;
+  var rect = els.cv.getBoundingClientRect();
+  var wx = cam.x + (e.clientX - rect.left) / lastView.scale;
+  var wy = cam.y + (e.clientY - rect.top) / lastView.scale;
+  if (mxSTapWorld(wx, wy)) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+// 自訂地面／碰撞／茶館 NPC 交談
+var mxSOrigDrawFieldGround = drawFieldGround;
+drawFieldGround = function (ctx2, camX, camY, vw, vh, time, def) {
+  if (def && def.mxSocial) { mxSSceneGround(ctx2, camX, camY, vw, vh, time, def); return; }
+  mxSOrigDrawFieldGround(ctx2, camX, camY, vw, vh, time, def);
+};
+var mxSOrigCollides = collides;
+collides = function (x, y, r, zoneArg) {
+  var z = zoneArg || zone, sc = MXS_SCENES[z];
+  if (sc) {
+    var fr = Math.min(11, Math.max(6, (r || 16) * 0.55));
+    if (x < 54 + fr || x > mapW(z) - 54 - fr || y < 46 + fr || y > mapH(z) - 40 - fr) return true;
+    for (var i = 0; i < sc.rects.length; i++) {
+      var rc = sc.rects[i];
+      if (circleRectHit(x, y, fr, rc[0], rc[1], rc[2], rc[3])) return true;
+    }
+    for (var j = 0; j < sc.circles.length; j++) {
+      var cc = sc.circles[j], dx = x - cc[0], dy = y - cc[1];
+      if (dx * dx + dy * dy < (fr + cc[2]) * (fr + cc[2])) return true;
+    }
+  }
+  return mxSOrigCollides(x, y, r, zoneArg);
+};
+var mxSOrigTalkTo = talkTo;
+talkTo = function (npc) {
+  if (zone === "mxtea" && npc && npc.def) {
+    if (npc.def.name === "說書先生") { mxSTeaStory(); return; }
+    if (npc.def.name === "茶館掌櫃") { mxSTeaMenu(); return; }
+    if (npc.def.name === "棋客老棋") { mxSTeaChess(); return; }
+    if (npc.def.name === "茶館小二") {
+      openDialogue("茶館小二",
+        "客官，茶嚟啦！撳茶桌可以同江湖朋友閒聊，說書台聽古，棋桌對弈，留言板留字。門口喺南邊，行出去就返原地。",
+        [{ label: "茶館活動", fn: function () { mxSTeaMenu(); } },
+         { label: "唔該晒", ghost: true, fn: closeDialogue }]);
+      return;
+    }
+  }
+  mxSOrigTalkTo(npc);
+};
+
+// ---- 狀態（char.mxS，舊存檔自動補齊）----
+function mxS() {
+  if (!char) return null;
+  if (!char.mxS || typeof char.mxS !== "object") char.mxS = {};
+  var m = char.mxS;
+  if (!m.tour || typeof m.tour !== "object") m.tour = {};
+  if (!m.rel || typeof m.rel !== "object") m.rel = {};
+  if (!Array.isArray(m.mail)) m.mail = [];
+  if (!Array.isArray(m.album)) m.album = [];
+  if (!Array.isArray(m.board)) m.board = [];
+  if (!m.lastTalk || typeof m.lastTalk !== "object") m.lastTalk = {};
+  if (!m.trial || typeof m.trial !== "object") m.trial = {};
+  if (!m.spotsVisited || typeof m.spotsVisited !== "object") m.spotsVisited = {};
+  m.totalTours = Math.max(0, Math.floor(Number(m.totalTours) || 0));
+  m.teaVisits = Math.max(0, Math.floor(Number(m.teaVisits) || 0));
+  m.chessWins = Math.max(0, Math.floor(Number(m.chessWins) || 0));
+  m.mailReplied = Math.max(0, Math.floor(Number(m.mailReplied) || 0));
+  m.chatSent = Math.max(0, Math.floor(Number(m.chatSent) || 0));
+  m.guildActs = Math.max(0, Math.floor(Number(m.guildActs) || 0));
+  if (!m.daily || typeof m.daily !== "object" || m.daily.date !== todayStr())
+    m.daily = { date: todayStr(), chat: {}, tourFavor: {}, mailGen: false,
+      guildAct: {}, teaFavor: 0 };
+  if (!m.daily.chat) m.daily.chat = {};
+  if (!m.daily.tourFavor) m.daily.tourFavor = {};
+  if (!m.daily.guildAct) m.daily.guildAct = {};
+  return m;
+}
+function mxSRecruited(id) {
+  return !!(char && char.m6 && Array.isArray(char.m6.party) &&
+    char.m6.party.some(function (p) { return p.id === id; }));
+}
+function mxSFavor(id) { return mx16Comp(id).favor; }
+function mxSAddFavor(id, n, why) {
+  var c = mx16Comp(id), before = c.favor;
+  c.favor = Math.max(0, Math.min(100, c.favor + n));
+  var gain = c.favor - before;
+  if (gain > 0) {
+    var def = companionDef(id);
+    pushChat("[社交] " + (def ? def.name : id) + " 好感 +" + gain +
+      "（" + c.favor + "/100）" + (why ? " · " + why : ""));
+    if (typeof mxAnimFavorCheck === "function") mxAnimFavorCheck(id, before, c.favor);
+  }
+  mxS().lastTalk[id] = todayStr();
+  return gain;
+}
+function mxSTourRec(id) {
+  var m = mxS();
+  if (!m.tour[id] || typeof m.tour[id] !== "object")
+    m.tour[id] = { count: 0, spots: {}, lastSpot: "", lastDate: "", memory: "" };
+  if (!m.tour[id].spots) m.tour[id].spots = {};
+  return m.tour[id];
+}
+function mxSAlbumAdd(id, spotName, text, expr) {
+  var m = mxS(), def = companionDef(id);
+  m.album.unshift({ date: todayStr(), comp: id, compName: def ? def.name : id,
+    spot: spotName, text: text, expr: expr || "微笑" });
+  if (m.album.length > 60) m.album.length = 60;
+}
+function mxSSpot(id) {
+  for (var i = 0; i < MXS_SPOTS.length; i++) if (MXS_SPOTS[i].id === id) return MXS_SPOTS[i];
+  return MXS_SPOTS[0];
+}
+function mxSExpr(id, expr) { if (typeof mxExprSet === "function") mxExprSet(id, expr); }
+function mxSDialogue(id, text, opts, expr) {
+  var def = companionDef(id);
+  mxSExpr(id, expr || "平靜");
+  openDialogue(def ? def.name : id, text, opts);
+}
+
+// ---- 同遊／茶館實例（安全區：無怪無 PK，結束返原地）----
+var mxSInst = null; // {kind, compId, spot, ret:{zone,x,y}, savedMonsters, pkWas, rt, actsDone:{}}
+var mxSHudEl = null;
+function mxSHud() {
+  if (!mxSHudEl) {
+    mxSHudEl = document.createElement("div");
+    mxSHudEl.id = "mxSocialHud";
+    mxSHudEl.className = "hidden";
+    document.getElementById("game").appendChild(mxSHudEl);
+    mxSHudEl.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-mxs-hud]") : null;
+      if (!b) return;
+      var act = b.getAttribute("data-mxs-hud");
+      sfx("click");
+      if (act === "end") mxSEndInst(true);
+      else if (act === "near") { var na = mxSNearAct(); if (na) mxSDoAct(na.id); }
+      else if (act === "acts") mxSActMenu();
+      else if (act === "chat" && mxSInst && mxSInst.compId) mxSChatMenu(mxSInst.compId);
+      else if (act === "tea") mxSTeaMenu();
+    });
+  }
+  return mxSHudEl;
+}
+var mxSHudSig = "";
+function mxSHudRender() {
+  var el = mxSHud();
+  if (!mxSInst || !char) {
+    if (mxSHudSig !== "hidden") { mxSHudSig = "hidden"; el.classList.add("hidden"); }
+    return;
+  }
+  var near0 = mxSNearAct();
+  var sig = mxSInst.kind + "|" + (mxSInst.compId || "") + "|" +
+    (mxSInst.compId ? mxSFavor(mxSInst.compId) : 0) + "|" +
+    (near0 ? near0.id : "");
+  if (sig === mxSHudSig && !el.classList.contains("hidden")) return;
+  mxSHudSig = sig;
+  var def = mxSInst.compId ? companionDef(mxSInst.compId) : null;
+  var near = mxSNearAct();
+  el.innerHTML =
+    '<div class="t">' + (mxSInst.kind === "tea" ? "江湖茶館 · 安全社交區"
+      : "同遊中 · " + escapeHtml(mxSInst.spot.name)) + "</div>" +
+    '<div class="d">' + (def ? "同行：" + escapeHtml(def.name) + " · 好感 " +
+      mxSFavor(def.id) + "/100<br>" : "") +
+    (mxSInst.kind === "tea" ? "撳茶桌／說書台／棋桌／留言板即玩，門口返原地。"
+      : "撳黃圈活動點即玩，唔使企啱位；行近有提示掣。") +
+    (near ? "<br>附近活動：" + escapeHtml(near.name) : "") + "</div>" +
+    '<div class="row">' +
+    (mxSInst.kind === "tea"
+      ? '<button type="button" class="primary" data-mxs-hud="tea">茶館活動</button>'
+      : (near ? '<button type="button" class="primary" data-mxs-hud="near">玩' +
+          escapeHtml(near.name) + "</button>" : "") +
+        '<button type="button" data-mxs-hud="acts">活動</button>' +
+        '<button type="button" data-mxs-hud="chat">閒聊</button>') +
+    '<button type="button" data-mxs-hud="end">結束返原地</button></div>';
+  el.classList.remove("hidden");
+}
+function mxSActPos(act) {
+  var sc = mxSInst ? mxSScene(mxSInst.spot.zone) : null;
+  if (sc && sc.acts && sc.acts[act.id])
+    return { x: sc.acts[act.id][0], y: sc.acts[act.id][1] };
+  var s = mxSInst.spot;
+  return { x: s.x + act.dx, y: s.y + act.dy };
+}
+function mxSNearAct() {
+  if (!mxSInst || mxSInst.kind !== "tour") return null;
+  var best = null, bd = 280;
+  MXS_ACTS.forEach(function (a) {
+    var p = mxSActPos(a), d = Math.hypot(p.x - player.x, p.y - player.y);
+    if (d < bd) { bd = d; best = a; }
+  });
+  return best;
+}
+function mxSCanStart() {
+  if (!char || dead) return "而家唔可以出發。";
+  if (zone === "arena" || duelState || examState ||
+      (typeof towerState !== "undefined" && towerState))
+    return "演武／比武／試煉塔入面唔可以同遊，出去先。";
+  if (mxSInst) return "已經同遊／喺茶館緊，結束先再出發。";
+  if (mxSIsSocialZone()) return "而家喺社交地圖，行去門口返原地先再出發。";
+  return null;
+}
+function mxSStartTour(compId, spotId) {
+  var why = mxSCanStart();
+  if (why) { showToast(why, 3200); return false; }
+  var def = companionDef(compId), spot = mxSSpot(spotId), m = mxS();
+  if (!def) return false;
+  var recruited = mxSRecruited(compId);
+  if (!recruited && m.trial[compId]) {
+    showToast(def.name + "試遊過啦，招募佢先可以再同遊。", 3600);
+    return false;
+  }
+  if (!recruited) m.trial[compId] = todayStr();
+  var ret = { zone: zone, x: Math.round(player.x), y: Math.round(player.y) };
+  var pkWas = !!char.pkMode;
+  closeDialogue(); setPanel(false);
+  char.pkMode = false;
+  settings.autoNav = false; settings.autoBattle = false;
+  if (typeof applySettings === "function") applySettings();
+  m.instRet = ret;
+  travelTo(spot.zone, spot.x, spot.y, "同遊 · " + spot.name + "（安全區）");
+  if (typeof mxMapSel !== "undefined") mxMapSel = ret.zone;
+  mxSInst = { kind: "tour", compId: compId, spot: spot, ret: ret,
+    pkWas: pkWas, actsDone: {}, startedAt: performance.now(),
+    rt: { x: player.x - 76, y: player.y + 44, phase: 0, facing: "down", moving: false } };
+  zoneMonsters[spot.zone] = []; monsters = [];
+  clearTarget(); autoAtk = false;
+  var rec = mxSTourRec(compId);
+  rec.count++; rec.spots[spot.id] = (rec.spots[spot.id] || 0) + 1;
+  rec.lastSpot = spot.name; rec.lastDate = todayStr();
+  rec.memory = "同" + def.name + "去" + spot.name + "，風景好，人更好。";
+  m.totalTours++; m.spotsVisited[spot.id] = true; m.lastTalk[compId] = todayStr();
+  mxSAlbumAdd(compId, spot.name, rec.memory, "微笑");
+  pushChat("[同遊] 同" + def.name + "到" + spot.name + "。安全區無怪無 PK，賞景品茶釣魚對詩投壺，慢慢玩。");
+  showToast("同遊開始：" + def.name + " · " + spot.name, 3800);
+  sfx("quest"); persist(); renderHud(); mxSHudRender();
+  mxSCheckAch();
+  mxSDialogue(compId, spot.flavor + "\n\n「" + MXS_LINES[compId].view + "」",
+    [{ label: "開始遊玩（活動）", fn: function () { mxSActMenu(); } },
+     { label: "先散步行吓", ghost: true, fn: closeDialogue }], "驚訝");
+  return true;
+}
+function mxSStartTea() {
+  var why = mxSCanStart();
+  if (why) { showToast(why, 3200); return false; }
+  var ret = { zone: zone, x: Math.round(player.x), y: Math.round(player.y) };
+  var pkWas = !!char.pkMode;
+  closeDialogue(); setPanel(false);
+  char.pkMode = false;
+  settings.autoNav = false; settings.autoBattle = false;
+  if (typeof applySettings === "function") applySettings();
+  mxS().instRet = ret;
+  travelTo("mxtea", 780, 900, "入到江湖茶館內景 · 安全社交區");
+  if (typeof mxMapSel !== "undefined") mxMapSel = ret.zone;
+  mxSInst = { kind: "tea", compId: null,
+    spot: { id: "teahouse", name: "江湖茶館", zone: "mxtea", x: 780, y: 900 },
+    ret: ret, pkWas: pkWas, actsDone: {}, rt: null, startedAt: performance.now() };
+  zoneMonsters.mxtea = []; monsters = [];
+  clearTarget(); autoAtk = false;
+  mxS().teaVisits++;
+  pushChat("[茶館] 推門入到茶館入面。江湖人圍住茶桌，說書台、棋桌、留言板齊晒，唔打唔殺。");
+  showToast("江湖茶館：安全社交區", 3600);
+  sfx("quest"); persist(); renderHud(); mxSHudRender(); mxSCheckAch();
+  openDialogue("茶館掌櫃",
+    "客官請坐！入到嚟就係自己人。撳茶桌同朋友閒聊、說書台聽古、棋桌對弈、留言板留字，隨便玩，唔准動手。南邊門口行出去就返原地。",
+    [{ label: "茶館活動", fn: function () { mxSTeaMenu(); } },
+     { label: "先行吓睇吓", ghost: true, fn: closeDialogue }]);
+  return true;
+}
+function mxSEndInst(farewell) {
+  if (!mxSInst) return false;
+  var inst = mxSInst;
+  mxSInst = null;
+  mxSHudRender();
+  if (char) mxS().instRet = null;
+  zoneMonsters[inst.spot.zone] = [];
+  if (zone === inst.spot.zone) monsters = [];
+  if (char) char.pkMode = inst.pkWas;
+  var def = inst.compId ? companionDef(inst.compId) : null;
+  travelTo(inst.ret.zone, inst.ret.x, inst.ret.y,
+    inst.kind === "tea" ? "離開茶館，返到原地" : "同遊結束，返到原地");
+  // social-2：同遊結束清走社交殘留對自動打怪嘅影響，開住就即刻重新搜敵
+  if (typeof mxAutoResetWatchdog === "function") {
+    mxAutoResetWatchdog(true);
+    if (settings.autoBattle && typeof mxAutoSetStatus === "function")
+      mxAutoSetStatus("search", isSafeHere() ? "安全區停低" : "搜敵中");
+  }
+  persist(); renderHud();
+  if (farewell && def) {
+    mxSDialogue(def.id,
+      "今日玩得好開心，有啲攰，不過心好滿。下次再約我，唔好淨係打怪先諗起我。",
+      [{ label: "一定，下次再同遊", fn: closeDialogue }], "疲倦");
+    pushChat("[同遊] 同" + def.name + "喺" + inst.spot.name + "玩完，返到原地。回憶記入人物誌同相冊。");
+  } else if (farewell) {
+    showToast("離開茶館，返到原地", 3000);
+  }
+  return true;
+}
+function mxSInviteMenu(compId) {
+  var def = companionDef(compId);
+  if (!def) return;
+  var opts = MXS_SPOTS.map(function (s) {
+    return { label: s.name + " · " + s.desc, fn: function () { mxSStartTour(compId, s.id); } };
+  });
+  opts.push({ label: "遲啲先", ghost: true, fn: closeDialogue });
+  mxSDialogue(compId,
+    (mxSRecruited(compId) ? "邀請我去遊玩？好呀，唔使等咩故事，想去邊就去邊。"
+      : "我哋未正式同行過，不過試遊一次無妨。揀個地方，唔打怪嗰種。") +
+    "\n\n安全景點無怪無 PK，賞景、品茶、釣魚、對詩、投壺都有。",
+    opts, "微笑");
+}
+function mxSSpotMenu(spotId) {
+  var spot = mxSSpot(spotId), m = mxS();
+  var opts = COMPANION_DEFS.filter(function (d) {
+    return mxSRecruited(d.id) || !m.trial[d.id];
+  }).map(function (d) {
+    return { label: (mxSRecruited(d.id) ? "" : "試遊 · ") + d.name +
+      "（好感 " + mxSFavor(d.id) + "）",
+      fn: function () { mxSStartTour(d.id, spot.id); } };
+  });
+  if (!opts.length) opts.push({ label: "未有可邀請嘅江湖人", disabled: true, fn: function () {} });
+  opts.push({ label: "遲啲先", ghost: true, fn: closeDialogue });
+  openDialogue(spot.name,
+    spot.desc + "\n\n" + spot.flavor + "\n\n揀一位江湖友人一齊去，唔使好感門檻。",
+    opts);
+}
+
+// ---- 同遊活動 ----
+function mxSActMenu() {
+  if (!mxSInst || mxSInst.kind !== "tour") return;
+  var def = companionDef(mxSInst.compId);
+  var opts = MXS_ACTS.map(function (a) {
+    var p = mxSActPos(a);
+    var d = Math.round(Math.hypot(p.x - player.x, p.y - player.y) / 10);
+    var done = !!mxSInst.actsDone[a.id];
+    return { label: a.name + (done ? "（玩過，再玩唔加好感）" : "") +
+        (d > 28 ? " · 撳即玩（約" + d + "步外）" : " · 就喺附近"),
+      fn: function () { mxSDoAct(a.id); } };
+  });
+  opts.push({ label: "閒聊", fn: function () { mxSChatMenu(def.id); } });
+  opts.push({ label: "結束同遊返原地", ghost: true, fn: function () { mxSEndInst(true); } });
+  opts.push({ label: "繼續散步", ghost: true, fn: closeDialogue });
+  mxSDialogue(def.id,
+    mxSInst.spot.name + "，想玩咩？撳黃圈活動點即玩，唔使企啱位；活動有專屬對話同好感（每日上限，唔取代贈禮）。",
+    opts, "微笑");
+}
+function mxSActFavor(actId) {
+  var m = mxS(), id = mxSInst.compId;
+  if (mxSInst.actsDone[actId]) return 0;
+  mxSInst.actsDone[actId] = true;
+  var used = m.daily.tourFavor[id] || 0;
+  if (used >= 5) return 0;
+  m.daily.tourFavor[id] = used + 1;
+  return mxSAddFavor(id, 1, "同遊活動");
+}
+function mxSDoAct(actId) {
+  if (!mxSInst || mxSInst.kind !== "tour") return false;
+  var id = mxSInst.compId, def = companionDef(id), spot = mxSInst.spot;
+  var line = MXS_LINES[id][actId];
+  if (actId === "pot") {
+    var wind = ["冇風", "微風向左", "微風向右"][Math.floor(Math.random() * 3)];
+    mxSDialogue(id, "投壺啦！壺口唔大，風向：" + wind + "。揀力度，入壺有掌聲，唔入有笑聲。",
+      ["輕輕一投", "中力一投", "大力一投"].map(function (lab, i) {
+        return { label: lab, fn: function () {
+          var hit = Math.random() < (i === 1 ? 0.62 : 0.42);
+          var gain = mxSActFavor("pot");
+          var rec = mxSTourRec(id);
+          rec.memory = "同" + def.name + "喺" + spot.name + "投壺，" +
+            (hit ? "一投入壺，笑到拍手。" : "投唔入，笑到碌地。");
+          mxSAlbumAdd(id, spot.name, rec.memory, hit ? "大笑" : "怒喝");
+          addFloater(player.x, player.y - 110, hit ? "入壺！" : "唔入…",
+            hit ? "#8fe388" : "#ffb3a8", 22);
+          sfx(hit ? "quest" : "click");
+          persist(); mxSHudRender();
+          mxSDialogue(id, "「" + line + "」\n\n" +
+            (hit ? "入壺啦！好嘢，呢下要記入相冊。" : "唔入！……唔准笑咁大聲。好啦，笑啦，開心就得。") +
+            (gain ? "\n\n好感 +" + gain : "\n\n（今日同遊好感已到上限，開心照舊。）"),
+            [{ label: "再玩其他活動", fn: function () { mxSActMenu(); } },
+             { label: "繼續散步", ghost: true, fn: closeDialogue }], hit ? "大笑" : "怒喝");
+        } };
+      }).concat([{ label: "唔玩啦", ghost: true, fn: function () { mxSActMenu(); } }]),
+      "堅定");
+    return true;
+  }
+  if (actId === "fish") {
+    mxSDialogue(id, "拋竿啦。水面靜靜，等魚咬餌嗰下——你估幾時收線？",
+      [{ label: "即刻收線", fn: function () { mxSFishResult(false); } },
+       { label: "等浮標沉先收", fn: function () { mxSFishResult(true); } },
+       { label: "唔釣啦", ghost: true, fn: function () { mxSActMenu(); } }], "平靜");
+    return true;
+  }
+  var gain2 = mxSActFavor(actId);
+  var expr = { view: "驚訝", tea: "安睡", poem: "羞澀" }[actId] || "微笑";
+  var rec2 = mxSTourRec(id);
+  var actName = MXS_ACTS.filter(function (a) { return a.id === actId; })[0].name;
+  rec2.memory = "同" + def.name + "喺" + spot.name + actName + "，記得佢嗰句話。";
+  mxSAlbumAdd(id, spot.name, rec2.memory, expr);
+  addFloater(player.x, player.y - 110, actName, "#ffe9a8", 20);
+  sfx("quest"); persist(); mxSHudRender();
+  mxSDialogue(id, spot.flavor + "\n\n「" + line + "」" +
+    (gain2 ? "\n\n好感 +" + gain2 : "\n\n（今日同遊好感已到上限，開心照舊。）"),
+    [{ label: "再玩其他活動", fn: function () { mxSActMenu(); } },
+     { label: "閒聊", fn: function () { mxSChatMenu(id); } },
+     { label: "繼續散步", ghost: true, fn: closeDialogue }], expr);
+  return true;
+}
+function mxSFishResult(patient) {
+  var id = mxSInst.compId, def = companionDef(id), spot = mxSInst.spot;
+  var hit = patient ? Math.random() < 0.8 : Math.random() < 0.3;
+  var gain = mxSActFavor("fish");
+  var rec = mxSTourRec(id);
+  rec.memory = "同" + def.name + "喺" + spot.name + "釣魚，" +
+    (hit ? "釣到大魚，放返佢走。" : "魚走咗，笑聲留低。");
+  mxSAlbumAdd(id, spot.name, rec.memory, "驚訝");
+  if (hit && typeof addMat === "function" && MAT_DEFS.river_fish) addMat("river_fish", 1);
+  addFloater(player.x, player.y - 110, hit ? "釣到魚！" : "魚走咗",
+    hit ? "#8fe388" : "#ffb3a8", 22);
+  sfx(hit ? "coin" : "click"); persist(); mxSHudRender();
+  mxSDialogue(id, "「" + MXS_LINES[id].fish + "」\n\n" +
+    (hit ? "釣到啦！河魚一條，入背包。今晚加餸，或者送俾我都得。" : "走咗……唔緊要，釣魚釣嘅係心情。") +
+    (gain ? "\n\n好感 +" + gain : ""),
+    [{ label: "再玩其他活動", fn: function () { mxSActMenu(); } },
+     { label: "繼續散步", ghost: true, fn: closeDialogue }], "驚訝");
+}
+// ---- 隨時閒聊 ----
+function mxSChatMenu(id) {
+  var def = companionDef(id);
+  if (!def) return;
+  var m = mxS(), used = m.daily.chat[id] || 0;
+  var opts = MXS_TOPICS.map(function (t, i) {
+    return { label: t.name + (used >= 3 ? "（今日好感已滿，照傾）" : ""),
+      fn: function () { mxSDoChat(id, i); } };
+  });
+  if (mxSInst && mxSInst.kind === "tour" && mxSInst.compId === id)
+    opts.push({ label: "返活動", fn: function () { mxSActMenu(); } });
+  opts.push({ label: "講完啦", ghost: true, fn: closeDialogue });
+  mxSDialogue(id,
+    "想傾咩？唔使等故事章節，隨時傾。今日閒聊好感 " + Math.min(used, 3) + "/3。",
+    opts, "微笑");
+}
+function mxSDoChat(id, topicIdx) {
+  var def = companionDef(id), topic = MXS_TOPICS[topicIdx], m = mxS();
+  var used = m.daily.chat[id] || 0, gain = 0;
+  if (used < 3) { m.daily.chat[id] = used + 1; gain = mxSAddFavor(id, 1, "閒聊・" + topic.name); }
+  else m.lastTalk[id] = todayStr();
+  sfx("click"); persist();
+  if (panelOpen) renderPanel();
+  mxSDialogue(id, "「" + MXS_LINES[id].chat[topicIdx] + "」" +
+    (gain ? "\n\n好感 +" + gain + "（今日閒聊 " + Math.min(used + 1, 3) + "/3）"
+      : "\n\n（今日閒聊好感已滿，傾偈照舊。）"),
+    [{ label: "再傾其他話題", fn: function () { mxSChatMenu(id); } },
+     { label: "邀請同遊", fn: function () { mxSInviteMenu(id); } },
+     { label: "講完啦", ghost: true, fn: closeDialogue }], topic.expr);
+  return true;
+}
+
+// ---- 關係進階 ----
+function mxSRelation(id) { return mxS().rel[id] || null;}
+function mxSRelationCount() { return Object.keys(mxS().rel).length;}
+function mxSRelationMenu(id) {
+var def = companionDef(id), relDef = MXS_REL[id], cur = mxSRelation(id);
+var favor = mxSFavor(id);
+if (cur) {
+mxSDialogue(id, "我哋已經" + cur.kind + "啦，稱號「" + cur.title + "」。" +
+"\n\n「" + MXS_REL_LINES[id] + "」",
+[{ label: "閒聊", fn: function () { mxSChatMenu(id);}},
+{ label: "邀請同遊", fn: function () { mxSInviteMenu(id);}},
+{ label: "好", ghost: true, fn: closeDialogue}], "大笑");
+return;
+}
+if (!mxSRecruited(id) || favor < relDef.need) {
+mxSDialogue(id,
+"我哋嘅關係可以進階做「" + relDef.kind + "」，稱號「" + relDef.title +
+"」，被動：" + relDef.passive + "。\n\n條件：已招募＋好感 " + relDef.need +
+"（而家 " + favor + "/100）。同遊、閒聊、飛鴿、贈禮都可以升好感。",
+[{ label: "閒聊升好感", fn: function () { mxSChatMenu(id);}},
+{ label: "邀請同遊", fn: function () { mxSInviteMenu(id);}},
+{ label: "遲啲先", ghost: true, fn: closeDialogue}], "平靜");
+return;
+}
+mxSDialogue(id,
+"好感已經 " + favor + "。你想同我" + relDef.kind + "？稱號「" + relDef.title +
+"」，被動：" + relDef.passive + "（每段關係封頂合計 +2%）。",
+[{ label: "好，" + relDef.kind + "！", fn: function () { mxSDoRelation(id);}},
+{ label: "諗吓先", ghost: true, fn: closeDialogue}], "羞澀");
+}
+function mxSDoRelation(id) {
+var def = companionDef(id), relDef = MXS_REL[id], m = mxS();
+if (m.rel[id]) return false;
+m.rel[id] = { kind: relDef.kind, title: relDef.title, date: todayStr()};
+m.lastTalk[id] = todayStr();
+mxSAlbumAdd(id, "關係進階", "同" + def.name + relDef.kind + "，稱號「" + relDef.title + "」。", "大笑");
+pushChat("[關係] 同" + def.name + relDef.kind + "！稱號「" + relDef.title +
+"」，被動 " + relDef.passive + "。人物誌同知交名錄有顯示。");
+showToast(relDef.kind + "成功：" + def.name + " · " + relDef.title, 4600);
+sfx("level"); persist(); renderHud(); mxSCheckAch();
+if (panelOpen) renderPanel();
+mxSDialogue(id, "「" + MXS_REL_LINES[id] + "」\n\n稱號「" + relDef.title +
+"」到手，被動 " + relDef.passive + " 生效。",
+[{ label: "以後多多指教", fn: closeDialogue}], "大笑");
+return true;
+}
+// ---- 飛鴿傳書 ----
+function mxSMailGen(force) {
+var m = mxS();
+if (!char) return 0;
+if (m.daily.mailGen &&!force) return 0;
+var recruited = COMPANION_DEFS.filter(function (d) { return mxSRecruited(d.id);});
+if (!recruited.length) return 0;
+m.daily.mailGen = true;
+var now = new Date();
+var festival = [0, 1, 14].indexOf(now.getDate()) >= 0 || now.getMonth() === 0;
+var kinds = festival? ["festival", "invite"]: ["daily", "invite"];
+var made = 0;
+kinds.forEach(function (kind, i) {
+var def = recruited[(now.getDate() + i * 3) % recruited.length];
+var lines = MXS_MAIL_LINES[kind];
+m.mail.unshift({ id: "m" + Date.now() + "_" + i + "_" + Math.floor(Math.random() * 9999),
+from: def.id, kind: kind, date: todayStr(), read: false, replied: false,
+text: lines[(now.getDate() + i) % lines.length]});
+made++;
+});
+if (m.mail.length > 40) m.mail.length = 40;
+if (made) {
+pushChat("[飛鴿] 收到 " + made + " 封飛鴿傳書，去社交頁「飛鴿」收件箱回覆。");
+showToast("飛鴿傳書到咗 " + made + " 封", 3800);
+persist();
+}
+return made;
+}
+function mxSUnreadMail() {
+return mxS().mail.filter(function (x) { return!x.read;}).length;
+}
+function mxSMailOpen(mailId) {
+var m = mxS();
+var mail = m.mail.filter(function (x) { return x.id === mailId;})[0];
+if (!mail) return;
+mail.read = true;
+var def = companionDef(mail.from);
+persist();
+var opts = [];
+if (!mail.replied) {
+opts.push({ label: "回覆：多謝掛心，我都諗起你（好感+2）", fn: function () {
+mxSMailReply(mail, 2, "多謝掛心，我都諗起你。得閒見面慢慢傾。");}});
+opts.push({ label: "回覆：收到，江湖見（好感+1）", fn: function () {
+mxSMailReply(mail, 1, "收到，江湖見。保重。");}});
+}
+if (mail.kind === "invite")
+opts.push({ label: "應邀同遊", fn: function () { mxSInviteMenu(mail.from);}});
+opts.push({ label: "閒聊", fn: function () { mxSChatMenu(mail.from);}});
+opts.push({ label: "收起封信", ghost: true, fn: function () {
+closeDialogue(); setPanel(true, "social");}});
+mxSDialogue(mail.from,
+"\n\n" + def.name + "：「" + mail.text + "」" +
+(mail.replied? "\n\n（已回覆）": ""),
+opts, "微笑");
+}
+function mxSMailReply(mail, favorGain, text) {
+if (mail.replied) return false;
+mail.replied = true; mail.read = true;
+var m = mxS();
+m.mailReplied++;
+var gain = mxSAddFavor(mail.from, favorGain, "飛鴿回覆");
+pushChat("[飛鴿] 回覆" + companionDef(mail.from).name + "：「" + text + "」好感 +" + gain + "。");
+sfx("quest"); persist(); mxSCheckAch();
+mxSDialogue(mail.from, "收到你回信啦。鴿子飛得快，我心跳得仲快。" +
+(gain? "\n\n好感 +" + gain: ""),
+[{ label: "邀請同遊", fn: function () { mxSInviteMenu(mail.from);}},
+{ label: "返收件箱", ghost: true, fn: function () {
+closeDialogue(); setPanel(true, "social");}}], "羞澀");
+return true;
+}
+function mxSSendMail(id) {
+var def = companionDef(id);
+mxSDialogue(id, "飛鴿傳書俾" + def.name + "，寫咩好？",
+[{ label: "寄：得閒一齊遊玩，唔打怪嗰種", fn: function () { mxSDoSendMail(id, "invite");}},
+{ label: "寄：問候一聲，江湖保重", fn: function () { mxSDoSendMail(id, "daily");}},
+{ label: "唔寄啦", ghost: true, fn: closeDialogue}], "平靜");
+}
+function mxSDoSendMail(id, kind) {
+var m = mxS(), def = companionDef(id);
+var lines = MXS_MAIL_LINES[kind] || MXS_MAIL_LINES.daily;
+m.mail.unshift({ id: "m" + Date.now() + "_r" + Math.floor(Math.random() * 9999),
+from: id, kind: kind, date: todayStr(), read: false, replied: false,
+text: "收到你封信啦。" + lines[Math.floor(Math.random() * lines.length)]});
+if (m.mail.length > 40) m.mail.length = 40;
+m.lastTalk[id] = todayStr();
+pushChat("[飛鴿] 寄咗信俾" + def.name + "，佢回信入咗收件箱。");
+showToast("飛鴿寄出，" + def.name + "回信到咗", 3600);
+sfx("quest"); persist();
+closeDialogue(); setPanel(true, "social");
+return true;
+}
+
+// ---- 江湖茶館 ----
+function mxSTeaGathered() {
+var recruited = COMPANION_DEFS.filter(function (d) { return mxSRecruited(d.id);});
+return (recruited.length? recruited: COMPANION_DEFS.slice(0, 4)).slice(0, 6);
+}
+function mxSTeaMenu() {
+openDialogue("江湖茶館",
+"茶香、書聲、棋聲。江湖朋友聚集喺度，唔打唔殺，慢慢玩。",
+[{ label: "茶桌閒聊（揀一位江湖友人）", fn: function () { mxSTeaChatMenu();}},
+{ label: "聽書（說書先生講古）", fn: function () { mxSTeaStory();}},
+{ label: "棋局小遊戲（同棋客對弈）", fn: function () { mxSTeaChess();}},
+{ label: "留言板（睇／留字）", fn: function () { mxSBoardMenu();}},
+{ label: "結束返原地", ghost: true, fn: function () { mxSEndInst(true);}},
+{ label: "繼續坐吓", ghost: true, fn: closeDialogue}]);
+}
+function mxSTeaChatMenu() {
+var opts = mxSTeaGathered().map(function (d) {
+return { label: d.name + "（好感 " + mxSFavor(d.id) + "）",
+fn: function () { mxSChatMenu(d.id);}};
+});
+opts.push({ label: "返茶館活動", ghost: true, fn: function () { mxSTeaMenu();}});
+openDialogue("茶桌閒聊", "邊位坐你對面？揀一位，隨時傾，唔使等故事。", opts);
+}
+var MXS_STORIES = [
+"說書先生一拍醒木：「話說當年，月牙泉邊有位劍客，唔打怪，淨係陪知己睇咗三日沙山。江湖人笑佢，佢話：『劍可以慢，心唔可以空。』」",
+"說書先生講到泰山封禪：「劍客登高唔為出名，為咗同朋友講一句：『你睇，山河咁大，我哋唔孤單。』」",
+"說書先生講開封夜市：「捕頭查案查到夜市，結果俾糖炒栗子收買咗——唔係貪，係人間煙火太香。」",
+"說書先生講莫高飛天：「畫師畫咗半世飛天，最後畫咗自己朋友嘅笑臉。千年之後，笑臉仲喺度。」"
+];
+function mxSTeaStory() {
+var m = mxS();
+var story = MXS_STORIES[Math.floor(Math.random() * MXS_STORIES.length)];
+var gathered = mxSTeaGathered();
+var def = gathered[Math.floor(Math.random() * gathered.length)];
+var gain = 0;
+if (m.daily.teaFavor < 2) { m.daily.teaFavor++; gain = mxSAddFavor(def.id, 1, "茶館聽書");}
+sfx("quest"); persist();
+mxSDialogue(def.id, story + "\n\n" + def.name + "聽到入神，細聲講：「講得好。江湖唔止打打殺殺。」" +
+(gain? "\n\n" + def.name + "好感 +" + gain: ""),
+[{ label: "返茶館活動", fn: function () { mxSTeaMenu();}},
+{ label: "同" + def.name + "閒聊", fn: function () { mxSChatMenu(def.id);}},
+{ label: "繼續坐吓", ghost: true, fn: closeDialogue}], "微笑");
+}
+function mxSTeaChess() {
+openDialogue("棋客老棋",
+"後生，嚟一局？唔使真棋盤，估我下一步：我隻車喺中路，你點應？",
+[{ label: "出馬護中路", fn: function () { mxSTeaChessResult(0);}},
+{ label: "飛象守門", fn: function () { mxSTeaChessResult(1);}},
+{ label: "棄車攻炮", fn: function () { mxSTeaChessResult(2);}},
+{ label: "唔下啦", ghost: true, fn: function () { mxSTeaMenu();}}]);
+}
+function mxSTeaChessResult(move) {
+var m = mxS();
+var win = Math.random() < (move === 2? 0.55: 0.45);
+if (win) { m.chessWins++; char.silver += 200;}
+sfx(win? "quest": "click"); persist(); renderHud(); mxSCheckAch();
+openDialogue("棋客老棋",
+win? "好棋！你呢步攻守兼備，我認輸。贏棋獎 200 文，茶我請。棋局勝場 " + m.chessWins + "。"
+: "哈哈，你中計啦。唔緊要，棋局如江湖，輸一局學一招。再嚟過？",
+[{ label: "再下一局", fn: function () { mxSTeaChess();}},
+{ label: "返茶館活動", fn: function () { mxSTeaMenu();}},
+{ label: "繼續坐吓", ghost: true, fn: closeDialogue}]);
+}
+var MXS_BOARD_SEED = [
+{ from: "守泉人阿月", text: "月牙泉水清，歡迎嚟賞景，唔好喺泉邊打怪。"},
+{ from: "茶館掌櫃", text: "茶館唔准動手，動口可以，講笑最歡迎。"},
+{ from: "無名劍客", text: "江湖路遠，有知己同行，先唔孤單。"}
+];
+function mxSBoardMenu() {
+var m = mxS();
+var all = m.board.concat(MXS_BOARD_SEED).slice(0, 6);
+var text = all.map(function (b) { return "" + b.text;}).join("\n");
+openDialogue("留言板", text + "\n\n留一句俾江湖朋友？",
+["留：江湖路遠，一齊遊玩", "留：茶館好地方，下次再嚟", "留：唔打唔殺，開心就好"].map(function (lab) {
+return { label: lab, fn: function () {
+m.board.unshift({ from: char.name, text: lab.slice(2), date: todayStr()});
+if (m.board.length > 20) m.board.length = 20;
+pushChat("[茶館] 喺留言板留咗字：「" + lab.slice(2) + "」");
+sfx("quest"); persist(); mxSBoardMenu();
+}};
+}).concat([{ label: "返茶館活動", ghost: true, fn: function () { mxSTeaMenu();}}]));
+}
+// ---- 幫會深化 ----
+var MXS_GUILD_ROLES = [
+{ name: "副幫主阿青", role: "副幫主", contrib: 3200},
+{ name: "長老玄機", role: "長老", contrib: 2800},
+{ name: "堂主鐵牛", role: "堂主", contrib: 2400},
+{ name: "堂主小燕", role: "堂主", contrib: 2200},
+{ name: "藥師素心", role: "藥師", contrib: 1800},
+{ name: "斥候無影", role: "斥候", contrib: 1600},
+{ name: "弟子阿九", role: "弟子", contrib: 900},
+{ name: "弟子小滿", role: "弟子", contrib: 700}
+];
+var MXS_GUILD_ACTS = [
+{ id: "tea", name: "幫會茶會", desc: "成員聚埋飲茶吹水，貢獻 +30", contrib: 30, silver: 300},
+{ id: "escort", name: "護鏢巡邏", desc: "幫會護鏢，貢獻 +50、銀兩", contrib: 50, silver: 800},
+{ id: "spar", name: "切磋大會", desc: "幫內切磋交流，貢獻 +40", contrib: 40, silver: 500}
+];
+function mxSGuildAct(actId) {
+var guild = m7().guild, m = mxS();
+if (!guild) { showToast("未創幫，Lv.30 去隊伍頁創幫先。", 3400); return false;}
+if (m.daily.guildAct[actId]) { showToast("今日呢個幫會活動做過啦，聽日再嚟。", 3200); return false;}
+var act = MXS_GUILD_ACTS.filter(function (a) { return a.id === actId;})[0];
+m.daily.guildAct[actId] = true;
+m.guildActs++;
+guild.contrib += act.contrib;
+guild.exp += act.contrib;
+char.silver += act.silver;
+if (typeof mx16GuildLevelUpCheck === "function") mx16GuildLevelUpCheck(guild);
+pushChat("[幫會] 參加「" + act.name + "」，貢獻 +" + act.contrib + "、銀兩 +" + act.silver + " 文。");
+showToast(act.name + "完成，貢獻 +" + act.contrib, 3800);
+sfx("quest"); persist(); renderHud(); mxSCheckAch();
+if (panelOpen) renderPanel();
+return true;
+}
+function mxSGuildBoard() {
+var guild = m7().guild;
+var rows = MXS_GUILD_ROLES.map(function (r) {
+return { name: r.name, role: r.role, contrib: r.contrib};
+});
+if (guild) rows.push({ name: char.name + "（幫主）", role: "幫主", contrib: guild.contrib});
+rows.sort(function (a, b) { return b.contrib - a.contrib;});
+return rows;
+}
+// ---- 聊天頻道 ----
+var mxSChannel = "world";
+var MXS_CHANNELS = [
+{ id: "world", name: "世界", prefix: "[江湖]"},
+{ id: "guild", name: "幫會", prefix: "[幫會]"},
+{ id: "party", name: "隊伍", prefix: "[隊伍]"},
+{ id: "private", name: "私聊", prefix: "[私聊]"}
+];
+var MXS_PRESETS = ["大家好，江湖見！", "一齊去遊玩，唔打怪嗰種", "茶館集合，飲茶吹水",
+"好景！影張相先", "哈哈，笑死我", "保重，江湖路遠"];
+var MXS_EMOTES = ["微笑", "大笑", "驚訝", "羞澀", "堅定", "安睡"];
+function mxSChannelOf(msg) {
+if (msg.indexOf("[幫會]") === 0) return "guild";
+if (msg.indexOf("[隊伍]") === 0) return "party";
+if (msg.indexOf("[私聊]") === 0) return "private";
+return "world";
+}
+function mxSSendChat(text, channel) {
+channel = channel || mxSChannel;
+var ch = MXS_CHANNELS.filter(function (c) { return c.id === channel;})[0];
+if (channel === "guild" &&!m7().guild) {
+showToast("未創幫，幫會頻道未開。Lv.30 去隊伍頁創幫。", 3400); return false;
+}
+var target = null;
+if (channel === "private") {
+var recruited = COMPANION_DEFS.filter(function (d) { return mxSRecruited(d.id);});
+target = recruited.length? recruited[0]: COMPANION_DEFS[0];
+}
+pushChat(ch.prefix + " " + char.name + (target? " → " + target.name: "") + "：" + text);
+mxS().chatSent++;
+persist(); mxSCheckAch();
+var replies = {
+world: ["[江湖] 守泉人阿月：講得好，江湖就係要熱鬧！",
+"[江湖] 行宮管事：茶館今日有位，嚟坐吓啦。"],
+guild: ["[幫會] 副幫主阿青：幫主講得啱，收到！",
+"[幫會] 堂主鐵牛：哈哈，幫會就係要咁熱鬧。"],
+party: null, private: null
+};
+setTimeout(function () {
+if (!char) return;
+if (channel === "party") {
+var mates = activeParty();
+if (mates.length) {
+var d = companionDef(mates[0].id);
+pushChat("[隊伍] " + d.name + "：收到，跟實你。唔打怪嗰陣都記得叫我。");
+} else pushChat("[隊伍] 未有出戰隊友，去隊伍頁招募啦。");
+} else if (channel === "private" && target) {
+pushChat("[私聊] " + target.name + "：收到你訊息啦。得閒一齊去遊玩，唔好淨係打怪。");
+mxS().lastTalk[target.id] = todayStr();
+} else {
+var pool = replies[channel] || replies.world;
+pushChat(pool[Math.floor(Math.random() * pool.length)]);
+}
+if (panelOpen && panelTab === "social") renderPanel();
+}, 900);
+if (panelOpen && panelTab === "social") renderPanel();
+return true;
+}
+
+// ---- 社交成就／稱號 ----
+if (typeof MX16_ACH!== "undefined") {
+MX16_ACH.push(
+{ id: "mxsTour1", name: "結伴同遊", title: "結伴同遊", need: 1, unit: "同遊次數",
+get: function () { return mxS().totalTours;}},
+{ id: "mxsSpot6", name: "山水知己", title: "山水知己", need: 6, unit: "同遊景點",
+get: function () { return Object.keys(mxS().spotsVisited).length;}},
+{ id: "mxsRel1", name: "義結金蘭", title: "江湖義氣", need: 1, unit: "關係進階",
+get: function () { return mxSRelationCount();}},
+{ id: "mxsMail5", name: "鴻雁傳書", title: "鴻雁傳書", need: 5, unit: "飛鴿回覆",
+get: function () { return mxS().mailReplied;}},
+{ id: "mxsTea", name: "茶館常客", title: "茶館常客", need: 3, unit: "茶館到訪",
+get: function () { return mxS().teaVisits;}},
+{ id: "mxsGuild", name: "幫會熱心人", title: "幫會熱心人", need: 5, unit: "幫會活動",
+get: function () { return mxS().guildActs;}}
+);
+}
+function mxSCheckAch() { if (typeof mx16CheckAch === "function") mx16CheckAch();}
+// ---- 社交分頁 ----
+var mxSSocialTab = "friends";
+function mxSSocialHtml() {
+var m = mxS();
+var unread = mxSUnreadMail();
+var tabs = [["friends", "知交名錄"], ["tour", "同遊景點"],
+["mail", "飛鴿" + (unread? "（" + unread + "）": "")],
+["tea", "江湖茶館"], ["guild", "幫會"], ["chat", "聊天頻道"], ["album", "回憶相冊"]];
+var html = mxHead("chat", "社交 · 江湖友人",
+mxChip("party", "關係 " + mxSRelationCount() + " 段") +
+mxChip("map", "同遊 " + m.totalTours + " 次") +
+mxChip("quest", "飛鴿未讀 " + unread));
+html += '<div class="mx27InnerTabs"><span class="lab">社交</span><span class="mxSubTabs">' +
+tabs.map(function (t) {
+return '<button class="mxSubTab" type="button" data-mxs-tab="' + t[0] +
+'" aria-pressed="' + String(mxSSocialTab === t[0]) + '">' + t[1] + "</button>";
+}).join("") + "</span></div>";
+if (mxSSocialTab === "friends") html += mxSFriendsHtml();
+else if (mxSSocialTab === "tour") html += mxSTourHtml();
+else if (mxSSocialTab === "mail") html += mxSMailHtml();
+else if (mxSSocialTab === "tea") html += mxSTeaHtml();
+else if (mxSSocialTab === "guild") html += mxSGuildHtml();
+else if (mxSSocialTab === "chat") html += mxSChatHtml();
+else if (mxSSocialTab === "album") html += mxSAlbumHtml();
+return html;
+}
+function mxSFriendsHtml() {
+var m = mxS();
+var html = '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">' +
+"唔使等好感故事，隨時閒聊、邀請同遊、飛鴿傳書。好感夠可以結義／拜師／知己。" +
+"未招募江湖人可以試遊一次。</div><div class=\"mxSGrid\">";
+COMPANION_DEFS.forEach(function (def) {
+var recruited = mxSRecruited(def.id), favor = mxSFavor(def.id);
+var rel = mxSRelation(def.id), relDef = MXS_REL[def.id];
+var rec = m.tour[def.id];
+html += '<div class="mxSCard"><div style="display:flex;gap:calc(var(--u)*8px);align-items:center">' +
+mxCompFace(def) + '<div style="min-width:0"><div class="t">' + escapeHtml(def.name) +
+(rel? ' <span class="mxTag22 ready">' + escapeHtml(rel.kind) + " · " + escapeHtml(rel.title) + "</span>": "") +
+'</div><div class="d">' + escapeHtml(def.desc) + " · " +
+(recruited? "好感 " + favor + "/100": "未招募" + (m.trial[def.id]? " · 已試遊": " · 可試遊一次")) +
+"<br>最近互動：" + (m.lastTalk[def.id] || "未有") +
+(rec && rec.count? " · 同遊 " + rec.count + " 次（" + escapeHtml(rec.lastSpot) + "）": "") +
+(rel? "<br>關係：" + escapeHtml(rel.kind) + "（" + escapeHtml(rel.date) + "）· 被動 " + relDef.passive
+: "<br>可進階：" + relDef.kind + "「" + relDef.title + "」（好感 " + relDef.need + "）") +
+'</div></div></div>' +
+(recruited? '<div class="mxBar"><i style="width:' + favor + '%"></i></div>': "") +
+'<div class="mxSBtns">' +
+(recruited? '<button type="button" class="mxChip" data-mxs-chat="' + def.id + '">閒聊</button>': "") +
+'<button type="button" class="mxChip" data-mxs-invite="' + def.id + '"' +
+(!recruited && m.trial[def.id]? " disabled": "") + ">" +
+(recruited? "邀請同遊": "試遊一次") + "</button>" +
+(recruited? '<button type="button" class="mxChip" data-mxs-mail="' + def.id + '">飛鴿傳書</button>' +
+'<button type="button" class="mxChip" data-mxs-rel="' + def.id + '">' +
+(rel? "關係": relDef.kind) + "</button>": "") +
+"</div></div>";
+});
+return html + "</div>";
+}
+function mxSTourHtml() {
+var m = mxS();
+var html = '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">' +
+"安全遊玩地圖：無怪無 PK，唔使好感門檻。活動：賞景、品茶、釣魚、對詩閒聊、投壺。" +
+"已去景點 " + Object.keys(m.spotsVisited).length + "/" + MXS_SPOTS.length + "。</div>" +
+'<div class="mxSGrid">';
+MXS_SPOTS.forEach(function (s) {
+html += '<div class="mxSCard"><div class="t">' + escapeHtml(s.name) +
+(m.spotsVisited[s.id]? ' <span class="mxTag22 ready">去過</span>': "") +
+'</div><div class="d">' + escapeHtml(s.desc) + "<br>" + escapeHtml(s.flavor) +
+'</div><div class="mxSBtns"><button type="button" class="mxChip" data-mxs-spot="' +
+s.id + '">揀友人同遊</button></div></div>';
+});
+return html + "</div>";
+}
+function mxSMailHtml() {
+var m = mxS();
+var html = '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">' +
+"江湖人會主動寄信：日常問候、邀請同遊、節日問候。回覆即時加好感。" +
+"今日已回覆累計 " + m.mailReplied + " 封。</div>";
+if (!m.mail.length)
+html += '<div class="mxCard mxEmpty">收件箱空空。招募江湖人之後，飛鴿會每日嚟信；' +
+"亦可以喺知交名錄主動傳書。</div>";
+html += '<div class="mxSGrid">';
+m.mail.forEach(function (mail) {
+var def = companionDef(mail.from);
+html += '<div class="mxSCard mxSMail' + (mail.read? "": " unread") + '">' +
+'<div class="t">' + escapeHtml(def? def.name: mail.from) + " · " +
+({ daily: "日常問候", invite: "邀請同遊", festival: "節日問候"}[mail.kind] || "來信") +
+(mail.read? "": ' <span class="mxTag22 ready">未讀</span>') +
+(mail.replied? ' <span class="mxTag22">已回覆</span>': "") + "</div>" +
+'<div class="d">' + escapeHtml(mail.date) + "<br>「" + escapeHtml(mail.text) + "」</div>" +
+'<div class="mxSBtns"><button type="button" class="mxChip" data-mxs-openmail="' +
+mail.id + '">開信回覆</button></div></div>';
+});
+return html + "</div>";
+}
+function mxSTeaHtml() {
+var m = mxS();
+return '<div class="mxSGrid"><div class="mxSCard"><div class="t">江湖茶館 · 安全社交地圖</div>' +
+'<div class="d">推門入茶館內景，江湖人圍住茶桌。撳茶桌閒聊、說書台聽書、棋桌對弈、留言板留字，' +
+"唔打唔殺。已到訪 " + m.teaVisits + " 次 · 棋局勝場 " + m.chessWins + "。</div>" +
+'<div class="mxSBtns"><button type="button" class="mxChip" data-mxs-tea="1">入茶館</button></div></div>' +
+'<div class="mxSCard"><div class="t">留言板</div><div class="d">' +
+m.board.concat(MXS_BOARD_SEED).slice(0, 4).map(function (b) {
+return "" + escapeHtml(b.text);
+}).join("<br>") + "</div></div></div>";
+}
+function mxSGuildHtml() {
+var guild = m7().guild, m = mxS();
+if (!guild)
+return '<div class="mxCard mxEmpty">未創幫。Lv.30 ＋ 10000 文去隊伍頁創幫，' +
+"之後有成員職位、幫會聊天、幫會活動、貢獻排行榜。</div>";
+var html = '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">幫會「' +
+escapeHtml(guild.name) + "」" + guild.level + " 級 · 你嘅貢獻 " + guild.contrib +
+" · 幫會活動累計 " + m.guildActs + " 次。</div>" +
+'<div class="mxSecT">幫會活動（每日各一次）</div><div class="mxSGrid">';
+MXS_GUILD_ACTS.forEach(function (a) {
+var done =!!m.daily.guildAct[a.id];
+html += '<div class="mxSCard"><div class="t">' + a.name + "</div>" +
+'<div class="d">' + a.desc + " · 銀兩 +" + a.silver + " 文</div>" +
+'<div class="mxSBtns"><button type="button" class="mxChip" data-mxs-guildact="' +
+a.id + '"' + (done? " disabled": "") + ">" + (done? "今日做過": "參加") +
+"</button></div></div>";
+});
+html += '</div><div class="mxSecT">成員職位 · 貢獻排行榜</div><div class="mxSGrid">';
+mxSGuildBoard().forEach(function (r, i) {
+html += '<div class="mxSCard"><div class="t">' + (i + 1) + ". " + escapeHtml(r.name) +
+'</div><div class="d">職位：' + escapeHtml(r.role) + " · 貢獻 " + r.contrib + "</div></div>";
+});
+html += '</div><div class="mxSecT">幫會聊天</div>' + mxSPresetHtml("guild");
+return html;
+}
+function mxSPresetHtml(channel) {
+return '<div class="mxSPreset">' + MXS_PRESETS.map(function (p) {
+return '<button type="button" data-mxs-send="' + channel + ":" + escapeHtml(p) + '">' +
+escapeHtml(p) + "</button>";
+}).join("") + MXS_EMOTES.map(function (e) {
+return '<button type="button" data-mxs-send="' + channel + ":[" + e + ']">[' + e + "]</button>";
+}).join("") + "</div>";
+}
+function mxSChatHtml() {
+var msgs = chatLog.filter(function (msg) { return mxSChannelOf(msg) === mxSChannel;}).slice(-10);
+var html = '<div class="mxSChatTabs" style="margin-top:calc(var(--u)*8px)">' +
+MXS_CHANNELS.map(function (c) {
+return '<button type="button" data-mxs-channel="' + c.id + '" aria-pressed="' +
+String(mxSChannel === c.id) + '">' + c.name + "</button>";
+}).join("") + "</div>" +
+'<div class="mxSCard"><div class="d" style="font-size:calc(var(--u)*12.5px)">' +
+(msgs.length? msgs.map(function (msg) { return escapeHtml(msg);}).join("<br>")
+: "呢個頻道未有訊息，發句預設短句或者表情啦。") + "</div></div>" +
+'<div class="mxNote" style="margin-top:calc(var(--u)*6px)">預設短句＋表情，撳就發，江湖友人會回覆。</div>' +
+mxSPresetHtml(mxSChannel);
+return html;
+}
+function mxSAlbumHtml() {
+var m = mxS();
+if (!m.album.length)
+return '<div class="mxCard mxEmpty">相冊空空。去同遊、結義拜師知己，回憶會自動入相冊。</div>';
+return '<div class="mxSAlbum">' + m.album.map(function (p) {
+return '<div class="mxSPhoto">' +
+(typeof mxExprHtml === "function" && MX_EXPR_DEFS[p.comp]
+? mxExprHtml(p.comp, p.expr, "mxExprCard"): "") +
+'<div class="cap"><b>' + escapeHtml(p.spot) + "</b> · " + escapeHtml(p.date) +
+"<br>" + escapeHtml(p.text) + "</div></div>";
+}).join("") + "</div>";
+}
+
+// ---- 接入現有系統 ----
+// 社交主分頁掣
+(function mxSAddTab() {
+  var head = document.getElementById("panelHead");
+  if (!head || head.querySelector("[data-tab='social']")) return;
+  var btn = document.createElement("button");
+  btn.className = "tabBtn";
+  btn.type = "button";
+  btn.setAttribute("data-tab", "social");
+  btn.setAttribute("aria-pressed", "false");
+  btn.innerHTML = (typeof mxIcon === "function" ? mxIcon("chat") : "") +
+    "<span>社交</span><span class=\"mxSTabBadge hidden\" id=\"mxSMailBadge\"></span>";
+  var settingsBtn = head.querySelector("[data-tab='settings']");
+  head.insertBefore(btn, settingsBtn);
+  btn.addEventListener("click", function () {
+    sfx("click");
+    panelTab = "social";
+    mxScrollReset = true;
+    renderPanel();
+  });
+})();
+function mxSBadge() {
+  var badge = document.getElementById("mxSMailBadge");
+  if (!badge || !char) return;
+  var n = mxSUnreadMail();
+  badge.textContent = n > 9 ? "9+" : String(n);
+  badge.classList.toggle("hidden", !n);
+}
+var mxSOrigRenderPanel = renderPanel;
+renderPanel = function () {
+  mxSOrigRenderPanel();
+  mxSBadge();
+  if (!char || panelTab !== "social" || !panelOpen) return;
+  if (typeof mxExprPreload === "function") mxExprPreload(); // 名錄頭像預載
+  mxSMailGen(false);
+  var scroll = document.querySelector("#tabContent > .mxScroll");
+  var target = scroll || document.getElementById("tabContent");
+  if (target) target.innerHTML = mxSSocialHtml();
+  mxSBadge();
+  requestAnimationFrame(updatePanelScrollHint);
+};
+// 隊友詳情（mates）加交流入口
+var mxSOrigPartyHtml = mxPartyHtml;
+mxPartyHtml = function () {
+  var html = mxSOrigPartyHtml();
+  if (!char || mxPartyTab !== "mates" || !char.m6.party.length) return html;
+  var extra = '<div class="mxSecT">' + mxIcon("chat") + "交流 · 同遊（唔使等故事）</div>" +
+    '<div class="mxSGrid">' + char.m6.party.map(function (member) {
+      var def = companionDef(member.id), rel = mxSRelation(def.id);
+      return '<div class="mxSCard"><div class="t">' + escapeHtml(def.name) +
+        (rel ? " · " + escapeHtml(rel.kind) : "") + '</div><div class="d">好感 ' +
+        mxSFavor(def.id) + "/100 · 最近互動 " + (mxS().lastTalk[def.id] || "未有") +
+        '</div><div class="mxSBtns">' +
+        '<button type="button" class="mxChip" data-mxs-chat="' + def.id + '">閒聊</button>' +
+        '<button type="button" class="mxChip" data-mxs-invite="' + def.id + '">邀請同遊</button>' +
+        '<button type="button" class="mxChip" data-mxs-mail="' + def.id + '">飛鴿</button>' +
+        '<button type="button" class="mxChip" data-mxs-rel="' + def.id + '">關係</button>' +
+        "</div></div>";
+    }).join("") + "</div>";
+  return html + extra;
+};
+// 人物誌加同遊回憶＋交流入口
+var mxSOrigPeopleHtml = mx18PeopleHtml;
+mx18PeopleHtml = function () {
+  var html = mxSOrigPeopleHtml();
+  if (!char) return html;
+  var m = mxS();
+  var extra = '<div class="mx22Sec">同遊回憶 · 關係</div><div class="mxSGrid">';
+  COMPANION_DEFS.forEach(function (def) {
+    var rec = m.tour[def.id], rel = mxSRelation(def.id);
+    if (!rec && !rel && !mxSRecruited(def.id)) return;
+    extra += '<div class="mxSCard"><div class="t">' + escapeHtml(def.name) +
+      (rel ? " · " + escapeHtml(rel.kind) + "「" + escapeHtml(rel.title) + "」" : "") +
+      '</div><div class="d">' +
+      (rec && rec.count
+        ? "同遊 " + rec.count + " 次 · 去過 " +
+          Object.keys(rec.spots).map(function (sid) { return mxSSpot(sid).name; }).join("、") +
+          "<br>回憶：" + escapeHtml(rec.memory || "—")
+        : "未同遊過，邀請佢去安全景點玩啦。") +
+      '</div><div class="mxSBtns">' +
+      (mxSRecruited(def.id)
+        ? '<button type="button" class="mxChip" data-mxs-chat="' + def.id + '">閒聊</button>' : "") +
+      '<button type="button" class="mxChip" data-mxs-invite="' + def.id + '"' +
+      (!mxSRecruited(def.id) && m.trial[def.id] ? " disabled" : "") + ">邀請同遊</button>" +
+      "</div></div>";
+  });
+  return html + extra + "</div>";
+};
+// 地圖景點入口
+var mxSOrigMapHtml = mxMapHtml;
+mxMapHtml = function () {
+  var html = mxSOrigMapHtml();
+  if (!char) return html;
+  var extra = '<div class="mxSecT">' + mxIcon("sun") + "安全同遊景點（無怪無 PK）</div>" +
+    '<div class="mxSGrid">' + MXS_SPOTS.map(function (s) {
+      return '<div class="mxSCard"><div class="t">' + escapeHtml(s.name) + "</div>" +
+        '<div class="d">' + escapeHtml(s.desc) + '</div><div class="mxSBtns">' +
+        '<button type="button" class="mxChip" data-mxs-spot="' + s.id + '">揀友人同遊</button>' +
+        "</div></div>";
+    }).join("") +
+    '<div class="mxSCard"><div class="t">江湖茶館</div><div class="d">安全社交地圖：茶桌閒聊、聽書、棋局、留言板。</div>' +
+    '<div class="mxSBtns"><button type="button" class="mxChip" data-mxs-tea="1">入茶館</button></div></div></div>';
+  return html + extra;
+};
+// 關係被動（小加成，封頂 +2%）
+var mxSOrigDerived = derived;
+derived = function (c) {
+  var d = mxSOrigDerived(c);
+  if (c === char && char && char.mxS) {
+    var n = Math.min(5, mxSRelationCount());
+    if (n > 0) {
+      d.atk *= 1 + n * 0.004;
+      d.maxHp = Math.round(d.maxHp * (1 + n * 0.004));
+    }
+  }
+  return d;
+};
+// 每幀：同行跟隨、安全保證、離開景點自動結束
+var mxSOrigM6Tick = m6Tick;
+m6Tick = function (dt) {
+  mxSOrigM6Tick(dt);
+  if (!mxSInst || !char) return;
+  if (zone !== mxSInst.spot.zone) {
+    // 傳送走／搭馬車離開：社交地圖怪表清空，唔再拉返原地（玩家自己行走咗）
+    zoneMonsters[mxSInst.spot.zone] = [];
+    if (char) { char.pkMode = mxSInst.pkWas; mxS().instRet = null; }
+    mxSInst = null;
+    mxSHudRender();
+    showToast("離開社交地圖，同遊結束", 3200);
+    return;
+  }
+  if (monsters.length) { zoneMonsters[zone] = []; monsters = []; }
+  // 行入門口／返原地圈即離開（入場頭幾秒唔觸發，防誤觸）
+  var esc = mxSScene(zone);
+  if (esc && performance.now() - (mxSInst.startedAt || 0) > 2500 &&
+      !panelOpen && !dlgOpen &&
+      Math.hypot(player.x - esc.exit[0], player.y - esc.exit[1]) < 62) {
+    mxSEndInst(true);
+    return;
+  }
+  char.pkMode = false;
+  if (target) clearTarget();
+  autoAtk = false;
+  var rt = mxSInst.rt;
+  if (rt && !panelOpen && !dlgOpen) {
+    var tx = player.x - 76, ty = player.y + 44;
+    var dx = tx - rt.x, dy = ty - rt.y, dist = Math.hypot(dx, dy);
+    if (dist > 340) { rt.x = tx; rt.y = ty; rt.moving = false; }
+    else if (dist > 26) {
+      var sp = Math.min(300, 90 + dist * 1.6);
+      rt.x += dx / dist * sp * dt;
+      rt.y += dy / dist * sp * dt;
+      rt.moving = true;
+      rt.phase += dt * 9;
+      rt.facing = Math.abs(dx) >= Math.abs(dy)
+        ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+    } else {
+      rt.moving = false;
+      rt.phase += dt * 2;
+      rt.facing = Math.abs(player.x - rt.x) >= Math.abs(player.y - rt.y)
+        ? (player.x < rt.x ? "left" : "right") : (player.y < rt.y ? "up" : "down");
+    }
+  }
+  mxSHudRender();
+};
+// 繪圖：social-4 獨立地圖景物＋可撳黃圈＋同行友人＋茶館聚集
+var mxSOrigM6Drawables = m6Drawables;
+m6Drawables = function (drawables, time, saver) {
+  mxSOrigM6Drawables(drawables, time, saver);
+  if (!char || !mxSIsSocialZone()) return;
+  mxSSceneProps(drawables, time);
+  var sc = mxSScene(zone);
+  if (sc) {
+    drawables.push({ baseY: 1090, draw: function () {
+      mxSDrawRing(sc.exit[0], sc.exit[1],
+        zone === "mxtea" ? "" : "返原地", false, time, true);
+    } });
+  }
+  if (!mxSInst) return;
+  if (mxSInst.kind === "tour") {
+    MXS_ACTS.forEach(function (a) {
+      var p = mxSActPos(a);
+      var done = !!mxSInst.actsDone[a.id];
+      drawables.push({ baseY: p.y + 30, draw: function () {
+        mxSDrawRing(p.x, p.y, a.name, done, time, false);
+      } });
+    });
+    var def = companionDef(mxSInst.compId), rt = mxSInst.rt;
+    var isActive = activeParty().some(function (mem) { return mem.id === def.id; });
+    if (def && rt && !isActive) {
+      drawables.push({ baseY: rt.y, draw: function () {
+        drawCharacter(ctx, rt.x, rt.y, rt.facing, rt.phase, rt.moving, false,
+          { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
+        drawNameTag(ctx, rt.x, rt.y - 82, def.name + " · 同遊", "#ffe9a8", true);
+      } });
+    }
+  } else if (mxSInst.kind === "tea") {
+    var seats = mxSTeaSeats();
+    mxSTeaGathered().forEach(function (def, i) {
+      var seat = seats[i % seats.length];
+      var x = seat[0], y = seat[1], seated = seat[2];
+      drawables.push({ baseY: y, draw: function () {
+        if (seated) {
+          ctx.save();
+          ctx.translate(x, y); ctx.scale(1, 0.84); ctx.translate(-x, -y);
+          drawCharacter(ctx, x, y, "down", time * 2 + i * 1.7, false, false,
+            { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
+          ctx.restore();
+        } else {
+          drawCharacter(ctx, x, y, "down", time * 2 + i * 1.7, false, false,
+            { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
+        }
+        drawNameTag(ctx, x, y - 82, def.name, "#ffe9a8", true);
+      } });
+    });
+  }
+};
+// 聊天盒：頻道分頁＋預設短句
+var mxSOrigRenderChat = renderChat;
+renderChat = function () {
+  mxSOrigRenderChat();
+  if (!char || !els.chatBox) return;
+  var msgs = chatLog.filter(function (msg) {
+    return mxSChannelOf(msg) === mxSChannel;
+  }).slice(-6);
+  els.chatBox.innerHTML =
+    '<div class="mxSChatTabs">' + MXS_CHANNELS.map(function (c) {
+      return '<button type="button" data-mxs-channel="' + c.id + '" aria-pressed="' +
+        String(mxSChannel === c.id) + '">' + c.name + "</button>";
+    }).join("") + "</div>" +
+    (msgs.length ? msgs.map(function (msg) {
+      return "<div>" + escapeHtml(msg) + "</div>";
+    }).join("") : '<div class="dim">呢個頻道未有訊息</div>') +
+    mxSPresetHtml(mxSChannel);
+};
+// 全域點擊
+document.addEventListener("click", function (e) {
+  if (!char || !e.target.closest) return;
+  var t;
+  if ((t = e.target.closest("[data-mxs-tab]"))) {
+    mxSSocialTab = t.getAttribute("data-mxs-tab");
+    mxScrollReset = true; sfx("click"); renderPanel(); return;
+  }
+  if ((t = e.target.closest("[data-mxs-chat]"))) {
+    setPanel(false); mxSChatMenu(t.getAttribute("data-mxs-chat")); return;
+  }
+  if ((t = e.target.closest("[data-mxs-invite]"))) {
+    setPanel(false); mxSInviteMenu(t.getAttribute("data-mxs-invite")); return;
+  }
+  if ((t = e.target.closest("[data-mxs-spot]"))) {
+    setPanel(false); mxSSpotMenu(t.getAttribute("data-mxs-spot")); return;
+  }
+  if ((t = e.target.closest("[data-mxs-mail]"))) {
+    setPanel(false); mxSSendMail(t.getAttribute("data-mxs-mail")); return;
+  }
+  if ((t = e.target.closest("[data-mxs-rel]"))) {
+    setPanel(false); mxSRelationMenu(t.getAttribute("data-mxs-rel")); return;
+  }
+  if ((t = e.target.closest("[data-mxs-openmail]"))) {
+    setPanel(false); mxSMailOpen(t.getAttribute("data-mxs-openmail")); return;
+  }
+  if (e.target.closest("[data-mxs-tea]")) { mxSStartTea(); return; }
+  if ((t = e.target.closest("[data-mxs-guildact]"))) {
+    mxSGuildAct(t.getAttribute("data-mxs-guildact")); return;
+  }
+  if ((t = e.target.closest("[data-mxs-channel]"))) {
+    mxSChannel = t.getAttribute("data-mxs-channel");
+    sfx("click"); renderChat();
+    if (panelOpen && panelTab === "social") renderPanel();
+    return;
+  }
+  if ((t = e.target.closest("[data-mxs-send]"))) {
+    var raw = t.getAttribute("data-mxs-send");
+    var cut = raw.indexOf(":");
+    mxSSendChat(raw.slice(cut + 1), raw.slice(0, cut));
+    return;
+  }
+});
+// 開機：生成今日飛鴿（有招募先寄）
+var mxSOrigStartGame = startGame;
+startGame = function () {
+  var out = mxSOrigStartGame.apply(this, arguments);
+  if (char && mxSIsSocialZone() && !mxSInst) {
+    // 喺茶館／景點入面閂頁重入：返保存嘅原地，唔卡喺社交地圖
+    mxSLeaveOrphan();
+    showToast("返到原地（社交地圖唔留宿）", 3200);
+  }
+  if (char) { mxS(); mxSMailGen(false); mxSBadge(); }
+  if (typeof mxExprPreloadIdle === "function") mxExprPreloadIdle();
+  if (settings.autoBattle && typeof mxAutoBattleEnabled === "function")
+    mxAutoBattleEnabled(true); // 存檔開住自動打怪：入遊戲即搜敵，唔企定
+  return out;
+};
+// 探針
+window.__mxSocial = {
+  state: function () {
+    var m = char ? mxS() : null;
+    return {
+      version: window.BUILD_VERSION,
+      panelTab: panelTab, socialTab: mxSSocialTab,
+      inst: mxSInst ? { kind: mxSInst.kind, compId: mxSInst.compId,
+        spot: mxSInst.spot.name, zone: zone,
+        monsters: monsters.length, pkMode: !!char.pkMode,
+        actsDone: Object.keys(mxSInst.actsDone),
+        rt: mxSInst.rt ? { x: Math.round(mxSInst.rt.x), y: Math.round(mxSInst.rt.y) } : null,
+        ret: mxSInst.ret } : null,
+      player: { x: Math.round(player.x), y: Math.round(player.y), zone: zone },
+      totalTours: m ? m.totalTours : 0,
+      spotsVisited: m ? Object.keys(m.spotsVisited) : [],
+      relations: m ? m.rel : {},
+      mail: m ? m.mail.map(function (x) {
+        return { id: x.id, from: x.from, kind: x.kind, read: x.read, replied: x.replied };
+      }) : [],
+      album: m ? m.album.length : 0,
+      teaVisits: m ? m.teaVisits : 0, chessWins: m ? m.chessWins : 0,
+      guildActs: m ? m.guildActs : 0, chatSent: m ? m.chatSent : 0,
+      channel: mxSChannel,
+      hudVisible: !!(mxSHudEl && !mxSHudEl.classList.contains("hidden")),
+      socialTabBtn: !!document.querySelector("[data-tab='social']"),
+      expr: { loaded: Object.keys(mxExprLoaded), loading: Object.keys(mxExprLoading),
+        faces: Array.prototype.map.call(
+          document.querySelectorAll(".mxExprFace"), function (e) {
+            return { id: e.getAttribute("data-mxexpr"),
+              initial: e.getAttribute("data-initial"),
+              ready: e.classList.contains("mxExprReady") };
+          }) },
+      lines: Object.keys(MXS_LINES).length,
+      scene: (function () {
+        var sc = mxSScene(zone);
+        if (!sc) return null;
+        var acts = {};
+        if (sc.acts) Object.keys(sc.acts).forEach(function (k) { acts[k] = sc.acts[k]; });
+        return { zone: zone, name: MAP_DEFS[zone] ? MAP_DEFS[zone].name : zone,
+          acts: acts, exit: sc.exit, monsters: monsters.length,
+          safe: isSafeHere(), instRet: char ? mxS().instRet : null };
+      })(),
+      spots: MXS_SPOTS.map(function (s) { return s.name; })
+    };
+  },
+  startTour: function (id, spot) { return mxSStartTour(id, spot); },
+  act: function (id) { return mxSDoAct(id); },
+  chat: function (id, topic) { return mxSDoChat(id, topic || 0); },
+  end: function () { return mxSEndInst(true); },
+  tea: function () { return mxSStartTea(); },
+  teaMenu: function () { mxSTeaMenu(); },
+  chess: function (move) { mxSTeaChessResult(move || 0); },
+  board: function () { mxSBoardMenu(); },
+  relation: function (id) { return mxSDoRelation(id); },
+  mailGen: function () { return mxSMailGen(true); },
+  mailOpen: function (id) { mxSMailOpen(id); },
+  sendChat: function (text, ch) { return mxSSendChat(text, ch); },
+  guildAct: function (id) { return mxSGuildAct(id); },
+  tap: function (x, y) { return mxSTapWorld(x, y); },
+  actPos: function (id) {
+    var a = MXS_ACTS.filter(function (x) { return x.id === id; })[0];
+    return a && mxSInst ? mxSActPos(a) : null;
+  },
+  openSocial: function (tab) {
+    if (tab) mxSSocialTab = tab;
+    setPanel(true, "social");
+  },
+  teleport: function (x, y) { player.x = x; player.y = y; }
+};
+
 
 applySettings();
 renderTitle();

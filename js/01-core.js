@@ -6,7 +6,11 @@ var MAP_H = 1600;
 // 3200x1600（鄭州再向南 3200x2000）。擴展向東／南，原有建築、NPC、
 // 傳送、存檔座標全部不變，唔會卡牆；新區內容喺 mx17 層生成。
 var ZONE_SIZE = { city: [3200, 1600], wild: [3400, 2300], zhengzhou: [3200, 2000],
-  arena: [2400, 1600] };
+  arena: [2400, 1600],
+  // social-4：茶館內景＋七個同遊景點係獨立安全小地圖，唔再借舊地圖加框
+  mxtea: [1560, 1080], mxyueya: [1680, 1120], mxfengchan: [1680, 1120],
+  mxwanghai: [1680, 1120], mxyeshi: [1680, 1120], mxmogao: [1680, 1120],
+  mxhuanghe: [1680, 1120], mxhuaqing: [1680, 1120] };
 function mapW(z) { var v = ZONE_SIZE[z || (typeof zone !== "undefined" ? zone : "city")]; return v ? v[0] : 3400; }
 function mapH(z) { var v = ZONE_SIZE[z || (typeof zone !== "undefined" ? zone : "city")]; return v ? v[1] : 2300; }
 // mx17 寶箱／高台／路牌數據要喺 loadSave 之前存在：存檔載入時 unstuck／
@@ -2787,7 +2791,7 @@ var DEFAULT_SETTINGS = {
   leftHand: false, joystickSize: 1, skillOpacity: 0.92,
   damageNumbers: true, vibration: true, quality: "full", sound: true, autoNav: false, autoBattle: false,
   cameraZoom: 0.6, zoomV2: false, uiScale: 0.75, uiScaleV2: false, uiScaleV3: false, uiScaleV4: false, joyHintSeen: false,
-  hitStop: true, screenShake: true, titleAnim: true
+  hitStop: true, screenShake: true, titleAnim: true, portraitAnim: true
 };
 function clampZoom(z) {
   z = Number(z);
@@ -2814,7 +2818,7 @@ var ROBES = [
 var HAIRS = ["#241a12", "#5a3a22", "#8a8a92", "#7a2e22"];
 var WHIRL_MP = 18, WHIRL_CD = 6, MANUAL_PRICE = 200, POTION_PRICE = 30, POTION_HEAL = 80;
 var FURY_PRICE = 1000, FURY_MP = 26, FURY_CD = 10, MP_POTION_PRICE = 45, MP_POTION_RESTORE = 70;
-var EXAM_RETRY_FEE = 300, LAYER_EXP_NEED = [0, 12, 28, 50, 80];
+var EXAM_RETRY_FEE = 300, LAYER_EXP_NEED = [0, 12, 28, 50, 80, 120, 170, 230, 300, 380]; // v3：滿 10 層
 var GEAR_DEFS = {
   // 刀
   wood_sword: { name: "木刀", slot: "weapon", wtype: "blade", icon: "刀", color: "#8a5a34", atk: 4, price: 0, sell: 20, lv: 1 },
@@ -3062,13 +3066,14 @@ var BOUNTY_DEFS = [
 
 // ===== M4 甲內容（表驅動，M5–M7 沿用擴充）=====
 // 六武器、每武器前三招、內功、五行、新地圖、怪表、懸賞擴充。
+// 招式特效 v3（fx3-1）：六武器距離／普攻間隔／傷害倍率／前搖倍率，用戶確認值
 var WEAPON_TYPES = {
-  blade: { name: "刀", icon: "刀", range: 96, cd: 1.0, dmg: 1.08, stat: "str", proj: false, desc: "重擊三連，第三下小群傷" },
-  sword: { name: "劍", icon: "劍", range: 92, cd: 0.86, dmg: 0.96, stat: "str", proj: false, desc: "攻速均衡，第三下雙擊" },
-  spear: { name: "槍", icon: "槍", range: 132, cd: 1.05, dmg: 1.0, stat: "str", proj: false, desc: "攻擊距離長，第三下直線穿刺" },
-  fist: { name: "拳", icon: "拳", range: 78, cd: 0.68, dmg: 0.82, stat: "str", proj: false, desc: "攻速最快，第三下震退" },
-  bow:   { name: "弓", icon: "弓", range: 330, cd: 1.12, dmg: 0.98, stat: "agi", proj: true, desc: "遠程射箭，吃敏捷" },
-  dart:  { name: "暗器", icon: "暗", range: 285, cd: 0.78, dmg: 0.86, stat: "agi", proj: true, desc: "遠程飛鏢，攻速快，吃敏捷" }
+  blade: { name: "刀", icon: "刀", range: 100, cd: 1.02, dmg: 1.07, wind: 1.3, stat: "str", proj: false, desc: "距離100 · 間隔1.02秒 · 倍率1.07 · 重擊三連，第三下小群傷" },
+  sword: { name: "劍", icon: "劍", range: 94, cd: 0.85, dmg: 0.94, wind: 0.85, stat: "str", proj: false, desc: "距離94 · 間隔0.85秒 · 倍率0.94 · 攻速均衡，第三下雙擊" },
+  spear: { name: "槍", icon: "槍", range: 138, cd: 0.98, dmg: 0.96, wind: 1.05, stat: "str", proj: false, desc: "距離138 · 間隔0.98秒 · 倍率0.96 · 攻擊距離長，第三下直線穿刺" },
+  fist: { name: "拳", icon: "拳", range: 80, cd: 0.70, dmg: 0.83, wind: 0.75, stat: "str", proj: false, desc: "距離80 · 間隔0.70秒 · 倍率0.83 · 攻速最快，第三下震退" },
+  bow:   { name: "弓", icon: "弓", range: 340, cd: 1.05, dmg: 0.97, wind: 1.15, stat: "agi", proj: true, desc: "距離340 · 間隔1.05秒 · 倍率0.97 · 遠程射箭，吃敏捷" },
+  dart:  { name: "暗器", icon: "暗", range: 290, cd: 0.80, dmg: 0.84, wind: 0.7, stat: "agi", proj: true, desc: "距離290 · 間隔0.80秒 · 倍率0.84 · 遠程飛鏢，攻速快，吃敏捷" }
 };
 var WEAPON_ORDER = ["blade", "sword", "spear", "fist", "bow", "dart"];
 var ELEMENTS = {
@@ -3089,29 +3094,29 @@ if (!atkEl ||!defEl ||!ELEMENTS[atkEl] ||!ELEMENTS[defEl]) return 1;
 //       buff 護體增益 / regen 回復增益 / dot 元素持續 / slow 減速定身
 var SKILL_DEFS = [
   // 刀（旋風斬即買即學；怒劈華山、破軍斬要考演武）
-  { id: "whirl", weapon: "blade", tier: 1, name: "旋風斬", icon: "旋", color: "#2e7d74", mp: 18, cd: 6, price: 200, lv: 1, fee: 0, kind: "aoe", mult: 1.85, range: 155, instant: true, desc: "周圍一圈群攻。第一本書即買即學。" },
-  { id: "fury", weapon: "blade", tier: 2, name: "怒劈華山", icon: "怒", color: "#8c2b21", mp: 26, cd: 10, price: 1000, lv: 5, fee: 0, kind: "stun", mult: 2.65, range: 185, desc: "單體重擊加暈眩。要考演武。" },
-  { id: "pojun", weapon: "blade", tier: 3, name: "破軍斬", icon: "破", color: "#7a3b2e", mp: 30, cd: 12, price: 2400, lv: 12, fee: 1000, kind: "dash", mult: 2.4, range: 300, dot: "bleed", desc: "突進到目標身邊重斬，附流血。要考演武。" },
+  { id: "whirl", weapon: "blade", tier: 1, name: "旋風斬", icon: "旋", color: "#2e7d74", mp: 18, cd: 6, price: 200, lv: 1, fee: 0, kind: "aoe", mult: 1.85, range: 155, instant: true, desc: "旋風圓斬：周圍一圈群攻。第一本書即買即學。" },
+  { id: "fury", weapon: "blade", tier: 2, name: "怒劈華山", icon: "怒", color: "#8c2b21", mp: 26, cd: 10, price: 1000, lv: 5, fee: 0, kind: "stun", mult: 2.65, range: 185, desc: "重弧：前方扇形重斬，主目標暈眩。要考演武。" },
+  { id: "pojun", weapon: "blade", tier: 3, name: "破軍斬", icon: "破", color: "#7a3b2e", mp: 30, cd: 12, price: 2400, lv: 12, fee: 1000, kind: "dash", mult: 2.4, range: 300, dot: "bleed", desc: "突進後三段旋斬，附流血。要考演武。" },
   // 劍
-  { id: "cangsong", weapon: "sword", tier: 1, name: "蒼松迎客", icon: "松", color: "#3f7a34", mp: 16, cd: 6, price: 800, lv: 5, fee: 0, kind: "multi", hits: 3, mult: 0.95, range: 150, desc: "連刺三劍。要考演武。" },
-  { id: "yuemi", weapon: "sword", tier: 2, name: "月迷津渡", icon: "月", color: "#31556e", mp: 24, cd: 11, price: 1500, lv: 9, fee: 500, kind: "aoe", mult: 1.7, range: 165, slow: 2.5, desc: "劍光如月，周圍群攻加減速。要考演武。" },
-  { id: "sanyan", weapon: "sword", tier: 3, name: "三燕投林", icon: "燕", color: "#4a6e8a", mp: 30, cd: 13, price: 2600, lv: 13, fee: 1000, kind: "multi", hits: 5, mult: 0.85, range: 170, desc: "五段連擊，愈打愈快。要考演武。" },
+  { id: "cangsong", weapon: "sword", tier: 1, name: "蒼松迎客", icon: "松", color: "#3f7a34", mp: 16, cd: 6, price: 800, lv: 5, fee: 0, kind: "multi", hits: 3, mult: 0.95, range: 150, desc: "三道劍氣直線穿刺。要考演武。" },
+  { id: "yuemi", weapon: "sword", tier: 2, name: "月迷津渡", icon: "月", color: "#31556e", mp: 24, cd: 11, price: 1500, lv: 9, fee: 500, kind: "aoe", mult: 1.7, range: 165, slow: 2.5, desc: "劍陣圈：喺目標腳下結劍陣，圈內群攻加減速。要考演武。" },
+  { id: "sanyan", weapon: "sword", tier: 3, name: "三燕投林", icon: "燕", color: "#4a6e8a", mp: 30, cd: 13, price: 2600, lv: 13, fee: 1000, kind: "multi", hits: 5, mult: 0.85, range: 170, desc: "穿身而過，五段劍氣追擊。要考演武。" },
   // 槍
-  { id: "hengsao", weapon: "spear", tier: 1, name: "橫掃千軍", icon: "掃", color: "#8a5a34", mp: 18, cd: 7, price: 800, lv: 5, fee: 0, kind: "aoe", mult: 1.75, range: 175, desc: "長槍橫掃一大圈。要考演武。" },
-  { id: "wulong", weapon: "spear", tier: 2, name: "烏龍擺尾", icon: "龍", color: "#4a4a5a", mp: 24, cd: 11, price: 1500, lv: 9, fee: 500, kind: "stun", mult: 2.3, range: 200, knock: 90, desc: "槍尾重掃，暈眩加擊退。要考演武。" },
-  { id: "fengchi", weapon: "spear", tier: 3, name: "風馳電掣", icon: "馳", color: "#6e5a2e", mp: 30, cd: 13, price: 2600, lv: 13, fee: 1000, kind: "dash", mult: 2.2, range: 340, hits: 3, desc: "人槍合一衝刺，沿途三段傷害。要考演武。" },
+  { id: "hengsao", weapon: "spear", tier: 1, name: "橫掃千軍", icon: "掃", color: "#8a5a34", mp: 18, cd: 7, price: 800, lv: 5, fee: 0, kind: "aoe", mult: 1.75, range: 175, desc: "橫掃：前方大扇形槍掃。要考演武。" },
+  { id: "wulong", weapon: "spear", tier: 2, name: "烏龍擺尾", icon: "龍", color: "#4a4a5a", mp: 24, cd: 11, price: 1500, lv: 9, fee: 500, kind: "stun", mult: 2.3, range: 200, knock: 90, desc: "橫掃重弧，暈眩加擊退。要考演武。" },
+  { id: "fengchi", weapon: "spear", tier: 3, name: "風馳電掣", icon: "馳", color: "#6e5a2e", mp: 30, cd: 13, price: 2600, lv: 13, fee: 1000, kind: "dash", mult: 2.2, range: 340, hits: 3, desc: "衝刺貫穿，沿途槍芒三段。要考演武。" },
   // 拳
-  { id: "yeqiu", weapon: "fist", tier: 1, name: "野球亂舞", icon: "亂", color: "#c97b2d", mp: 15, cd: 6, price: 800, lv: 5, fee: 0, kind: "multi", hits: 4, mult: 0.72, range: 130, desc: "亂拳連打四下。要考演武。" },
-  { id: "chuanshaolin", weapon: "fist", tier: 2, name: "闖少林", icon: "闖", color: "#a35f1f", mp: 24, cd: 11, price: 1500, lv: 9, fee: 500, kind: "stun", mult: 2.15, range: 150, desc: "鐵拳破防，暈眩時間長。要考演武。" },
-  { id: "luohan", weapon: "fist", tier: 3, name: "羅漢推山", icon: "羅", color: "#7a4a2f", mp: 30, cd: 13, price: 2600, lv: 13, fee: 1000, kind: "aoe", mult: 1.95, range: 155, knock: 110, desc: "雙掌推山，周圍擊退。要考演武。" },
+  { id: "yeqiu", weapon: "fist", tier: 1, name: "野球亂舞", icon: "亂", color: "#c97b2d", mp: 15, cd: 6, price: 800, lv: 5, fee: 0, kind: "multi", hits: 4, mult: 0.72, range: 130, desc: "近身爆發，亂拳連打四下。要考演武。" },
+  { id: "chuanshaolin", weapon: "fist", tier: 2, name: "闖少林", icon: "闖", color: "#a35f1f", mp: 24, cd: 11, price: 1500, lv: 9, fee: 500, kind: "stun", mult: 2.15, range: 150, desc: "掌風圈轟前，鐵拳破防暈眩。要考演武。" },
+  { id: "luohan", weapon: "fist", tier: 3, name: "羅漢推山", icon: "羅", color: "#7a4a2f", mp: 30, cd: 13, price: 2600, lv: 13, fee: 1000, kind: "aoe", mult: 1.95, range: 155, knock: 110, desc: "掌風圈推山，圈內擊退。要考演武。" },
   // 弓
-  { id: "chuanyun", weapon: "bow", tier: 1, name: "穿雲箭", icon: "雲", color: "#5a7a3a", mp: 16, cd: 6, price: 800, lv: 5, fee: 0, kind: "volley", hits: 1, mult: 2.0, range: 380, desc: "一箭穿雲，遠程重擊。要考演武。" },
-  { id: "lianzhu", weapon: "bow", tier: 2, name: "連珠箭", icon: "珠", color: "#4a6e34", mp: 24, cd: 10, price: 1500, lv: 9, fee: 500, kind: "volley", hits: 3, mult: 0.95, range: 380, desc: "三箭連發。要考演武。" },
-  { id: "baoyu", weapon: "bow", tier: 3, name: "暴雨梨花", icon: "雨", color: "#38602c", mp: 32, cd: 14, price: 2600, lv: 13, fee: 1000, kind: "volley", hits: 6, mult: 0.8, range: 400, spread: true, desc: "箭雨覆蓋目標周圍。要考演武。" },
+  { id: "chuanyun", weapon: "bow", tier: 1, name: "穿雲箭", icon: "雲", color: "#5a7a3a", mp: 16, cd: 6, price: 800, lv: 5, fee: 0, kind: "volley", hits: 1, mult: 2.0, range: 380, desc: "貫穿箭：一箭穿雲，穿透沿途敵人。要考演武。" },
+  { id: "lianzhu", weapon: "bow", tier: 2, name: "連珠箭", icon: "珠", color: "#4a6e34", mp: 24, cd: 10, price: 1500, lv: 9, fee: 500, kind: "volley", hits: 3, mult: 0.95, range: 380, desc: "三連箭連發。要考演武。" },
+  { id: "baoyu", weapon: "bow", tier: 3, name: "暴雨梨花", icon: "雨", color: "#38602c", mp: 32, cd: 14, price: 2600, lv: 13, fee: 1000, kind: "volley", hits: 6, mult: 0.8, range: 400, spread: true, desc: "箭雨兩段覆蓋目標周圍。要考演武。" },
   // 暗器
-  { id: "qiyue", weapon: "dart", tier: 1, name: "七月流火", icon: "流", color: "#c9552e", mp: 16, cd: 6, price: 800, lv: 5, fee: 0, kind: "dot", element: "fire", mult: 1.5, range: 330, desc: "火鏢命中附燃燒（火克金 +15%）。要考演武。" },
-  { id: "yinan", weapon: "dart", tier: 2, name: "銀鞍照影", icon: "影", color: "#5a6e8a", mp: 22, cd: 10, price: 1500, lv: 9, fee: 500, kind: "dash", mult: 1.9, range: 320, desc: "身法突進同時撒鏢。要考演武。" },
-  { id: "pohun", weapon: "dart", tier: 3, name: "破魂針", icon: "魂", color: "#4a3a5e", mp: 30, cd: 13, price: 2600, lv: 13, fee: 1000, kind: "stun", mult: 2.1, range: 350, desc: "毒針封穴，遠程暈眩。要考演武。" },
+  { id: "qiyue", weapon: "dart", tier: 1, name: "七月流火", icon: "流", color: "#c9552e", mp: 16, cd: 6, price: 800, lv: 5, fee: 0, kind: "dot", element: "fire", mult: 1.5, range: 330, desc: "五鏢齊發，火鏢附燃燒（火克金 +15%）。要考演武。" },
+  { id: "yinan", weapon: "dart", tier: 2, name: "銀鞍照影", icon: "影", color: "#5a6e8a", mp: 22, cd: 10, price: 1500, lv: 9, fee: 500, kind: "dash", mult: 1.9, range: 320, desc: "身法突進，扇形散射撒鏢。要考演武。" },
+  { id: "pohun", weapon: "dart", tier: 3, name: "破魂針", icon: "魂", color: "#4a3a5e", mp: 30, cd: 13, price: 2600, lv: 13, fee: 1000, kind: "stun", mult: 2.1, range: 350, desc: "五鏢齊發封穴，遠程暈眩。要考演武。" },
   // 內功（唔限武器）
   { id: "jinzhong", weapon: "internal", tier: 1, name: "金鐘護體", icon: "鐘", color: "#c9a441", mp: 24, cd: 22, price: 1200, lv: 8, fee: 500, kind: "buff", element: "metal", dur: 20, desc: "20 秒內護體上限 +40% 並即時補滿護體，攻擊附金。要考演武。" },
   { id: "tuna", weapon: "internal", tier: 1, name: "吐納回元", icon: "納", color: "#2e7d74", mp: 20, cd: 26, price: 1200, lv: 8, fee: 500, kind: "regen", element: "wood", dur: 18, desc: "18 秒持續回復生命、護體、內力，攻擊附木。要考演武。" },
@@ -3124,3 +3129,444 @@ function skillDef(id) {
   return null;
 }
 // 怪表：行為 melee 近戰 / ranged 遠程 / caster 施法 / charger 衝鋒 / boss 頭目 / human 江湖人
+var MONSTER_TYPES = {
+  small: { name: "小呆呆", lv: 2, hp: 62, atk: 8, exp: 18, silverMin: 8, silverMax: 17, aggroRange: 115, speed: 104, element: "wood", behavior: "melee", color: "green", skill: 1 },
+  big: { name: "大呆呆", lv: 4, hp: 210, atk: 17, exp: 60, silverMin: 26, silverMax: 46, aggroRange: 175, speed: 92, element: "earth", behavior: "melee", color: "purple", big: true, skill: 3 },
+  wolf: { name: "野狼", lv: 10, hp: 285, atk: 23, exp: 105, silverMin: 42, silverMax: 78, aggroRange: 245, speed: 168, element: "metal", behavior: "melee", skill: 5 },
+  scorpion: { name: "沙蠍", lv: 7, hp: 240, atk: 20, exp: 95, silverMin: 38, silverMax: 70, aggroRange: 210, speed: 128, element: "earth", behavior: "charger", color: "sand", skill: 4 },
+  bandit: { name: "沙漠刀客", lv: 8, hp: 300, atk: 24, exp: 125, silverMin: 55, silverMax: 95, aggroRange: 265, speed: 118, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, skill: 5 },
+  dunefox: { name: "鳴沙狐", lv: 9, hp: 320, atk: 26, exp: 150, silverMin: 50, silverMax: 90, aggroRange: 240, speed: 172, element: "fire", behavior: "melee", color: "fox", skill: 5 },
+  egret: { name: "月牙白鷺", lv: 10, hp: 340, atk: 27, exp: 165, silverMin: 48, silverMax: 88, aggroRange: 230, speed: 138, element: "water", behavior: "ranged", color: "egret", skill: 6 },
+  reed: { name: "蘆葦精", lv: 11, hp: 460, atk: 29, exp: 190, silverMin: 60, silverMax: 105, aggroRange: 220, speed: 96, element: "wood", behavior: "caster", color: "reed", big: true, skill: 6 },
+  nightbat: { name: "夜蝠", lv: 11, hp: 330, atk: 31, exp: 185, silverMin: 55, silverMax: 100, aggroRange: 285, speed: 185, element: "water", behavior: "charger", color: "bat", skill: 6 },
+  moonwolf: { name: "月影狼", lv: 12, hp: 520, atk: 34, exp: 230, silverMin: 75, silverMax: 125, aggroRange: 270, speed: 178, element: "metal", behavior: "melee", color: "moonwolf", big: true, skill: 7 },
+  snowape: { name: "雪猿", lv: 13, hp: 680, atk: 36, exp: 270, silverMin: 85, silverMax: 140, aggroRange: 235, speed: 122, element: "water", behavior: "melee", color: "ape", big: true, skill: 8 },
+  crow: { name: "寒鴉", lv: 12, hp: 400, atk: 33, exp: 240, silverMin: 70, silverMax: 118, aggroRange: 280, speed: 158, element: "metal", behavior: "ranged", color: "crow", skill: 7 },
+  puppet: { name: "寺僧傀儡", lv: 14, hp: 760, atk: 38, exp: 320, silverMin: 95, silverMax: 155, aggroRange: 255, speed: 102, element: "earth", behavior: "caster", color: "puppet", big: true, skill: 9 },
+  turtle: { name: "溫泉龜", lv: 17, hp: 1250, atk: 40, exp: 430, silverMin: 120, silverMax: 190, aggroRange: 205, speed: 74, element: "water", behavior: "melee", color: "turtle", big: true, skill: 10 },
+  flower: { name: "花妖", lv: 18, hp: 920, atk: 47, exp: 500, silverMin: 135, silverMax: 215, aggroRange: 275, speed: 112, element: "wood", behavior: "caster", color: "flower", big: true, skill: 11 },
+  guard: { name: "華清衛士", lv: 19, hp: 1080, atk: 50, exp: 560, silverMin: 150, silverMax: 240, aggroRange: 265, speed: 138, element: "metal", behavior: "charger", color: "guard", humanoid: true, big: true, skill: 12 },
+  tiger: { name: "華清黃虎", lv: 21, hp: 3400, atk: 62, exp: 1600, silverMin: 900, silverMax: 1300, aggroRange: 340, speed: 158, element: "fire", behavior: "boss", color: "tiger", big: true, skill: 30, boss: true },
+  jianghu: { name: "蒙面江湖人", lv: 16, hp: 980, atk: 44, exp: 420, silverMin: 200, silverMax: 320, aggroRange: 320, speed: 152, element: "metal", behavior: "human", color: "jianghu", humanoid: true, big: true, skill: 10 }
+};
+// 地圖表：route 順序即練功路線。field 地圖共用通用繪製／碰撞／NPC／怪系統。
+var MAP_DEFS = {
+  city: { name: "蘭州城", lv: "安全區", route: 0 },
+  wild: { name: "蘭州郊", lv: "Lv.1–12", route: 1, field: false },
+  yumen: {
+    name: "玉門關", lv: "Lv.6–10", route: 2, field: true,
+    ground: "#e3c184", alt: "#d9b478", path: "#c9a86a", accent: "#a35f1f", tree: "#7a8a3a",
+    safe: { x: 120, y: 560, w: 560, h: 480 }, spawn: { x: 545, y: 800 },
+    sign: ["玉門關", "Lv.6–10 · 沙蠍／刀客"],
+    buildings: [
+      { x: 180, y: 600, w: 300, h: 190, sign: "玉門驛站", roof: "#8c4a2f", roofDark: "#6e3822", wall: "#f0dfba" },
+      { x: 1850, y: 260, w: 340, h: 210, sign: "烽火台", roof: "#6e4a2f", roofDark: "#54371f", wall: "#e3cda0" }
+    ],
+    stalls: [{ x: 520, y: 880, w: 120, h: 62, color: "#c97b2d", label: "兵器" }],
+    trees: [[900, 300, 42], [1300, 1250, 46], [2050, 1150, 44], [700, 1350, 40]],
+    rocks: [{ x: 1050, y: 620, r: 52 }, { x: 1600, y: 980, r: 58 }, { x: 850, y: 1050, r: 44 }, { x: 1950, y: 720, r: 48 }],
+    npcs: [
+      { name: "驛丞老馬", role: "guide", x: 400, y: 850, robe: "#8a5a34", sash: "#f2d16b" },
+      { name: "兵器商胡三", role: "shop", x: 580, y: 990, robe: "#6e4a2f", sash: "#e8e0c8" },
+      { name: "鐵匠胡二", role: "smith", x: 465, y: 1035, robe: "#5d4a3a", sash: "#c0392b" },
+      { name: "馬車夫阿福", role: "carriage", x: 260, y: 980, robe: "#7a4a2f", sash: "#f2d16b" },
+      { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
+    ],
+    spawns: [["scorpion", 950, 450], ["scorpion", 1150, 650], ["scorpion", 1400, 420], ["scorpion", 1250, 1100],
+      ["scorpion", 1700, 1250], ["bandit", 1500, 700], ["bandit", 1850, 950], ["bandit", 1100, 1350],
+      ["bandit", 2050, 520], ["scorpion", 2050, 1350], ["bandit", 900, 850]],
+    shop: { gear: ["bow_basic", "dart_basic", "sword_iron", "spear_iron", "leather", "cloth_shoes"],
+      manuals: ["jinzhong", "tuna", "chuanyun", "qiyue"], stones: ["enh1", "st_str", "st_agi", "luck_jade"] },
+    portals: { west: { to: "wild", x: 2220, y: 800, label: "蘭州郊" }, east: { to: "mingsha", x: 180, y: 800, label: "鳴沙山" } }
+  },
+  mingsha: {
+    name: "鳴沙山 · 月牙泉", lv: "Lv.8–12", route: 3, field: true, dayNight: true,
+    ground: "#ecd29a", alt: "#e2c384", path: "#d9bc7e", accent: "#2e7d74", tree: "#4a8a5a",
+    safe: { x: 120, y: 560, w: 560, h: 480 }, spawn: { x: 545, y: 800 },
+    sign: ["月牙泉", "Lv.8–12 · 晝夜怪唔同"],
+    buildings: [
+      { x: 180, y: 600, w: 300, h: 190, sign: "泉邊茶寮", roof: "#2e7d74", roofDark: "#216158", wall: "#f6ecd2" }
+    ],
+    stalls: [{ x: 520, y: 880, w: 120, h: 62, color: "#2e7d74", label: "藥材" }],
+    trees: [[900, 320, 44], [1500, 300, 42], [2050, 1250, 46], [800, 1300, 42]],
+    rocks: [{ x: 1100, y: 560, r: 50 }, { x: 1750, y: 1050, r: 56 }, { x: 1350, y: 1300, r: 46 }],
+    pond: { x: 1650, y: 620, rx: 300, ry: 165 },
+    npcs: [
+      { name: "守泉人阿月", role: "guide", x: 400, y: 850, robe: "#2e7d74", sash: "#f6ecd2" },
+      { name: "藥材商蘇婆", role: "shop", x: 580, y: 990, robe: "#4a7a3a", sash: "#f2d16b" },
+      { name: "匠人阿泉", role: "smith", x: 465, y: 1035, robe: "#5d4a3a", sash: "#2e7d74" },
+      { name: "馬車夫阿福", role: "carriage", x: 260, y: 980, robe: "#7a4a2f", sash: "#f2d16b" },
+      { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
+    ],
+    spawns: [["dunefox", 950, 480], ["dunefox", 1200, 1150], ["dunefox", 2050, 450], ["egret", 1400, 850],
+      ["egret", 1900, 900], ["reed", 1650, 1050], ["reed", 1150, 1350], ["dunefox", 900, 900]],
+    nightSpawns: [["nightbat", 950, 480], ["nightbat", 1400, 850], ["nightbat", 1900, 900], ["moonwolf", 1650, 1050],
+      ["moonwolf", 1200, 1250], ["nightbat", 2050, 450], ["moonwolf", 900, 900]],
+    shop: { gear: ["bow_horn", "dart_steel", "armor_sand", "wind_shoes"],
+      manuals: ["honglian", "lianzhu", "yinan", "yuemi"], stones: ["enh2", "st_sh", "st_mp", "luck_jade"] },
+    portals: { west: { to: "yumen", x: 2220, y: 800, label: "玉門關" }, east: { to: "taer", x: 180, y: 800, label: "塔爾寺" } }
+  },
+  taer: {
+    name: "塔爾寺", lv: "Lv.11–15", route: 4, field: true,
+    ground: "#cfd8c8", alt: "#bfcbb4", path: "#b8a888", accent: "#8c2b21", tree: "#3a6e4a",
+    safe: { x: 120, y: 560, w: 560, h: 480 }, spawn: { x: 545, y: 800 },
+    sign: ["塔爾寺", "Lv.11–15 · 小心開紅"],
+    buildings: [
+      { x: 160, y: 590, w: 330, h: 205, sign: "塔爾寺山門", roof: "#8c2b21", roofDark: "#6e2118", wall: "#f3e5c3" },
+      { x: 1800, y: 240, w: 360, h: 225, sign: "大金瓦殿", roof: "#c9a441", roofDark: "#a3822e", wall: "#efe0bd" }
+    ],
+    stalls: [{ x: 520, y: 890, w: 120, h: 62, color: "#8c2b21", label: "法器" }],
+    trees: [[900, 300, 48], [1250, 1280, 46], [2050, 1180, 44], [720, 1380, 42], [1600, 420, 40]],
+    rocks: [{ x: 1050, y: 640, r: 50 }, { x: 1550, y: 1000, r: 56 }, { x: 900, y: 1080, r: 44 }],
+    npcs: [
+      { name: "知客僧慧明", role: "guide", x: 400, y: 860, robe: "#c97b2d", sash: "#8c2b21" },
+      { name: "法器商扎西", role: "shop", x: 580, y: 1000, robe: "#7a3b4f", sash: "#f2d16b" },
+      { name: "僧匠洛桑", role: "smith", x: 465, y: 1045, robe: "#8c2b21", sash: "#f2d16b" },
+      { name: "馬車夫阿福", role: "carriage", x: 260, y: 990, robe: "#7a4a2f", sash: "#f2d16b" },
+      { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
+    ],
+    spawns: [["snowape", 980, 470], ["snowape", 1350, 700], ["snowape", 1700, 1250], ["crow", 1200, 1100],
+      ["crow", 1950, 850], ["crow", 900, 880], ["puppet", 1550, 520], ["puppet", 2050, 1300], ["snowape", 2050, 560]],
+    shop: { gear: ["sword_steel", "spear_steel", "fist_iron", "armor_snow", "wind_shoes"],
+      manuals: ["xueyan", "fenglei", "wulong", "chuanshaolin"], stones: ["enh2", "st_crit", "st_elem", "st_vit", "st_mind"] },
+    portals: { west: { to: "mingsha", x: 2220, y: 800, label: "月牙泉" }, east: { to: "huaqing", x: 180, y: 800, label: "華清池" } }
+  },
+  huaqing: {
+    name: "華清池", lv: "Lv.16–22", route: 5, field: true,
+    ground: "#a8c898", alt: "#97ba86", path: "#d9c8a0", accent: "#c9557a", tree: "#d98aa8",
+    safe: { x: 120, y: 560, w: 560, h: 480 }, spawn: { x: 545, y: 800 },
+    sign: ["華清池", "Lv.16–22 · 黃虎出沒"],
+    buildings: [
+      { x: 170, y: 595, w: 320, h: 200, sign: "華清行宮", roof: "#7a3b4f", roofDark: "#5e2c3c", wall: "#f6ecd2" },
+      { x: 1820, y: 250, w: 330, h: 210, sign: "飛霜殿", roof: "#31556e", roofDark: "#23404f", wall: "#efe0bd" }
+    ],
+    stalls: [{ x: 520, y: 885, w: 120, h: 62, color: "#c9557a", label: "溫泉" }],
+    trees: [[920, 320, 46], [1300, 1300, 44], [2080, 1200, 46], [760, 1400, 42], [1650, 420, 40]],
+    rocks: [{ x: 1080, y: 660, r: 48 }, { x: 1500, y: 1020, r: 54 }, { x: 900, y: 1100, r: 42 }],
+    pond: { x: 1650, y: 680, rx: 280, ry: 155 },
+    npcs: [
+      { name: "行宮管事", role: "guide", x: 400, y: 855, robe: "#7a3b4f", sash: "#f6ecd2" },
+      { name: "珍寶商玉娘", role: "shop", x: 580, y: 995, robe: "#c9557a", sash: "#ffffff" },
+      { name: "珍寶匠玉手", role: "smith", x: 465, y: 1040, robe: "#7a3b4f", sash: "#f2d16b" },
+      { name: "馬車夫阿福", role: "carriage", x: 260, y: 985, robe: "#7a4a2f", sash: "#f2d16b" },
+      { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
+    ],
+    spawns: [["turtle", 1000, 500], ["turtle", 1400, 1150], ["flower", 1250, 750], ["flower", 1950, 950],
+      ["flower", 950, 950], ["guard", 1700, 1250], ["guard", 2100, 600], ["turtle", 2050, 1350],
+      ["tiger", 1850, 1050]],
+    shop: { gear: ["blade_gold", "sword_jade", "spear_dragon", "fist_gold", "bow_eagle", "dart_soul", "armor_silk", "shoes_cloud"],
+      manuals: ["pojun", "sanyan", "fengchi", "luohan", "baoyu", "pohun"], stones: ["enh3", "enh2", "st_atk", "st_crit", "st_elem", "luck_jade"] },
+    portals: { west: { to: "taer", x: 2220, y: 800, label: "塔爾寺" }, east: { to: "zhengzhou", x: 180, y: 800, label: "鄭州" } }
+  },
+  arena: { name: "演武場", lv: "考試", route: 99 }
+};
+var ROUTE_ZONES = ["city", "wild", "yumen", "mingsha", "taer", "huaqing"];
+// 蘭州沈掌櫃 M4 貨架：六武器基本款 + 前期秘籍
+var LANZHOU_SHOP = {
+  gear: ["sword_wood", "spear_wood", "fist_cloth", "bow_basic", "dart_basic", "iron_sword", "leather", "cloth_shoes"],
+  manuals: ["cangsong", "hengsao", "yeqiu"],
+  stones: ["enh1", "luck_jade", "st_atk", "st_def", "st_hp"]
+};
+
+// ===== M6 乙內容數據表（五招齊／內功擴充／鄭州黃河秦陵龍門／Lv.20–40 裝備）=====
+// 必須喺 loadSave 之前定義，舊存檔先唔會俾 normalize 當未知物品刪走。
+Object.assign(GEAR_DEFS, {
+  blade_river: { name: "黃河刀", slot: "weapon", wtype: "blade", icon: "河", color: "#2e6e8a", atk: 56, price: 12000, sell: 4200, lv: 22 },
+  blade_qin: { name: "秦陵刀", slot: "weapon", wtype: "blade", icon: "秦", color: "#6e4a2f", atk: 78, price: 24000, sell: 8400, lv: 30 },
+  blade_longmen: { name: "龍門刀", slot: "weapon", wtype: "blade", icon: "龍", color: "#8c2b21", atk: 104, price: 45000, sell: 15800, lv: 38 },
+  sword_river: { name: "渡口劍", slot: "weapon", wtype: "sword", icon: "渡", color: "#3a7ca5", atk: 54, price: 12000, sell: 4200, lv: 22 },
+  sword_qin: { name: "秦陵劍", slot: "weapon", wtype: "sword", icon: "秦", color: "#5a6e7a", atk: 76, price: 24000, sell: 8400, lv: 30 },
+  sword_longmen: { name: "龍門劍", slot: "weapon", wtype: "sword", icon: "龍", color: "#31556e", atk: 102, price: 45000, sell: 15800, lv: 38 },
+  spear_river: { name: "黃河槍", slot: "weapon", wtype: "spear", icon: "河", color: "#7a5a34", atk: 58, price: 12500, sell: 4400, lv: 22 },
+  spear_qin: { name: "秦陵槍", slot: "weapon", wtype: "spear", icon: "秦", color: "#8a7a5a", atk: 80, price: 25000, sell: 8750, lv: 30 },
+  spear_longmen: { name: "龍門槍", slot: "weapon", wtype: "spear", icon: "龍", color: "#a35f1f", atk: 108, price: 47000, sell: 16500, lv: 38 },
+  fist_river: { name: "黃河拳套", slot: "weapon", wtype: "fist", icon: "河", color: "#b06a2e", atk: 52, price: 11500, sell: 4000, lv: 22 },
+  fist_qin: { name: "秦陵拳套", slot: "weapon", wtype: "fist", icon: "秦", color: "#7a5a3a", atk: 74, price: 23500, sell: 8200, lv: 30 },
+  fist_longmen: { name: "龍門拳套", slot: "weapon", wtype: "fist", icon: "龍", color: "#c0392b", atk: 100, price: 44000, sell: 15400, lv: 38 },
+  bow_river: { name: "渡口弓", slot: "weapon", wtype: "bow", icon: "渡", color: "#4a7a5a", atk: 55, price: 12000, sell: 4200, lv: 22 },
+  bow_qin: { name: "秦陵弓", slot: "weapon", wtype: "bow", icon: "秦", color: "#6e5a3a", atk: 77, price: 24500, sell: 8600, lv: 30 },
+  bow_longmen: { name: "龍門弓", slot: "weapon", wtype: "bow", icon: "龍", color: "#38602c", atk: 103, price: 45500, sell: 15900, lv: 38 },
+  dart_river: { name: "渡口鏢囊", slot: "weapon", wtype: "dart", icon: "渡", color: "#5a6e9a", atk: 53, price: 11800, sell: 4100, lv: 22 },
+  dart_qin: { name: "秦陵鏢囊", slot: "weapon", wtype: "dart", icon: "秦", color: "#4a4a6e", atk: 75, price: 23800, sell: 8300, lv: 30 },
+  dart_longmen: { name: "龍門鏢囊", slot: "weapon", wtype: "dart", icon: "龍", color: "#7a3b6e", atk: 101, price: 44500, sell: 15600, lv: 38 },
+  armor_river: { name: "黃河甲", slot: "armor", icon: "河", color: "#2e6e8a", def: 36, hp: 300, shield: 80, price: 11000, sell: 3850, lv: 22 },
+  armor_qin: { name: "秦陵甲", slot: "armor", icon: "秦", color: "#6e5a42", def: 48, hp: 430, shield: 115, price: 22000, sell: 7700, lv: 30 },
+  armor_longmen: { name: "龍門甲", slot: "armor", icon: "龍", color: "#8c4a3a", def: 62, hp: 580, shield: 155, price: 42000, sell: 14700, lv: 38 },
+  shoes_river: { name: "渡口靴", slot: "shoes", icon: "渡", color: "#3a7ca5", speed: 0.16, def: 8, price: 7000, sell: 2450, lv: 24 },
+  shoes_qin: { name: "秦陵靴", slot: "shoes", icon: "秦", color: "#7a6a4a", speed: 0.19, def: 12, price: 14000, sell: 4900, lv: 32 },
+  shoes_longmen: { name: "龍門靴", slot: "shoes", icon: "龍", color: "#a35f1f", speed: 0.22, def: 16, price: 26000, sell: 9100, lv: 38 }
+});
+SET_DEFS.push(
+  { id: "river", name: "黃河渡口套", pieces: ["blade_river", "armor_river", "shoes_river"],
+    bonus2: { hp: 160, shield: 60 }, bonus3: { atk: 16, def: 8 },
+    desc2: "2 件：生命 +160、護體 +60", desc3: "3 件：攻擊 +16、防禦 +8" },
+  { id: "qin", name: "秦陵守陵套", pieces: ["spear_qin", "armor_qin", "shoes_qin"],
+    bonus2: { def: 12, hp: 220 }, bonus3: { atk: 22, crit: 0.04 },
+    desc2: "2 件：防禦 +12、生命 +220", desc3: "3 件：攻擊 +22、會心 +4%" },
+  { id: "longmen", name: "龍門躍鯉套", pieces: ["sword_longmen", "armor_longmen", "shoes_longmen"],
+    bonus2: { mp: 120, speed: 0.05 }, bonus3: { atk: 30, elem: 0.08 },
+    desc2: "2 件：內力 +120、移速 +5%", desc3: "3 件：攻擊 +30、五行攻擊 +8%" }
+);
+MAT_DEFS.wash_name = { name: "洗名丹", icon: "洗", color: "#4a90c2", kind: "special", price: 800, sell: 200,
+  desc: "服用後惡名 -40。紅名俾官府追嗰陣救命用；鄭州知府亦可以俾錢洗名。" };
+PASSIVE_DEFS.push(
+  { id: "crit", name: "會心精進", icon: "心", color: "#c9552e", desc: "每階會心 +1.5%", costs: [60, 110, 180] },
+  { id: "elem", name: "五行精進", icon: "五", color: "#8a7a2e", desc: "每階五行攻擊 +3%", costs: [60, 110, 180] },
+  { id: "vital", name: "體魄精進", icon: "體", color: "#3f7a34", desc: "每階生命上限 +5%", costs: [60, 110, 180] }
+);
+// 五招齊：每武器第四、五招（買書 0 層、考演武、放招練層，考試費逐級升）
+SKILL_DEFS.push(
+  { id: "duanlang", weapon: "blade", tier: 4, name: "斷浪斬", icon: "浪", color: "#2e6e8a", mp: 40, cd: 14, price: 4500, lv: 18, fee: 2500, kind: "aoe", mult: 2.6, range: 195, desc: "旋風圓斬斷浪，周圍大群攻。要考演武。" },
+  { id: "kuanglong", weapon: "blade", tier: 5, name: "狂龍斬", icon: "狂", color: "#8c2b21", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "dash", mult: 3.6, hits: 2, range: 350, dot: "bleed", desc: "突進三段旋狂斬，附流血。要考演武。" },
+  { id: "liuxing", weapon: "sword", tier: 4, name: "流星趕月", icon: "星", color: "#31556e", mp: 38, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "multi", hits: 6, mult: 1.0, range: 180, desc: "六道劍氣如流星連發。要考演武。" },
+  { id: "tianwai", weapon: "sword", tier: 5, name: "天外飛仙", icon: "仙", color: "#4a6e9a", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "dash", mult: 3.4, range: 360, desc: "人劍合一穿身，天外一擊。要考演武。" },
+  { id: "dushe", weapon: "spear", tier: 4, name: "毒蛇出洞", icon: "蛇", color: "#38602c", mp: 38, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "stun", mult: 3.0, range: 235, dot: "bleed", desc: "直線槍芒如蛇，暈眩加流血。要考演武。" },
+  { id: "huima", weapon: "spear", tier: 5, name: "回馬槍", icon: "回", color: "#7a3b2e", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "dash", mult: 4.4, hits: 4, range: 370, desc: "回身衝刺貫穿，四槍追魂。要考演武。" },
+  { id: "fenjin", weapon: "fist", tier: 4, name: "分筋錯骨", icon: "分", color: "#a35f1f", mp: 36, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "stun", mult: 2.8, range: 160, slow: 3, desc: "六連擊分筋錯骨，暈眩加減速。要考演武。" },
+  { id: "xianglong", weapon: "fist", tier: 5, name: "降龍十八掌", icon: "降", color: "#c97b2d", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "aoe", mult: 2.9, range: 200, knock: 150, desc: "掌風圈如龍，圈內擊退。要考演武。" },
+  { id: "luori", weapon: "bow", tier: 4, name: "落日弓", icon: "落", color: "#b06a2e", mp: 38, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "volley", hits: 2, mult: 1.9, range: 410, spread: true, desc: "雙貫穿箭落日，穿透沿途敵人。要考演武。" },
+  { id: "yishe", weapon: "bow", tier: 5, name: "羿射九日", icon: "羿", color: "#8a5a18", mp: 54, cd: 19, price: 8000, lv: 26, fee: 5000, kind: "volley", hits: 9, mult: 0.95, range: 430, spread: true, desc: "箭雨兩段覆蓋，羿射九日。要考演武。" },
+  { id: "mantian", weapon: "dart", tier: 4, name: "漫天花雨", icon: "花", color: "#c9557a", mp: 38, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "volley", hits: 7, mult: 0.9, range: 380, spread: true, element: "fire", dot: "burn", desc: "扇形散射火鏢如雨，附燃燒。要考演武。" },
+  { id: "kongque", weapon: "dart", tier: 5, name: "孔雀翎", icon: "孔", color: "#2e7d74", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "stun", mult: 3.1, range: 390, desc: "十二鏢散射，傳說暗器封穴暈眩。要考演武。" },
+  // 內功擴充：木／土線 + 強階
+  { id: "huichun", weapon: "internal", tier: 3, name: "回春訣", icon: "春", color: "#3f7a34", mp: 36, cd: 30, price: 3600, lv: 16, fee: 1500, kind: "regen", element: "wood", dur: 24, desc: "木功：24 秒強力回復三條，攻擊附木（木克土）。要考演武。" },
+  { id: "houtuo", weapon: "internal", tier: 3, name: "厚土護身", icon: "土", color: "#c98a4a", mp: 36, cd: 28, price: 3600, lv: 16, fee: 1500, kind: "buff", element: "earth", dur: 24, desc: "土功：24 秒防禦大增並補滿護體，攻擊附土（土克水）。要考演武。" },
+  { id: "damo", weapon: "internal", tier: 4, name: "大漠孤煙", icon: "漠", color: "#c0392b", mp: 46, cd: 16, price: 5200, lv: 20, fee: 2500, kind: "aoe", element: "fire", mult: 2.7, range: 205, dot: "burn", desc: "火功強階：孤煙直上，群攻附燃燒。要考演武。" },
+  { id: "canghai", weapon: "internal", tier: 4, name: "滄海潮生", icon: "潮", color: "#2e6e9a", mp: 44, cd: 16, price: 5200, lv: 20, fee: 2500, kind: "slow", element: "water", mult: 2.6, range: 370, slow: 4, desc: "水功強階：潮生凍結，遠程重擊加長減速。要考演武。" }
+);
+Object.assign(MONSTER_TYPES, {
+  riverbandit: { name: "黃河水匪", lv: 21, hp: 1500, atk: 58, exp: 620, silverMin: 180, silverMax: 300, aggroRange: 270, speed: 130, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, big: true, skill: 13 },
+  carp: { name: "黃河鯉精", lv: 22, hp: 1750, atk: 60, exp: 680, silverMin: 170, silverMax: 290, aggroRange: 235, speed: 118, element: "water", behavior: "melee", color: "carp", big: true, skill: 13 },
+  ghost: { name: "黃河四鬼", lv: 24, hp: 2700, atk: 72, exp: 1500, silverMin: 700, silverMax: 1000, aggroRange: 330, speed: 126, element: "water", behavior: "caster", color: "ghost", big: true, skill: 26, boss: true },
+  qinshibing: { name: "秦陵兵俑", lv: 26, hp: 2400, atk: 68, exp: 920, silverMin: 240, silverMax: 390, aggroRange: 250, speed: 104, element: "earth", behavior: "melee", color: "terra", big: true, skill: 16 },
+  qinbat: { name: "秦陵蝠", lv: 27, hp: 1950, atk: 74, exp: 970, silverMin: 230, silverMax: 370, aggroRange: 300, speed: 190, element: "water", behavior: "charger", color: "bat", big: true, skill: 16 },
+  qincaster: { name: "秦陵祭俑", lv: 28, hp: 2200, atk: 78, exp: 1080, silverMin: 270, silverMax: 430, aggroRange: 285, speed: 108, element: "fire", behavior: "caster", color: "puppet", humanoid: true, big: true, skill: 17 },
+  xingtian: { name: "刑天", lv: 30, hp: 9000, atk: 96, exp: 4400, silverMin: 2600, silverMax: 3600, aggroRange: 360, speed: 122, element: "earth", behavior: "boss", color: "xingtian", big: true, skill: 60, boss: true },
+  longmenape: { name: "龍門石猿", lv: 32, hp: 3500, atk: 86, exp: 1350, silverMin: 330, silverMax: 520, aggroRange: 255, speed: 124, element: "earth", behavior: "melee", color: "ape", big: true, skill: 20 },
+  longmenbandit: { name: "龍門刀客", lv: 33, hp: 3100, atk: 92, exp: 1450, silverMin: 380, silverMax: 600, aggroRange: 285, speed: 142, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, big: true, skill: 21 },
+  waterdragon: { name: "龍門蛟", lv: 35, hp: 4400, atk: 98, exp: 1800, silverMin: 450, silverMax: 700, aggroRange: 300, speed: 132, element: "water", behavior: "caster", color: "dragon", big: true, skill: 23 },
+  dwarf: { name: "矮人校尉", lv: 36, hp: 11500, atk: 112, exp: 6200, silverMin: 4200, silverMax: 5600, aggroRange: 370, speed: 150, element: "metal", behavior: "boss", color: "guard", humanoid: true, big: true, skill: 80, boss: true },
+  hero: { name: "江湖人", lv: 20, hp: 1700, atk: 56, exp: 520, silverMin: 300, silverMax: 620, aggroRange: 0, speed: 150, element: "metal", behavior: "human", color: "hero", humanoid: true, big: true, skill: 12 }
+});
+MAP_DEFS.zhengzhou = {
+  name: "鄭州", lv: "安全城 · Lv.18+", route: 6, field: true,
+  ground: "#aebfa0", alt: "#a2b294", path: "#d9c8a0", accent: "#31556e", tree: "#3a6e4a",
+  safe: { x: 100, y: 470, w: 1720, h: 780 }, spawn: { x: 560, y: 820 },
+  sign: ["鄭州", "安全城 · 比武／招募／洗名"],
+  buildings: [
+    { x: 180, y: 520, w: 340, h: 210, sign: "鄭州府衙", roof: "#31556e", roofDark: "#23404f", wall: "#f3e5c3" },
+    { x: 760, y: 500, w: 360, h: 215, sign: "比武場", roof: "#8c2b21", roofDark: "#6e2118", wall: "#efe0bd" },
+    { x: 1340, y: 520, w: 340, h: 210, sign: "招賢館", roof: "#2e7d74", roofDark: "#216158", wall: "#f6ecd2" },
+    { x: 1950, y: 300, w: 330, h: 210, sign: "黃河驛", roof: "#c97b2d", roofDark: "#a35f1f", wall: "#f3e5c3" }
+  ],
+  stalls: [{ x: 560, y: 930, w: 120, h: 62, color: "#31556e", label: "兵器" },
+    { x: 1080, y: 930, w: 120, h: 62, color: "#2e7d74", label: "藥材" }],
+  trees: [[300, 1150, 44], [900, 1180, 46], [1500, 1150, 44], [2100, 1250, 46], [2050, 700, 42]],
+  rocks: [{ x: 2050, y: 1050, r: 48 }],
+  npcs: [
+    { name: "鄭州知府", role: "guide", x: 420, y: 820, robe: "#31556e", sash: "#f2d16b" },
+    { name: "兵器商鄭大", role: "shop", x: 620, y: 1060, robe: "#6e4a2f", sash: "#e8e0c8" },
+    { name: "鐵匠鄭鐵", role: "smith", x: 470, y: 1090, robe: "#5d4a3a", sash: "#c0392b" },
+    { name: "馬車夫阿福", role: "carriage", x: 280, y: 1010, robe: "#7a4a2f", sash: "#f2d16b" },
+    { name: "懸賞榜", role: "bounty", x: 720, y: 700, robe: "#6e4a2f", sash: "#f2d16b" },
+    { name: "比武教頭雷震", role: "duel", x: 940, y: 820, robe: "#8c2b21", sash: "#2b2118" },
+    { name: "招募使小滿", role: "party", x: 1500, y: 820, robe: "#2e7d74", sash: "#f6ecd2" }
+  ],
+  spawns: [["riverbandit", 2080, 900], ["riverbandit", 2180, 1250], ["carp", 2000, 1350]],
+  shop: { gear: ["blade_river", "sword_river", "spear_river", "fist_river", "bow_river", "dart_river", "armor_river", "shoes_river"],
+    manuals: ["duanlang", "liuxing", "dushe", "fenjin", "luori", "mantian", "huichun", "houtuo"],
+    stones: ["enh3", "enh2", "wash_name", "st_atk", "st_crit", "luck_jade"] },
+  portals: { west: { to: "huaqing", x: 2220, y: 800, label: "華清池" }, east: { to: "huanghe", x: 180, y: 800, label: "黃河渡口" } }
+};
+MAP_DEFS.huanghe = {
+  name: "黃河渡口", lv: "Lv.20–25", route: 7, field: true,
+  ground: "#d9c08a", alt: "#cdb078", path: "#b89a62", accent: "#2e6e8a", tree: "#5a7a3a",
+  safe: { x: 120, y: 620, w: 540, h: 460 }, spawn: { x: 545, y: 850 },
+  sign: ["黃河渡口", "Lv.20–25 · 四鬼出沒"],
+  river: { y: 215, h: 250, bridgeX: 1080, bridgeW: 240 },
+  buildings: [
+    { x: 180, y: 650, w: 300, h: 190, sign: "渡口茶棚", roof: "#2e6e8a", roofDark: "#21506a", wall: "#f6ecd2" },
+    { x: 1850, y: 620, w: 330, h: 205, sign: "河神廟", roof: "#8c4a2f", roofDark: "#6e3822", wall: "#efe0bd" }
+  ],
+  stalls: [{ x: 520, y: 930, w: 120, h: 62, color: "#2e6e8a", label: "漁具" }],
+  trees: [[900, 1050, 44], [1450, 1250, 46], [2050, 1250, 44], [750, 1350, 42]],
+  rocks: [{ x: 1050, y: 850, r: 50 }, { x: 1600, y: 1050, r: 56 }, { x: 900, y: 600, r: 44 }],
+  npcs: [
+    { name: "渡口船家老黃", role: "guide", x: 400, y: 900, robe: "#2e6e8a", sash: "#f6ecd2" },
+    { name: "漁具商阿浪", role: "shop", x: 580, y: 1040, robe: "#3a7ca5", sash: "#f2d16b" },
+    { name: "鐵匠老錨", role: "smith", x: 465, y: 1085, robe: "#5d4a3a", sash: "#2e6e8a" },
+    { name: "馬車夫阿福", role: "carriage", x: 260, y: 1030, robe: "#7a4a2f", sash: "#f2d16b" },
+    { name: "懸賞榜", role: "bounty", x: 640, y: 740, robe: "#6e4a2f", sash: "#f2d16b" }
+  ],
+  spawns: [["riverbandit", 950, 700], ["riverbandit", 1350, 950], ["riverbandit", 1750, 1250],
+    ["carp", 1520, 640], ["carp", 1600, 750], ["carp", 2050, 1000], ["riverbandit", 900, 1250],
+    ["ghost", 1850, 900], ["ghost", 2050, 760], ["ghost", 1950, 1150], ["ghost", 1700, 950]],
+  shop: { gear: ["armor_river", "shoes_river", "blade_river", "bow_river"],
+    manuals: ["damo", "canghai", "duanlang", "luori"], stones: ["enh3", "wash_name", "st_elem", "luck_jade"] },
+  portals: { west: { to: "zhengzhou", x: 2220, y: 800, label: "鄭州" }, east: { to: "qinling", x: 180, y: 800, label: "秦陵" } }
+};
+MAP_DEFS.qinling = {
+  name: "秦陵", lv: "Lv.25–32", route: 8, field: true,
+  ground: "#9a948a", alt: "#8a8478", path: "#b8a888", accent: "#6e3822", tree: "#4a5a44",
+  safe: { x: 120, y: 560, w: 540, h: 480 }, spawn: { x: 400, y: 800 },
+  sign: ["秦陵", "Lv.25–32 · 小心機關"],
+  buildings: [
+    { x: 170, y: 600, w: 320, h: 200, sign: "守陵營", roof: "#6e3822", roofDark: "#54301c", wall: "#e9d9b8" },
+    { x: 1820, y: 260, w: 350, h: 220, sign: "地宮門", roof: "#4a4a5a", roofDark: "#34343f", wall: "#d8cbb0" }
+  ],
+  stalls: [{ x: 520, y: 900, w: 120, h: 62, color: "#6e3822", label: "古物" }],
+  trees: [[900, 320, 44], [1300, 1300, 46], [2050, 1200, 44], [760, 1400, 42]],
+  rocks: [{ x: 1080, y: 660, r: 54 }, { x: 1500, y: 1020, r: 58 }, { x: 900, y: 1100, r: 46 }, { x: 1750, y: 700, r: 50 }],
+  traps: [
+    { x: 1150, y: 800, r: 95, dmg: 55 }, { x: 1550, y: 650, r: 95, dmg: 65 },
+    { x: 1400, y: 1150, r: 100, dmg: 65 }, { x: 1900, y: 1000, r: 100, dmg: 75 }
+  ],
+  npcs: [
+    { name: "守陵人老秦", role: "guide", x: 400, y: 860, robe: "#6e3822", sash: "#f2d16b" },
+    { name: "古物商金三", role: "shop", x: 580, y: 1010, robe: "#8a6a2e", sash: "#f6ecd2" },
+    { name: "鐵匠石敢當", role: "smith", x: 465, y: 1055, robe: "#5d4a3a", sash: "#6e3822" },
+    { name: "馬車夫阿福", role: "carriage", x: 260, y: 1000, robe: "#7a4a2f", sash: "#f2d16b" },
+    { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
+  ],
+  spawns: [["qinshibing", 980, 500], ["qinshibing", 1350, 800], ["qinshibing", 1700, 1250],
+    ["qinbat", 1200, 1100], ["qinbat", 1950, 850], ["qincaster", 1550, 520], ["qincaster", 2050, 1300],
+    ["qinshibing", 2050, 560], ["xingtian", 1900, 1050]],
+  shop: { gear: ["blade_qin", "sword_qin", "spear_qin", "fist_qin", "bow_qin", "dart_qin", "armor_qin", "shoes_qin"],
+    manuals: ["kuanglong", "tianwai", "huima", "xianglong", "yishe", "kongque"],
+    stones: ["enh3", "wash_name", "st_atk", "st_crit", "st_elem"] },
+  portals: { west: { to: "huanghe", x: 2220, y: 800, label: "黃河渡口" }, east: { to: "longmen", x: 180, y: 800, label: "龍門" } }
+};
+MAP_DEFS.longmen = {
+  name: "龍門", lv: "Lv.32–40", route: 9, field: true,
+  ground: "#a8b8b0", alt: "#98a89e", path: "#c8b898", accent: "#8c2b21", tree: "#3a6e5a",
+  safe: { x: 120, y: 560, w: 540, h: 480 }, spawn: { x: 400, y: 800 },
+  sign: ["龍門", "Lv.32–40 · 矮人校尉"],
+  buildings: [
+    { x: 170, y: 600, w: 320, h: 200, sign: "龍門客棧", roof: "#8c2b21", roofDark: "#6e2118", wall: "#f6ecd2" },
+    { x: 1800, y: 250, w: 360, h: 225, sign: "奉先寺", roof: "#31556e", roofDark: "#23404f", wall: "#efe0bd" }
+  ],
+  stalls: [{ x: 520, y: 900, w: 120, h: 62, color: "#8c2b21", label: "珍寶" }],
+  trees: [[920, 330, 46], [1300, 1320, 44], [2080, 1220, 46], [760, 1420, 42]],
+  rocks: [{ x: 1080, y: 680, r: 52 }, { x: 1500, y: 1040, r: 56 }, { x: 900, y: 1120, r: 44 }],
+  pond: { x: 1700, y: 680, rx: 270, ry: 150 },
+  npcs: [
+    { name: "石窟守僧", role: "guide", x: 400, y: 860, robe: "#c97b2d", sash: "#8c2b21" },
+    { name: "珍寶商龍娘", role: "shop", x: 580, y: 1010, robe: "#8c2b21", sash: "#f6ecd2" },
+    { name: "鐵匠龍錘", role: "smith", x: 465, y: 1055, robe: "#5d4a3a", sash: "#8c2b21" },
+    { name: "馬車夫阿福", role: "carriage", x: 260, y: 1000, robe: "#7a4a2f", sash: "#f2d16b" },
+    { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
+  ],
+  spawns: [["longmenape", 1000, 520], ["longmenape", 1400, 1150], ["longmenbandit", 1250, 780],
+    ["longmenbandit", 1950, 980], ["waterdragon", 1700, 1050], ["waterdragon", 2050, 1350],
+    ["longmenape", 2050, 600], ["dwarf", 1900, 1100]],
+  shop: { gear: ["blade_longmen", "sword_longmen", "spear_longmen", "fist_longmen", "bow_longmen", "dart_longmen", "armor_longmen", "shoes_longmen"],
+    manuals: ["kuanglong", "tianwai", "huima", "xianglong", "yishe", "kongque", "damo", "canghai"],
+    stones: ["enh3", "wash_name", "st_atk", "st_crit", "st_elem", "luck_jade"] },
+  portals: { west: { to: "qinling", x: 2220, y: 800, label: "秦陵" } }
+};
+ROUTE_ZONES.push("zhengzhou", "huanghe", "qinling", "longmen");
+BOUNTY_DEFS.push(
+  { id: "river5", name: "黃河清匪", type: "riverbandit", need: 5, silver: 2600, exp: 2400, skill: 70, lv: "Lv.20+", zone: "huanghe", desc: "喺黃河渡口打倒水匪 5 個" },
+  { id: "carp4", name: "鯉精懸賞", type: "carp", need: 4, silver: 2800, exp: 2600, skill: 74, lv: "Lv.21+", zone: "huanghe", desc: "喺黃河渡口打倒鯉精 4 隻" },
+  { id: "ghost4", name: "黃河四鬼", type: "ghost", need: 4, silver: 6000, exp: 5200, skill: 130, lv: "Lv.23+", zone: "huanghe", desc: "打倒黃河四鬼（四隻頭目）" },
+  { id: "qin6", name: "兵俑鎮陵", type: "qinshibing", need: 6, silver: 4200, exp: 4200, skill: 105, lv: "Lv.25+", zone: "qinling", desc: "喺秦陵打倒兵俑 6 隻（小心機關）" },
+  { id: "xingtian1", name: "刑天懸賞", type: "xingtian", need: 1, silver: 9000, exp: 8000, skill: 180, lv: "Lv.29+", zone: "qinling", desc: "打倒頭目刑天" },
+  { id: "ape5", name: "石猿懸賞", type: "longmenape", need: 5, silver: 6500, exp: 6200, skill: 150, lv: "Lv.32+", zone: "longmen", desc: "喺龍門打倒石猿 5 隻" },
+  { id: "dwarf1", name: "矮人校尉", type: "dwarf", need: 1, silver: 14000, exp: 12000, skill: 260, lv: "Lv.35+", zone: "longmen", desc: "打倒頭目矮人校尉" },
+  { id: "hero2", name: "江湖緝兇", type: "hero", need: 2, silver: 5000, exp: 3600, skill: 110, lv: "Lv.20+", zone: "zhengzhou", desc: "開紅喺野外擊退江湖人 2 個（會加惡名，記得洗名）" }
+);
+
+
+// ===== M7 丙內容數據表（莫高窟／少林／開封／泰山／白馬寺／南戴河，Lv.40–60）=====
+// 必須喺 loadSave 之前定義，舊存檔先唔會俾 normalize 當未知物品刪走。
+Object.assign(GEAR_DEFS, {
+  blade_kaifeng: { name: "開封刀", slot: "weapon", wtype: "blade", icon: "汴", color: "#31556e", atk: 132, price: 72000, sell: 25200, lv: 42 },
+  blade_taishan: { name: "泰山刀", slot: "weapon", wtype: "blade", icon: "泰", color: "#5a6e4a", atk: 168, price: 115000, sell: 40250, lv: 50 },
+  blade_bohai: { name: "渤海刀", slot: "weapon", wtype: "blade", icon: "渤", color: "#2e6e8a", atk: 208, price: 175000, sell: 61250, lv: 57 },
+  sword_kaifeng: { name: "開封劍", slot: "weapon", wtype: "sword", icon: "汴", color: "#3a6e8a", atk: 130, price: 72000, sell: 25200, lv: 42 },
+  sword_taishan: { name: "泰山劍", slot: "weapon", wtype: "sword", icon: "泰", color: "#4a7a5a", atk: 165, price: 115000, sell: 40250, lv: 50 },
+  sword_bohai: { name: "渤海劍", slot: "weapon", wtype: "sword", icon: "渤", color: "#2e7d8a", atk: 205, price: 175000, sell: 61250, lv: 57 },
+  spear_kaifeng: { name: "開封槍", slot: "weapon", wtype: "spear", icon: "汴", color: "#6e5a42", atk: 136, price: 74000, sell: 25900, lv: 42 },
+  spear_taishan: { name: "泰山槍", slot: "weapon", wtype: "spear", icon: "泰", color: "#7a6a42", atk: 172, price: 118000, sell: 41300, lv: 50 },
+  spear_bohai: { name: "渤海槍", slot: "weapon", wtype: "spear", icon: "渤", color: "#3a6e7a", atk: 212, price: 178000, sell: 62300, lv: 57 },
+  fist_kaifeng: { name: "開封拳套", slot: "weapon", wtype: "fist", icon: "汴", color: "#a35f1f", atk: 126, price: 70000, sell: 24500, lv: 42 },
+  fist_taishan: { name: "泰山拳套", slot: "weapon", wtype: "fist", icon: "泰", color: "#8a5a2e", atk: 160, price: 112000, sell: 39200, lv: 50 },
+  fist_bohai: { name: "渤海拳套", slot: "weapon", wtype: "fist", icon: "渤", color: "#c9552e", atk: 200, price: 172000, sell: 60200, lv: 57 },
+  bow_kaifeng: { name: "開封弓", slot: "weapon", wtype: "bow", icon: "汴", color: "#4a6e4a", atk: 129, price: 72000, sell: 25200, lv: 42 },
+  bow_taishan: { name: "泰山弓", slot: "weapon", wtype: "bow", icon: "泰", color: "#38602c", atk: 164, price: 115000, sell: 40250, lv: 50 },
+  bow_bohai: { name: "渤海弓", slot: "weapon", wtype: "bow", icon: "渤", color: "#2e6e5a", atk: 204, price: 175000, sell: 61250, lv: 57 },
+  dart_kaifeng: { name: "開封鏢囊", slot: "weapon", wtype: "dart", icon: "汴", color: "#4a4a6e", atk: 127, price: 71000, sell: 24850, lv: 42 },
+  dart_taishan: { name: "泰山鏢囊", slot: "weapon", wtype: "dart", icon: "泰", color: "#5a4a6e", atk: 162, price: 113000, sell: 39550, lv: 50 },
+  dart_bohai: { name: "渤海鏢囊", slot: "weapon", wtype: "dart", icon: "渤", color: "#3a3a5e", atk: 202, price: 173000, sell: 60550, lv: 57 },
+  armor_kaifeng: { name: "開封府甲", slot: "armor", icon: "汴", color: "#31556e", def: 78, hp: 760, shield: 210, price: 68000, sell: 23800, lv: 42 },
+  armor_taishan: { name: "泰山封禪甲", slot: "armor", icon: "泰", color: "#5a6e4a", def: 96, hp: 980, shield: 270, price: 108000, sell: 37800, lv: 50 },
+  armor_bohai: { name: "渤海潮生甲", slot: "armor", icon: "渤", color: "#2e6e8a", def: 118, hp: 1280, shield: 350, price: 168000, sell: 58800, lv: 57 },
+  shoes_kaifeng: { name: "開封靴", slot: "shoes", icon: "汴", color: "#3a6e8a", speed: 0.25, def: 20, price: 42000, sell: 14700, lv: 42 },
+  shoes_taishan: { name: "泰山靴", slot: "shoes", icon: "泰", color: "#4a7a5a", speed: 0.28, def: 26, price: 68000, sell: 23800, lv: 50 },
+  shoes_bohai: { name: "渤海靴", slot: "shoes", icon: "渤", color: "#2e7d8a", speed: 0.31, def: 32, price: 105000, sell: 36750, lv: 57 }
+});
+SET_DEFS.push(
+  { id: "kaifeng", name: "開封府套", pieces: ["blade_kaifeng", "armor_kaifeng", "shoes_kaifeng"],
+    bonus2: { hp: 320, def: 14 }, bonus3: { atk: 42, crit: 0.05 },
+    desc2: "2 件：生命 +320、防禦 +14", desc3: "3 件：攻擊 +42、會心 +5%" },
+  { id: "taishan", name: "泰山封禪套", pieces: ["sword_taishan", "armor_taishan", "shoes_taishan"],
+    bonus2: { shield: 220, mp: 160 }, bonus3: { atk: 56, elem: 0.1 },
+    desc2: "2 件：護體 +220、內力 +160", desc3: "3 件：攻擊 +56、五行攻擊 +10%" },
+  { id: "bohai", name: "渤海潮生套", pieces: ["spear_bohai", "armor_bohai", "shoes_bohai"],
+    bonus2: { hp: 520, speed: 0.06 }, bonus3: { atk: 76, crit: 0.06, def: 20 },
+    desc2: "2 件：生命 +520、移速 +6%", desc3: "3 件：攻擊 +76、會心 +6%、防禦 +20" }
+);
+Object.assign(MAT_DEFS, {
+  st_atk2: { name: "逆根玉", icon: "逆", color: "#8c2b21", kind: "combine", stat: "atk", val: 14,
+    slots: ["weapon"], price: 2600, sell: 650, desc: "鑲武器：攻擊 +14。組合失敗玉會碎，裝備冇事。" },
+  st_crit2: { name: "快意玉", icon: "快", color: "#c9552e", kind: "combine", stat: "crit", val: 0.045,
+    slots: ["weapon"], price: 3200, sell: 800, desc: "鑲武器：會心 +4.5%。" },
+  st_elem2: { name: "五行寶玉", icon: "五", color: "#8a7a2e", kind: "combine", stat: "elem", val: 0.11,
+    slots: ["weapon"], price: 3600, sell: 900, desc: "鑲武器：五行攻擊 +11%（放五行招時生效）。" },
+  st_def2: { name: "玄玉精", icon: "玄", color: "#34343f", kind: "combine", stat: "def", val: 9,
+    slots: ["armor", "shoes"], price: 2400, sell: 600, desc: "鑲衣甲或鞋：防禦 +9。" },
+  st_hp2: { name: "長壽玉", icon: "壽", color: "#2e6e34", kind: "combine", stat: "hp", val: 150,
+    slots: ["armor"], price: 2600, sell: 650, desc: "鑲衣甲：生命 +150。" },
+  st_sh2: { name: "寒冰玉", icon: "冰", color: "#2e6e9a", kind: "combine", stat: "shield", val: 90,
+    slots: ["armor"], price: 2600, sell: 650, desc: "鑲衣甲：護體 +90。" },
+  heiji_token: { name: "黑姬令", icon: "姬", color: "#17141c", kind: "special", price: 0, sell: 3000,
+    desc: "黑姬使者身上嘅令牌，刻住「化境／極魔」四字。開封天機子見到會講多啲。" }
+});
+["st_atk2", "st_crit2", "st_elem2", "st_def2", "st_hp2", "st_sh2"].forEach(function (id) {
+  if (COMBINE_STONE_IDS.indexOf(id) < 0) COMBINE_STONE_IDS.push(id);
+});
+PASSIVE_DEFS.push(
+  { id: "guard2", name: "金剛不壞", icon: "剛", color: "#8a6a2e", desc: "每階防禦 +6", costs: [220, 380, 620] },
+  { id: "swift", name: "身法精進", icon: "身", color: "#2e7d74", desc: "每階移動速度 +3%", costs: [220, 380, 620] }
+);
+SKILL_DEFS.push(
+  { id: "wuhe", weapon: "internal", tier: 5, name: "五合歸元", icon: "合", color: "#c9a441", mp: 60, cd: 45,
+    price: 20000, lv: 35, fee: 8000, kind: "buff", element: "wuhe", dur: 25,
+    desc: "集齊金木水火土五線內功先買得：25 秒攻擊 +22%、防禦大增、持續回復，攻擊附五行剋一切（+20%）。要考演武。" }
+);
+Object.assign(MONSTER_TYPES, {
+  mogaoyao: { name: "莫高沙妖", lv: 35, hp: 4600, atk: 104, exp: 1900, silverMin: 480, silverMax: 740, aggroRange: 270, speed: 126, element: "earth", behavior: "caster", color: "sand", big: true, skill: 24 },
+  feitian: { name: "壁畫飛天", lv: 36, hp: 4200, atk: 110, exp: 2050, silverMin: 520, silverMax: 800, aggroRange: 300, speed: 168, element: "fire", behavior: "ranged", color: "feitian", big: true, skill: 25 },
+  feitianpuppet: { name: "飛天傀儡", lv: 37, hp: 5600, atk: 112, exp: 2250, silverMin: 560, silverMax: 860, aggroRange: 265, speed: 108, element: "metal", behavior: "melee", color: "bronze", big: true, skill: 26 },
+  heijishizhe: { name: "黑姬使者", lv: 38, hp: 11200, atk: 96, exp: 9500, silverMin: 6500, silverMax: 8500, aggroRange: 370, speed: 142, element: "fire", behavior: "boss", color: "heiji", humanoid: true, robe: "#17141c", big: true, skill: 85, boss: true },
+  muren: { name: "少林木人", lv: 39, hp: 6200, atk: 118, exp: 2400, silverMin: 600, silverMax: 920, aggroRange: 255, speed: 112, element: "wood", behavior: "melee", color: "puppet", big: true, skill: 28 },
+  luohan: { name: "羅漢銅人", lv: 40, hp: 7600, atk: 124, exp: 2650, silverMin: 660, silverMax: 1000, aggroRange: 270, speed: 118, element: "metal", behavior: "charger", color: "bronze", big: true, skill: 30 },
+  shandao_tiger: { name: "山道猛虎", lv: 41, hp: 6800, atk: 132, exp: 2850, silverMin: 700, silverMax: 1060, aggroRange: 305, speed: 172, element: "fire", behavior: "melee", color: "tiger", big: true, skill: 32 },
+  damoying: { name: "達摩影", lv: 42, hp: 18500, atk: 126, exp: 12500, silverMin: 8500, silverMax: 11000, aggroRange: 380, speed: 142, element: "earth", behavior: "boss", color: "damo", humanoid: true, robe: "#c97b2d", big: true, skill: 140, boss: true },
+  bianhe: { name: "汴河水妖", lv: 41, hp: 7000, atk: 128, exp: 2750, silverMin: 680, silverMax: 1040, aggroRange: 285, speed: 124, element: "water", behavior: "caster", color: "ghost", big: true, skill: 31 },
+  yeshi: { name: "夜市刀客", lv: 42, hp: 6400, atk: 136, exp: 2950, silverMin: 760, silverMax: 1150, aggroRange: 290, speed: 152, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, robe: "#4a3a5e", big: true, skill: 33 },
+  shiyuan: { name: "泰山石猿", lv: 45, hp: 9200, atk: 146, exp: 3400, silverMin: 850, silverMax: 1280, aggroRange: 270, speed: 128, element: "earth", behavior: "melee", color: "ape", big: true, skill: 38 },
+  yunhaiying: { name: "雲海鷹", lv: 46, hp: 7800, atk: 152, exp: 3600, silverMin: 880, silverMax: 1330, aggroRange: 320, speed: 186, element: "metal", behavior: "charger", color: "crow", big: true, skill: 40 },
+  fengchan: { name: "封禪祭司", lv: 47, hp: 8600, atk: 158, exp: 3900, silverMin: 960, silverMax: 1450, aggroRange: 300, speed: 116, element: "fire", behavior: "caster", color: "puppet", humanoid: true, robe: "#8c2b21", big: true, skill: 42 },
+  taishanjun: { name: "泰山君", lv: 48, hp: 26000, atk: 152, exp: 18000, silverMin: 12000, silverMax: 15500, aggroRange: 390, speed: 138, element: "earth", behavior: "boss", color: "xingtian", big: true, skill: 190, boss: true },
+  baima_puppet: { name: "白馬傀儡", lv: 49, hp: 10800, atk: 162, exp: 4200, silverMin: 1050, silverMax: 1580, aggroRange: 275, speed: 112, element: "earth", behavior: "melee", color: "bronze", big: true, skill: 45 },
+  zhongloubat: { name: "鐘樓蝠", lv: 50, hp: 9200, atk: 170, exp: 4500, silverMin: 1100, silverMax: 1650, aggroRange: 320, speed: 196, element: "water", behavior: "charger", color: "bat", big: true, skill: 48 },
+  foguang: { name: "佛光花妖", lv: 51, hp: 10200, atk: 176, exp: 4850, silverMin: 1180, silverMax: 1780, aggroRange: 305, speed: 122, element: "wood", behavior: "caster", color: "flower", big: true, skill: 50 },
+  baimashenju: { name: "白馬神駒", lv: 52, hp: 33000, atk: 168, exp: 24000, silverMin: 16000, silverMax: 20500, aggroRange: 400, speed: 178, element: "metal", behavior: "boss", color: "horse", big: true, skill: 240, boss: true },
+  haichaoxie: { name: "海潮蟹", lv: 53, hp: 13200, atk: 188, exp: 5400, silverMin: 1350, silverMax: 2020, aggroRange: 280, speed: 118, element: "water", behavior: "melee", color: "crab", big: true, skill: 56 },
+  yugang: { name: "漁港海盜", lv: 54, hp: 11800, atk: 196, exp: 5750, silverMin: 1480, silverMax: 2220, aggroRange: 300, speed: 156, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, robe: "#2e4a6e", big: true, skill: 60 },
+  zhenzhu: { name: "珍珠蚌精", lv: 55, hp: 14800, atk: 202, exp: 6200, silverMin: 1600, silverMax: 2400, aggroRange: 295, speed: 104, element: "water", behavior: "caster", color: "pearl", big: true, skill: 64 },
+  bohaijiaowang: { name: "渤海蛟王", lv: 57, hp: 46000, atk: 198, exp: 34000, silverMin: 23000, silverMax: 29500, aggroRange: 410, speed: 146, element: "water", behavior: "boss", color: "dragon", big: true, skill: 330, boss: true },
+  heijizhenshen: { name: "黑姬真身", lv: 58, hp: 50000, atk: 205, exp: 42000, silverMin: 30000, silverMax: 38000, aggroRange: 420, speed: 162, element: "fire", behavior: "boss", color: "heiji", humanoid: true, robe: "#17141c", big: true, skill: 400, boss: true },
+  heijiyingjiang: { name: "黑姬影將", lv: 45, hp: 18500, atk: 128, exp: 16000, silverMin: 10000, silverMax: 14000, aggroRange: 420, speed: 150, element: "fire", behavior: "boss", color: "heiji", humanoid: true, robe: "#241a2e", big: true, skill: 140, boss: true }
+});

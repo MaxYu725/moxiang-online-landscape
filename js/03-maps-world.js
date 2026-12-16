@@ -1,689 +1,20 @@
 
-function talkGuide(npc) {
-  var q = char.quest;
-  if (zone === "yumen") {
-    if (q.stage <= 12) {
-      var freeGear = { blade: "wood_sword", sword: "sword_wood", spear: "spear_wood",
-        fist: "fist_cloth", bow: "bow_basic", dart: "dart_basic" };
-      var opts = WEAPON_ORDER.map(function (wt) {
-        var gearId = freeGear[wt];
-        return { label: "揀" + WEAPON_TYPES[wt].name + "（免費試用）", fn: function () {
-          var oldGear = equippedGear(char, "weapon");
-          var oldName = oldGear ? gearDisplayName(oldGear) : null;
-          if (!char.gear.some(function (g) { return g.def === gearId; })) {
-            var g = makeGear(gearId); char.gear.push(g); char.equipped.weapon = g.uid;
-          } else {
-            var owned = char.gear.filter(function (g) { return g.def === gearId; })[0];
-            char.equipped.weapon = owned.uid;
-          }
-          char.quest.kills = 0;
-          setStage(13);
-          hudCache = ""; persist(); renderHud(); renderSkills();
-          pushChat("[任務] 第三章：已換" + WEAPON_TYPES[wt].name + "，技能頁一自動換招。" +
-            (oldName && oldGear.uid !== char.equipped.weapon
-              ? "舊武器《" + oldName + "》仲喺背包，開選單 → 背包撳「裝備」就換得返。" : "") +
-            "打倒沙蠍／刀客 3 隻。");
-          openDialogue("驛丞老馬",
-            "好，拎住把" + WEAPON_TYPES[wt].name + "。記住：換武器就換招式，技能頁一自動跟住；" +
-            (oldName && oldGear.uid !== char.equipped.weapon
-              ? "你之前把《" + oldName + "》冇唔見，仲喺背包，隨時開選單 → 背包撳「裝備」換返。" : "") +
-            "刀劍槍拳吃力量，弓暗器吃敏捷；用得多熟練升，傷害跟住升。去打 3 隻沙蠍或者刀客試手，安全區出面就係。",
-            [{ label: "去試手", fn: closeDialogue }]);
-        } };
-      });
-      opts.push({ label: "遲啲先", ghost: true, fn: closeDialogue });
-      openDialogue("驛丞老馬",
-        "里正叫你嚟？江湖冇職業，六種武器任揀：刀重、劍衡、槍長、拳快、弓暗器遠程。" +
-        "我送你一把基本武器試吓，六種任揀。換咗都唔會刪你舊武器，舊嗰把會留喺背包隨時換返。之後商店有得買更好嘅，秘籍食咗要考演武先放得出。",
-        opts);
-      return;
-    }
-    openDialogue("驛丞老馬", q.stage === 13
-      ? "沙蠍會衝鋒，見到頭上「!」就閃開；刀客識遠程，埋身打佢。打夠 3 隻就去月牙泉。"
-      : "玉門關風沙大。兵器商胡三有弓、暗器同內功秘籍，懸賞榜喺安全區東邊。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  if (zone === "mingsha") {
-    if (q.stage === 14) {
-      var st = skillState("jinzhong");
-      if (!st.manual) st.manual = true;
-      if (st.layer === 0) st.layer = 1;
-      syncLegacySkills(char);
-      setStage(15);
-      persist(); renderSkills();
-      pushChat("[任務] 阿月傳授《金鐘護體》1 層。撳技能頁切到第二頁，放一次試吓。");
-      openDialogue("守泉人阿月",
-        "月牙泉日頭有白鷺蘆葦精，夜晚換夜蝠月影狼，約三分鐘一輪。我傳你《金鐘護體》：護體上限加四成兼補滿，攻擊附金，金克木。" +
-        "切去技能頁二放一次俾我睇。其他內功——吐納、紅蓮火、雪燕水——商店有秘籍，食咗要考演武。",
-        [{ label: "試放金鐘護體", fn: closeDialogue }]);
-      return;
-    }
-    openDialogue("守泉人阿月", moonNight
-      ? "而家夜晚，夜蝠會衝鋒、月影狼血厚。泉邊安全區休息吓先。"
-      : "日頭蘆葦精識施法，企遠啲打或者暈住佢。藥材商蘇婆有火功秘籍。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  if (zone === "taer") {
-    openDialogue("知客僧慧明", q.stage === 16
-      ? "雪猿力大、傀儡施法、寒鴉遠程。塔爾寺開始有人開紅打江湖人——你未學開紅之前，唔好惹蒙面人。打夠 3 隻就去華清池。"
-      : "塔爾寺清淨地，安全區唔准動手。法器商有水功、金功秘籍。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  if (zone === "huaqing") {
-    openDialogue("行宮管事", q.stage === 17
-      ? "華清黃虎喺東邊溫泉一帶，頭目級：血厚、會衝鋒、殘血發狂。開金鐘、帶夠藥先去。打贏佢，小心有人埋伏。"
-      : q.stage === 18
-        ? "蒙面人未退！開紅先打得佢哋：選單 → 角色 → 開紅掣。打贏返蘭州向里正報喜。"
-        : "華清池溫泉養人，珍寶商玉娘有各武器頂級貨同第三招秘籍。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  openDialogue(npc.def.name, "江湖路遠，小心啲。", [{ label: "告辭", fn: closeDialogue }]);
-}
-function talkYanwu() {
-  var q = char.quest;
-  if (q.stage === 4) {
-    openDialogue("演武使秦教頭",
-      "學識旋風斬啦？好。記住江湖規矩：第一本書可以即買即用，但之後嘅招，食書只係 0 層，要入演武場考試先學得成。去沈掌櫃買《怒劈華山》（1000 文），食咗再嚟搵我登記。",
-      [{ label: "完成主線", fn: function () {
-          char.silver += 100;
-          char.potions += 2;
-          gainExp(60);
-          setStage(5);
-          sfx("quest");
-          pushChat("[任務] 第一條主線完成！");
-          renderHud();
-          openDialogue("演武使秦教頭", "呢 100 文同兩支金瘡藥攞去傍身。儲夠 1000 文就去買書，唔夠就接懸賞、打大呆呆同野狼。",
-            [{ label: "多謝教頭", fn: closeDialogue }]);
-        } }]);
-    return;
-  }
-  if (q.stage < 4) {
-    openDialogue("演武使秦教頭", "想考演武？先跟里正做完主線，買本《旋風斬》學識先。冇招式入場都係白打。",
-      [{ label: "知道啦", fn: closeDialogue }]);
-    return;
-  }
-  var record = "考試 " + char.exam.attempts + " 次" +
-    (char.exam.best ? "，最佳 " + formatTime(char.exam.best) : "") +
-    (char.exam.challengeWins ? "；挑戰勝場 " + char.exam.challengeWins + "，最佳 " + formatTime(char.exam.challengeBest) : "") + "。";
-  var pending = pendingExamSkills();
-  var opts = pending.map(function (def) {
-    var fee = examFeeFor(def.id);
-    var wrongWeapon = def.weapon !== "internal" && currentWeaponType(char) !== def.weapon;
-    return {
-      label: "考《" + def.name + "》" + (def.weapon === "internal" ? "（內功）" : "（" + WEAPON_TYPES[def.weapon].name + "招）") +
-        (fee === 0 ? " · 免費" : " · " + fee + " 文") + (wrongWeapon ? " · 要換" + WEAPON_TYPES[def.weapon].name : ""),
-      fn: function () { startExamForSkill(def.id); }
-    };
-  });
-   trueExamPending().forEach(function (wt) {
-var tdef = skillDef(TRUE_SKILL_OF[wt]);
-opts.push({ label: "考真招《真・" + tdef.name + "》（" + WEAPON_TYPES[wt].name + "）· 5000 文" +
-(currentWeaponType(char)!== wt? " · 要換" + WEAPON_TYPES[wt].name: ""),
-fn: function () { startTrueExam(wt);}});
-});
-opts.push({ label: "演武挑戰 · 免費（獎 500 文）", fn: function () { startExam(true);}});
-  opts.push({ label: "遲啲先", ghost: true, fn: closeDialogue });
-  openDialogue("演武使秦教頭",
-    (pending.length
-      ? "有 " + pending.length + " 本書等緊考：" + pending.map(function (d) { return "《" + d.name + "》"; }).join("、") +
-        "。規矩照舊：限時四波、唔准食藥、黑呆呆回滿。武器招要拎啱武器，內功唔限。"
-      : "冇書等考。買咗秘籍食咗係 0 層，返嚟搵我登記先放得出。想試身手就打挑戰模式。") + record,
-    opts);
-}
-function openBountyBoard(note) {
-  if (char.quest.stage === 7) {
-    setStage(8);
-    char.quest.kills = 0;
-    note = "里正叫你嚟睇榜？榜上三張任揀一張，接咗先計數。主線另外要打大呆呆 3 隻。";
-  }
-  var active = bountyDef(char.bounty.activeId);
-  var opts = [];
-  if (active && char.bounty.progress >= active.need) {
-    opts.push({ label: "交榜「" + active.name + "」· 領 " + active.silver + " 文", fn: handInBounty });
-  }
-  BOUNTY_DEFS.filter(function (b) {
-    return zone === "city" ? !b.zone : b.zone === zone;
-  }).forEach(function (b) {
-    var isActive = active && active.id === b.id;
-    opts.push({
-      label: (isActive ? "進行中 " : "接榜 ") + b.name + " " + b.lv + " · " +
-        (MAP_DEFS[b.zone || "wild"] ? MAP_DEFS[b.zone || "wild"].name : "") + " · " + b.silver + " 文／經驗 " +
-        b.exp + "／技能點 " + b.skill + "（有機會跌頭飾／飾物）",
-      disabled: !!active,
-      fn: function () { acceptBounty(b.id); }
-    });
-  });
-  if (active && char.bounty.progress < active.need) {
-    opts.push({ label: "放棄「" + active.name + "」", ghost: true, fn: function () {
-      char.bounty.activeId = null; char.bounty.progress = 0;
-      persist(); renderTracker();
-      openBountyBoard("已放棄懸賞，進度清零。可以再揀過。");
-    } });
-  }
-  opts.push({ label: "離開", ghost: true, fn: closeDialogue });
-  var text = (note ? note + " " : "") +
-    (active
-      ? "進行中：「" + active.name + "」" + active.desc + "（" + Math.min(char.bounty.progress, active.need) + "/" + active.need +
-        "），獎勵 " + active.silver + " 文、經驗 " + active.exp + "、技能點 " + active.skill + "。" +
-        (char.bounty.progress >= active.need ? "已經打夠，撳交榜領獎。" : "打夠返嚟交榜。")
-      : "呢度嘅榜任揀一張，完成交榜即刻可以再接，榜會刷新。邊個地圖嘅榜就去邊度打。");
-  openDialogue("懸賞榜", text, opts);
-}
-function acceptBounty(id) {
-  var b = bountyDef(id);
-  if (!b || char.bounty.activeId) return;
-  char.bounty.activeId = id;
-  char.bounty.progress = 0;
-  sfx("quest");
-  pushChat("[懸賞] 接咗「" + b.name + "」：" + b.desc + "。");
-  persist(); renderTracker();
-  openBountyBoard("接咗「" + b.name + "」。" + b.desc + "，目標喺" +
-    (MAP_DEFS[b.zone || "wild"] ? MAP_DEFS[b.zone || "wild"].name : "野外") +
-    "。獎勵 " + b.silver + " 文、經驗 " + b.exp + "、技能點 " + b.skill +
-    "，另有機會跌合等級頭飾／飾物。打夠返任何懸賞榜交榜。");
-}
-function handInBounty() {
-  var b = bountyDef(char.bounty.activeId);
-  if (!b || char.bounty.progress < b.need) return;
-  char.silver += b.silver;
-  char.skillPoints += b.skill;
-   var bountyLv = parseInt((b.lv.match(/\d+/) || ["1"])[0], 10);
-var bountyStone = bountyLv >= 18? "enh3": bountyLv >= 11? "enh2": "enh1";
-  addMat(bountyStone, 1);
-  var bountyStone2 = Math.random() < 0.35
-    ? COMBINE_STONE_IDS[Math.floor(Math.random() * COMBINE_STONE_IDS.length)] : null;
-  if (bountyStone2) addMat(bountyStone2, 1);
-  var bountyGear = null;
-  if (Math.random() < (b.need === 1 ? 0.6 : 0.25)) {
-    var bSlot = Math.random() < 0.5 ? "head" : "trinket";
-    bountyGear = mx15GiveGear(char, mx15GearForLevel(bSlot, Math.max(5, bountyLv)), 0) ||
-      mx15GiveGear(char, mx15GearForLevel(bSlot === "head" ? "trinket" : "head", Math.max(5, bountyLv)), 0);
-  }
-  char.bounty.completions[b.id] = (char.bounty.completions[b.id] || 0) + 1;
-  char.bounty.activeId = null;
-  char.bounty.progress = 0;
-  gainExp(b.exp);
-  sfx("coin");
-  pushChat("[懸賞] 「" + b.name + "」完成，得到 " + b.silver + " 文、經驗 " + b.exp + "、技能點 " + b.skill +
-    "、" + MAT_DEFS[bountyStone].name + " ×1" +
-    (bountyStone2 ? "、" + MAT_DEFS[bountyStone2].name + " ×1" : "") +
-    (bountyGear ? "、" + GEAR_DEFS[bountyGear.def].name + "（入背包）" : "") + "。");
-  if (bountyGear) showToast("懸賞獎勵：" + GEAR_DEFS[bountyGear.def].name + " 入咗背包", 3800);
-  persist(); renderHud(); renderTracker();
-  openBountyBoard("交榜完成，獎勵收好。榜已刷新，可以再接。");
-}
-function openShop(note) { openGenericShop("書籍商人沈掌櫃", note); }
-function buyManual() {
-  if (char.learnedWhirl) { openShop("你已經學識旋風斬啦。"); return; }
-  if (char.silver < MANUAL_PRICE) {
-    sfx("hurt");
-    openShop("銀兩唔夠，秘籍要 " + MANUAL_PRICE + " 文，你得 " + char.silver + " 文。唔使急：跟主線打 5 隻小呆呆向里正交任務有 300 文，夠買呢本書；之後打怪同懸賞都有銀兩。");
-    return;
-  }
-  char.silver -= MANUAL_PRICE;
-  var wst = skillState("whirl");
-  wst.manual = true; wst.layer = 1; wst.exp = 0;
-  syncLegacySkills(char);
-  if (char.quest.stage === 3) setStage(4);
-  sfx("level");
-  pushChat("[系統] 學識《旋風斬》1 層！出城撳技能格一就放得出。");
-  showToast("學識旋風斬 1 層！", 3200);
-  persist(); renderHud(); renderSkills();
-  openShop("好眼光！《旋風斬》即刻學識，出城撳右邊「旋」掣就放得出。");
-}
-function buyFuryManual() {
-  if (char.furyManual) { openShop("你已經食咗《怒劈華山》，去考演武啦。"); return; }
-  if (char.silver < FURY_PRICE) {
-    sfx("hurt");
-    openShop("銀兩唔夠，《怒劈華山》要 " + FURY_PRICE + " 文，你得 " + char.silver +
-      " 文。接懸賞、打大呆呆同野狼儲吓先。");
-    return;
-  }
-  char.silver -= FURY_PRICE;
-  var fst = skillState("fury");
-  fst.manual = true; fst.layer = 0; fst.exp = 0;
-  syncLegacySkills(char);
-  sfx("level");
-  pushChat("[系統] 食咗《怒劈華山》秘籍，而家 0 層：記得口訣，但放唔出。要去秦教頭考演武。");
-  showToast("《怒劈華山》0 層 · 去考演武", 3600);
-  persist(); renderHud(); renderSkills(); renderTracker();
-  openShop("書你食咗啦，不過講明：0 層放唔出，撳「怒」掣都只會提你去考試。去振威武館搵秦教頭登記演武。");
-}
-function buyPotion() {
-  if (char.silver < POTION_PRICE) {
-    sfx("hurt");
-    openShop("銀兩唔夠，金瘡藥要 " + POTION_PRICE + " 文。");
-    return;
-  }
-  char.silver -= POTION_PRICE;
-  char.potions++;
-  sfx("coin");
-  persist(); renderHud(); renderSkills();
-  openShop("金瘡藥一支，收好。打怪嗰陣撳技能格三或者 Q。演武場入面唔准食。");
-}
-function buyMpPotion() {
-  if (char.silver < MP_POTION_PRICE) {
-    sfx("hurt");
-    openShop("銀兩唔夠，回氣丹要 " + MP_POTION_PRICE + " 文。");
-    return;
-  }
-  char.silver -= MP_POTION_PRICE;
-  char.potionsMp++;
-  sfx("coin");
-  persist(); renderHud(); renderSkills();
-  openShop("回氣丹一支，收好。內力唔夠撳技能格四或者 E。演武場入面唔准食。");
-}
-function buyGear(defId) {
-  var def = GEAR_DEFS[defId];
-  if (!def || char.gear.some(function (g) { return g.def === defId; })) { openShop("呢件你已經有啦。"); return; }
-  if (char.gear.length >= 30) { openShop("背包裝備滿咗，先賣走啲唔用嘅。"); return; }
-  if (char.silver < def.price) {
-    sfx("hurt");
-    openShop("銀兩唔夠，" + def.name + "要 " + def.price + " 文，你得 " + char.silver + " 文。");
-    return;
-  }
-  var oldGear = equippedGear(char, def.slot);
-  char.silver -= def.price;
-  var g = makeGear(defId);
-  char.gear.push(g);
-  char.equipped[def.slot] = g.uid;
-  sfx("coin");
-  pushChat("[背包] 買咗" + def.name + "並即刻裝備（" + gearDesc(def) + "）。" +
-    (oldGear ? "舊裝備《" + gearDisplayName(oldGear) + "》仲喺背包，隨時換得返。" : ""));
-  hudCache = "";
-  persist(); renderHud(); renderSkills();
-  openShop(def.name + "買好，已經幫你裝備咗。" + gearDesc(def) + "。" +
-    (oldGear ? "舊裝備《" + gearDisplayName(oldGear) + "》仲喺背包，唔會唔見，開背包撳「裝備」就換得返。" : ""));
-}
-function sellAllUnequipped(confirmed) {
-  var sellable = char.gear.filter(function (g) { return char.equipped[GEAR_DEFS[g.def].slot] !== g.uid; });
-  if (!sellable.length) { openShop("冇未裝備裝備可賣。"); return; }
-  var total = sellable.reduce(function (sum, g) { return sum + gearSellValue(g); }, 0);
-  if (!confirmed) {
-    openDialogue("書籍商人沈掌櫃",
-      "真係賣走全部 " + sellable.length + " 件未裝備裝備？包括：" +
-      sellable.slice(0, 8).map(function (g) { return "《" + gearDisplayName(g) + "》"; }).join("、") +
-      (sellable.length > 8 ? " 等" : "") +
-      "。賣咗就冇得換返，合共 +" + total + " 文。",
-      [{ label: "確認賣走 " + sellable.length + " 件 · +" + total + " 文",
-         fn: function () { sellAllUnequipped(true); } },
-       { label: "唔賣，留返換武器", ghost: true, fn: function () { openShop("好，裝備留返喺背包。"); } }]);
-    return;
-  }
-  char.gear = char.gear.filter(function (g) { return char.equipped[GEAR_DEFS[g.def].slot] === g.uid; });
-  char.silver += total;
-  sfx("coin");
-  pushChat("[背包] 賣走 " + sellable.length + " 件未裝備裝備，得到 " + total + " 文。");
-  persist(); renderHud();
-  openShop("收好，賣裝備得 " + total + " 文。");
-}
-
-els.talkBtn.addEventListener("click", function () {
-  if (nearNpc) talkTo(nearNpc);
-});
-els.chatBtn.addEventListener("click", function () {
-  chatOpen = !chatOpen;
-  document.body.classList.toggle("chat-open", chatOpen);
-  els.chatBox.classList.toggle("hidden", !chatOpen);
-  els.chatBtn.setAttribute("aria-expanded", String(chatOpen));
-  els.chatBtn.setAttribute("aria-label", chatOpen ? "收起聊天" : "展開聊天");
-  renderChat();
-});
-
-// ---------- 演武場 ----------
-function startExam(challenge) {
-  if (!char || dead || zone === "arena") return;
-  if (!challenge) { startExamForSkill("fury"); return; }
-  var fee = 0;
-  if (char.silver < fee) {
-    sfx("hurt");
-    openDialogue("演武使秦教頭",
-      "考試費要 " + fee + " 文，你得 " + char.silver + " 文，唔夠。去接懸賞或者打大呆呆儲夠再嚟，唔好賒數。",
-      [{ label: "儲夠再嚟", fn: closeDialogue }]);
-    return;
-  }
-  char.silver -= fee;
-  char.exam.attempts++;
-  closeDialogue();
-  setPanel(false);
-  wildMonsters = monsters;
-  monsters = [];
-  zone = "arena";
-  player.x = 1200; player.y = 1000; player.facing = "up";
-  unstuckPlayer();
-  var d = derived(char);
-  char.hp = d.maxHp; char.shield = d.maxSh; char.mp = d.maxMp;
-  examState = {
-    challenge: !!challenge, skillId: null, wave: 0, totalWaves: 4,
-    timeLeft: challenge ? 120 : 150, elapsed: 0, finished: false, fee: fee
-  };
-  clearTarget(); autoAtk = false; sitting = false;
-  whirlCd = 0; furyCd = 0; portalCd = 2;
-  cam.snapped = false;
-  sfx("gong");
-  pushChat("[演武] " + (challenge ? "挑戰模式" : "考試") + "開始：限時 " +
-    formatTime(examState.timeLeft) + "，四波呆呆，唔准食藥。黑呆呆回滿，其他色回四成。");
-  spawnExamWave(1);
-  persist(); renderAll(); layout();
-}
-function spawnExamWave(wave) {
-  if (!examState) return;
-  examState.wave = wave;
-  var hard = examState.challenge;
-  var id = wave * 100;
-  var specs = [];
-  if (wave === 1) {
-    specs = [
-      ["small", "green", "綠呆呆", 820, 700], ["small", "green", "綠呆呆", 1580, 700],
-      ["small", "green", "綠呆呆", 980, 520], ["small", "green", "綠呆呆", 1420, 520]
-    ];
-  } else if (wave === 2) {
-    specs = [
-      ["small", "purple", "紫呆呆", 760, 640], ["small", "purple", "紫呆呆", 1640, 640],
-      ["small", "purple", "紫呆呆", 1200, 470], ["small", "black", "黑呆呆", 1200, 790]
-    ];
-  } else if (wave === 3) {
-    specs = [
-      ["big", "red", "紅大呆呆", 780, 600], ["big", "red", "紅大呆呆", 1620, 600],
-      ["small", "blue", "藍呆呆", 1020, 800], ["small", "blue", "藍呆呆", 1380, 800],
-      ["small", "black", "黑呆呆", 1200, 470]
-    ];
-  } else {
-    specs = [
-      ["big", "gold", "演武大呆呆", 1200, 580],
-      ["small", "purple", "紫呆呆", 820, 780], ["small", "purple", "紫呆呆", 1580, 780],
-      ["small", "black", "黑呆呆", 1200, 920]
-    ];
-  }
-  monsters = specs.map(function (sp) {
-    var big = sp[0] === "big";
-    var hp = sp[1] === "gold" ? 560 : big ? 300 : sp[1] === "black" ? 150 : sp[1] === "purple" ? 145 : sp[1] === "blue" ? 135 : 95;
-    var atk = sp[1] === "gold" ? 25 : big ? 20 : sp[1] === "purple" ? 13 : 11;
-    if (hard) { hp = Math.round(hp * 1.35); atk = Math.round(atk * 1.22); }
-     var examDef = examState.skillId? skillDef(examState.skillId): null;
-if (examState.trueWeapon) { hp = Math.round(hp * 3.4); atk = Math.round(atk * 2.1);}
-if (examDef) {
-      var tierMult = [0, 0.85, 1.05, 1.3, 1.62, 1.98][examDef.tier] || 1;
-      hp = Math.round(hp * tierMult);
-      atk = Math.round(atk * (0.9 + examDef.tier * 0.12));
-    }
-    return monster(id++, sp[0], sp[3], sp[4], {
-      name: sp[2], color: sp[1], big: big,
-       lv: examState.trueWeapon? 34: sp[1] === "gold"? 10: big? 8: 6,
-      hp: hp, atk: atk, exp: 0, arena: true, aggro: true,
-      restore: sp[1] === "black" ? 1 : 0.4,
-      speed: big ? 98 : 116, aggroRange: 9999
-    });
-  });
-  clearTarget();
-  sfx("gong");
-  showToast("演武第 " + wave + " 波" + (wave === 4 ? " · 演武大呆呆出場" : ""), 2600);
-  pushChat("[演武] 第 " + wave + "/" + examState.totalWaves + " 波開始。");
-  renderTracker(); renderTarget();
-}
-function checkExamWave() {
-  if (!examState || examState.finished || zone !== "arena") return;
-  if (monsters.some(function (m) { return !m.dead; })) { renderTracker(); return; }
-  if (examState.wave >= examState.totalWaves) {
-    finishExam(true, "clear");
-  } else {
-    spawnExamWave(examState.wave + 1);
-  }
-}
-function finishExam(passed, reason) {
-  if (!examState || examState.finished) return;
-  examState.finished = true;
-  examState.passed = !!passed;
-  var challenge = examState.challenge;
-  var elapsed = examState.elapsed;
-  var title, text;
-  autoAtk = false; sitting = false; clearTarget();
-  if (passed) {
-    if (challenge) {
-      char.silver += 500;
-      char.skillPoints += 25;
-      char.exam.challengeWins++;
-      if (!char.exam.challengeBest || elapsed < char.exam.challengeBest) char.exam.challengeBest = Math.round(elapsed);
-      title = "演武挑戰通過";
-      text = "四波全清，用時 " + formatTime(elapsed) + "。獎勵 500 文、技能點 25。" +
-        "最佳挑戰時間 " + formatTime(char.exam.challengeBest) + "。";
-      pushChat("[演武] 挑戰通過，用時 " + formatTime(elapsed) + "，得到 500 文、技能點 25。");
-    } else if (examState.trueWeapon) {
-var twt = examState.trueWeapon;
-var tdef2 = skillDef(TRUE_SKILL_OF[twt]);
-m7().trueSkills[twt] = true;
-m7().trueManuals[twt] = true;
-if (!char.exam.best || elapsed < char.exam.best) char.exam.best = Math.round(elapsed);
-title = "真招學成";
-text = "四波全清，用時 " + formatTime(elapsed) + "。《真・" + tdef2.name + "》學成：同一格，傷害 +45%、距離更遠、段數更多，層數照練。";
-pushChat("[真招] 《真・" + tdef2.name + "》學成！第五招已經係真招，同一格放得出。");
-} else {
-var sid = examState.skillId || "fury";
-      var sdef = skillDef(sid);
-      var st = skillState(sid);
-      st.layer = Math.max(1, st.layer);
-      syncLegacySkills(char);
-      char.exam.passed = true;
-      if (!char.exam.best || elapsed < char.exam.best) char.exam.best = Math.round(elapsed);
-      if (sid === "fury" && char.quest.stage === 5) char.quest.stage = 6;
-      title = "演武通過";
-      text = "四波全清，用時 " + formatTime(elapsed) + "。《" + sdef.name + "》正式學成，升為 1 層。" +
-        sdef.desc.replace(/要考演武。?$/, "") +
-        (sid === "fury" ? " 返去向里正周伯報喜啦。" : " 換啱武器，技能頁就放得出。");
-      pushChat("[演武] 考試通過！《" + sdef.name + "》1 層，用時 " + formatTime(elapsed) + "。");
-    }
-    sfx("level");
-  } else {
-    var reasonText = reason === "timeout" ? "時間到，未清晒四波。" :
-      reason === "death" ? "你喺場入面倒下咗。" :
-      reason === "abandon" ? "你離場棄權。" : "未通過。";
-    title = challenge ? "演武挑戰失敗" : "演武未通過";
-    text = reasonText + "用時 " + formatTime(elapsed) + "，打到第 " + examState.wave + " 波。" +
-      (challenge ? "挑戰唔收費，休息好再嚟。" :
-         examState.fee > 0? "今次考試費 " + examState.fee + " 文已扣。再考要再交 " +
-(examState.trueWeapon? 5000: examState.skillId? examFeeFor(examState.skillId): EXAM_RETRY_FEE) + " 文。":
-          "第一次考試免費。再考要交 " + (examState.skillId ? examFeeFor(examState.skillId) : EXAM_RETRY_FEE) + " 文。") +
-      "記住：黑呆呆回滿，其他色回四成；群攻清群，普攻補刀，唔好浪費內力。";
-    pushChat("[演武] " + title + "：" + reasonText);
-    sfx("die");
-  }
-  var d = derived(char);
-  if (passed || reason !== "death") {
-    char.hp = Math.max(char.hp, d.maxHp * 0.5);
-  } else {
-    char.hp = d.maxHp * 0.5;
-  }
-  char.shield = Math.max(char.shield, d.maxSh * 0.5);
-  char.mp = Math.max(char.mp, d.maxMp * 0.5);
-  $("examResultTitle").textContent = title;
-  $("examResultText").textContent = text;
-  persist(); renderAll(); layout();
-}
-function returnFromExam() {
-  if (wildMonsters) monsters = wildMonsters;
-  zoneMonsters.city = zoneMonsters.city || monsters;
-  wildMonsters = null;
-  examState = null;
-  zone = "city";
-  player.x = ARENA_EXIT.x; player.y = ARENA_EXIT.y; player.facing = "up";
-  unstuckPlayer();
-  dead = false; sitting = false; autoAtk = false;
-  clearTarget();
-  cam.snapped = false; portalCd = 1;
-  persist(); renderAll(); layout();
-  showToast("返到蘭州城 · 振威武館", 2400);
-}
-$("examReturnBtn").addEventListener("click", function () {
-  sfx("click");
-  returnFromExam();
-});
-
-// ---------- combat ----------
-function isJianghuPerson(m) {
-  return !!(m && !m.duelist && (m.hero || m.type === "jianghu" || m.behavior === "human"));
-}
-function canAutoSelect(m) { return !!(m && !m.dead && !isJianghuPerson(m)); }
-var manualTarget = false;
-function clearTarget() {
-  if (target) target.isTarget = false;
-  target = null; manualTarget = false;
-  renderTarget();
-}
-function lockTarget(m, manual) {
-  var keepManual = !!(m && m === target && manualTarget);
-  if (target) target.isTarget = false;
-  target = m; manualTarget = !!manual || keepManual;
-  if (m) m.isTarget = true;
-  renderTarget();
-}
-function nearestMonster(range) {
-  var best = null, bestD = range;
-  monsters.forEach(function (m) {
-    if (!canAutoSelect(m)) return; // 江湖人永不自動選擇，開紅後都要玩家自己點選
-    var d = Math.hypot(m.x - player.x, m.y - player.y);
-    if (d < bestD) { bestD = d; best = m; }
-  });
-  return best;
-}
-// 自動選怪優先：主線任務目標 > 懸賞目標 > 最近怪獸。江湖人永不入選（開紅都一樣，要自己點）。
-function questTargetTypes() {
-  var main = [];
-  if (!char) return { main: main, bounty: [] };
-  var st = char.quest.stage;
-  if (st < 20) {
-    main = { 1: ["small"], 8: ["big"], 13: ["scorpion", "bandit"],
-      16: ["snowape", "puppet", "crow"], 17: ["tiger"] }[st] || [];
-  } else if (typeof m7 === "function" && m7().ch6 >= 1 && m7().ch6 <= 15) {
-    main = { 2: ["mogaoyao", "feitian", "feitianpuppet"], 3: ["heijishizhe"],
-      5: ["muren", "luohan", "shandao_tiger"], 6: ["damoying"],
-      9: ["shiyuan", "yunhaiying", "fengchan"], 10: ["taishanjun"],
-      11: ["baima_puppet", "zhongloubat", "foguang"], 12: ["baimashenju"],
-      13: ["haichaoxie", "yugang", "zhenzhu"], 14: ["heijizhenshen"] }[m7().ch6] || [];
-  } else if (typeof m6 === "function") {
-    main = { 4: ["riverbandit", "carp"], 5: ["ghost"],
-      6: ["qinshibing", "qincaster", "qinbat"], 7: ["xingtian"],
-      8: ["longmenape", "longmenbandit", "waterdragon"], 9: ["dwarf"] }[m6().ch5] || [];
-  }
-  var b = bountyDef(char.bounty.activeId), bounty = [];
-  if (b && char.bounty.progress < b.need && b.type !== "hero" && b.type !== "jianghu")
-    bounty = [b.type];
-  return { main: main, bounty: bounty };
-}
-function questTargetRank(m) {
-  var q = questTargetTypes();
-  if (q.main.indexOf(m.type) >= 0) return 0;
-  if (q.bounty.indexOf(m.type) >= 0) return 1;
-  return 2;
-}
-// 由 (x,y) 揀：任務目標（questRange 內）優先，其次最近（nearRange 內）。
-// opts.ordinaryOnly = 自動戰鬥用，連頭目都唔揀（頭目人手打）。
-function pickAutoTargetFrom(x, y, questRange, nearRange, opts) {
-  opts = opts || {};
-  var best = null, bestRank = 3, bestD = Infinity;
-  monsters.forEach(function (m) {
-    if (!canAutoSelect(m)) return;
-    if (opts.ordinaryOnly && m.boss) return;
-    if (opts.filter && !opts.filter(m)) return;
-    var d = Math.hypot(m.x - x, m.y - y), rank = questTargetRank(m);
-    var limit = rank < 2 ? questRange : nearRange;
-    if (d > limit) return;
-    if (rank < bestRank || (rank === bestRank && d < bestD)) {
-      best = m; bestRank = rank; bestD = d;
-    }
-  });
-  return best;
-}
-function pickAutoTarget(questRange, nearRange, opts) {
-  return pickAutoTargetFrom(player.x, player.y, questRange, nearRange, opts);
-}
-function faceToward(x, y) {
-  var dx = x - player.x, dy = y - player.y;
-  player.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
-  return Math.atan2(dy, dx);
-}
-function addFloater(x, y, text, color, size) {
-  if (!settings.damageNumbers) return;
-  floaters.push({ x: x + (Math.random() - 0.5) * 22, y: y, text: text, color: color,
-    life: 0, max: 0.95, size: size || 21 });
-}
-function pressAttack() {
-  if (!char || dead || panelOpen || dlgOpen || screen !== "game") return;
-  if (examState && examState.finished) return;
-  ensureAudio();
-  if (isSafeHere()) {
-    showToast(zoneDisplayName(zone) + "唔可以攻擊，行出安全區先打得。", 2600);
-    if (settings.vibration && navigator.vibrate) navigator.vibrate(18);
-    return;
-  }
-  if (target && !target.dead && isJianghuPerson(target) && !char.pkMode) {
-    autoAtk = false;
-    showToast(target.name + "係江湖人，未開紅唔會打佢。要打先開紅，再自己點選佢。", 3400);
-    return;
-  }
-  sitting = false; renderSkills();
-  if (!target || target.dead) {
-    var m = pickAutoTarget(650, 420);
-    if (!m) { showToast("附近冇怪，行近啲再撳普攻（江湖人唔會自動鎖定）"); return; }
-    lockTarget(m);
-  }
-  autoAtk = true;
-  tryAttackHit();
-}
-function tryAttackHit() {
-  if (!target || target.dead || atkCd > 0 || dead) return;
-  var wt = currentWeaponType(char);
-  var wdef = WEAPON_TYPES[wt];
-  var dist = Math.hypot(target.x - player.x, target.y - player.y);
-  if (dist > wdef.range) return;
-  var d = derived(char);
-  atkAngle = faceToward(target.x, target.y);
-  atkAnim = 0.24;
-  atkCd = Math.max(0.3, (0.56 - char.stats.agi * 0.004) * wdef.cd);
-  var mult = [1, 1.12, 1.55][combo];
-  effects.push({ kind: "slash", x: player.x, y: player.y - 34, angle: atkAngle, combo: combo, life: 0, max: 0.22 });
-  sfx("swing");
-  gainWeaponProf(wt, 1);
-  var raw = d.atk * mult * (0.92 + Math.random() * 0.16);
-  var opts = { element: activeElement() };
-  if (wdef.proj) {
-    spawnProjectile(player.x, player.y - 36, target, raw,
-      { element: opts.element, color: wt === "bow" ? "#e8d8a8" : "#b8c8d8" });
-    if (combo === 2) {
-      // 第三下雙發／穿透：多一支打附近第二隻
-      var others = monsters.filter(function (o) {
-        return o !== target && canAutoSelect(o) && Math.hypot(o.x - target.x, o.y - target.y) < 220;
-      });
-      spawnProjectile(player.x, player.y - 36, others[0] || target, raw * 0.6,
-        { element: opts.element, color: "#f2d16b", delay: 0.1 });
-    }
-  } else {
-    damageMonster(target, raw, combo === 2 && (wt === "blade" || wt === "spear"),
-      { element: opts.element, knock: combo === 2 && wt === "fist" ? 70 : 0 });
-    if (combo === 2 && wt === "sword" && !target.dead) {
-      damageMonster(target, raw * 0.55, false, opts);
-    }
-  }
-  combo = (combo + 1) % 3;
-  comboTimer = 1.7;
-}
-function damageMonster(m, raw, aoe, opts) {
-  if (m.dead) return;
-  opts = opts || {};
-  if ((m.type === "jianghu" || m.hero) && !m.duelist && !char.pkMode) {
-    addFloater(m.x, m.y - 110, "要開紅先打得", "#ffb3a8", 20);
-    showToast(m.name + "係白名江湖人，要開紅先打得（選單 → 角色 → 開紅），殺咗加惡名", 3400);
-    return;
-  }
-  var elMult = elementMult(opts.element, m.element);
 var lifestealRate = (char.m7 && char.m7.faction === "jimo")? 0.04: 0;
   var dNow = derived(char);
   var crit = Math.random() < 0.06 + profLv(char, currentWeaponType(char)) * 0.002 + (dNow.crit || 0);
   var elemBonus = opts.element ? 1 + (dNow.elemBonus || 0) : 1;
   var dmg = Math.max(1, Math.round(raw * elMult * elemBonus * (crit ? 1.55 : 1)));
+  // batch3b-30 等級壓制：越級打怪唔入肉（演武/比武/切磋豁免）
+  if (zone !== "arena" && !m.duelist && !m.spar) {
+    var mx30Diff = (m.lv || 0) - (char ? char.level : 0);
+    if (mx30Diff > 0) {
+      dmg = Math.max(1, Math.round(dmg * mx30OutMult(m.lv)));
+      if (mx30Diff >= 5 && (!m.mx30HintAt || Date.now() - m.mx30HintAt > 6000)) {
+        m.mx30HintAt = Date.now();
+        addFloater(m.x, m.y - 150, "等級壓制 · 高你 " + mx30Diff + " 級", "#ffb3a8", 19);
+      }
+    }
+  }
   // 五行護盾（試煉塔頭目層／江湖 BOSS）：要用剋制屬性打先破得，
   // 其他屬性同無屬性普攻只剩四分一傷；破盾後有一段脆弱期
   if (m.mx16Shield > 0) {
@@ -710,7 +41,13 @@ var dSteal = derived(char);
 char.hp = Math.min(dSteal.maxHp, char.hp + dmg * lifestealRate);
 }
 m.flash = 0.18;
+  m.mxLeanT = 0.22;
+  m.mxLeanAng = Math.atan2(m.y - (opts.fromY != null ? opts.fromY : player.y),
+    m.x - (opts.fromX != null ? opts.fromX : player.x));
+  if (opts.fxColor) mxFxImpact(m, opts.fxColor, !!opts.fxBig, opts);
   m.aggro = true;
+  m.mxReturn = false; // 歸位途中俾人打即返身追（玩家主動再開戰）
+  mx32TouchCombat(m, 4); // 拖打承諾：持續打中就唔會脫戰歸位
   addFloater(m.x, m.y - (m.big || m.type === "wolf" ? 108 : 82),
     (crit ? "會心！ " : "") + dmg + (elMult > 1 ? " 相剋" : elMult < 1 ? " 被剋" : ""),
     crit ? "#ffd94a" : elMult > 1 ? "#ff9a3d" : elMult < 1 ? "#9ab8d8" : "#ffffff",
@@ -720,7 +57,8 @@ m.flash = 0.18;
     m.dots.push({ kind: opts.dot, t: 4, tick: 0, dps: Math.max(4, dmg * 0.16) });
   }
   if (opts.slow) m.slow = Math.max(m.slow || 0, opts.slow);
-  var dx = m.x - player.x, dy = m.y - player.y, len = Math.hypot(dx, dy) || 1;
+  var dx = m.x - (opts.fromX != null ? opts.fromX : player.x),
+    dy = m.y - (opts.fromY != null ? opts.fromY : player.y), len = Math.hypot(dx, dy) || 1;
   var kb = 11 + (opts.knock || 0);
   var kx = m.x + dx / len * kb, ky = m.y + dy / len * kb;
   if (!collides(kx, ky, 14, zone) && !isSafeHere(zone, kx, ky)) { m.x = kx; m.y = ky; }
@@ -740,7 +78,7 @@ function gainSkillLayerExp(kind) {
   var def = skillDef(kind);
   if (!def) return;
   var st = skillState(kind);
-  if (st.layer <= 0 || st.layer >= 5) return;
+  if (st.layer <= 0 || st.layer >= 10) return;
   st.exp++;
   if (st.exp >= LAYER_EXP_NEED[st.layer]) {
     st.exp = 0;
@@ -754,7 +92,6 @@ function gainSkillLayerExp(kind) {
   renderSkills();
 }
 function maybeDropGear(m) {
-  if (char.gear.length >= 30) return null;
   var roll = Math.random();
   var table = {
     wolf: [[0.07, "steel_sword"], [0.13, "chain"], [0.19, "wind_shoes"], [0.23, "head_douli"]],
@@ -786,14 +123,47 @@ function maybeDropGear(m) {
     longmenbandit: [[0.06, "blade_longmen"], [0.11, "shoes_longmen"], [0.15, "trinket_longmen"]],
     waterdragon: [[0.07, "bow_longmen"], [0.12, "armor_longmen"], [0.16, "trinket_longmen"]],
     dwarf: [[0.6, "sword_longmen"], [1, "head_longmen"]],
-    hero: [[0.08, "trinket_river"], [0.16, "shoes_river"], [0.22, "head_river"]]
+    hero: [[0.08, "trinket_river"], [0.16, "shoes_river"], [0.22, "head_river"]],
+    // batch3b-30：後期地圖補跌裝表（舊表去到龍門為止，莫高之後冇裝跌、
+    // 賣裝收入斷層）；跌合等級裝，賣走/折現都係收入來源。
+    mogaoyao: [[0.06, "sword_longmen"], [0.11, "armor_longmen"], [0.15, "head_longmen"]],
+    feitian: [[0.06, "bow_longmen"], [0.11, "shoes_longmen"], [0.15, "trinket_longmen"]],
+    feitianpuppet: [[0.06, "fist_longmen"], [0.11, "armor_longmen"], [0.15, "head_kaifeng"]],
+    heijishizhe: [[0.6, "armor_kaifeng"], [1, "trinket_kaifeng"]],
+    muren: [[0.06, "fist_kaifeng"], [0.11, "armor_kaifeng"], [0.15, "head_kaifeng"]],
+    luohan: [[0.06, "blade_kaifeng"], [0.11, "shoes_kaifeng"], [0.15, "trinket_kaifeng"]],
+    shandao_tiger: [[0.06, "spear_kaifeng"], [0.11, "armor_kaifeng"], [0.15, "head_kaifeng"]],
+    damoying: [[0.6, "sword_kaifeng"], [1, "head_kaifeng"]],
+    bianhe: [[0.06, "dart_kaifeng"], [0.11, "armor_kaifeng"], [0.15, "trinket_kaifeng"]],
+    yeshi: [[0.06, "blade_kaifeng"], [0.11, "shoes_kaifeng"], [0.15, "head_kaifeng"]],
+    shiyuan: [[0.06, "fist_taishan"], [0.11, "armor_taishan"], [0.15, "head_taishan"]],
+    yunhaiying: [[0.06, "bow_taishan"], [0.11, "shoes_taishan"], [0.15, "trinket_taishan"]],
+    fengchan: [[0.06, "sword_taishan"], [0.11, "armor_taishan"], [0.15, "head_taishan"]],
+    taishanjun: [[0.6, "spear_taishan"], [1, "trinket_taishan"]],
+    baima_puppet: [[0.06, "blade_taishan"], [0.11, "armor_taishan"], [0.15, "head_taishan"]],
+    zhongloubat: [[0.06, "dart_taishan"], [0.11, "shoes_taishan"], [0.15, "trinket_taishan"]],
+    foguang: [[0.06, "sword_taishan"], [0.11, "armor_taishan"], [0.15, "trinket_taishan"]],
+    baimashenju: [[0.6, "bow_taishan"], [1, "head_taishan"]],
+    haichaoxie: [[0.06, "fist_bohai"], [0.11, "armor_bohai"], [0.15, "head_bohai"]],
+    yugang: [[0.06, "blade_bohai"], [0.11, "shoes_bohai"], [0.15, "trinket_bohai"]],
+    zhenzhu: [[0.06, "sword_bohai"], [0.11, "armor_bohai"], [0.15, "head_bohai"]],
+    bohaijiaowang: [[0.6, "spear_bohai"], [1, "trinket_bohai"]],
+    heijizhenshen: [[0.6, "armor_bohai"], [1, "head_bohai"]],
+    heijiyingjiang: [[0.6, "armor_taishan"], [1, "trinket_taishan"]]
   }[m.type] || [];
   var defId = null;
   for (var i = 0; i < table.length; i++) {
     if (roll < table[i][0]) { defId = table[i][1]; break; }
   }
   if (!defId || !GEAR_DEFS[defId]) return null;
-  if (char.gear.some(function (g) { return g.def === defId; }) && !m.boss) return null;
+  // batch3b-30：重複跌裝/背包滿唔再直接冇咗，折現做銀兩（賣價約四成），
+  // 賣裝收入跟刷怪節奏走，唔使為清背包停低。
+  if ((char.gear.some(function (g) { return g.def === defId; }) && !m.boss) ||
+      char.gear.length >= 30) {
+    var cashDef = GEAR_DEFS[defId];
+    var cash = Math.round(cashDef.sell * QUALITY_DEFS[gearBaseQuality(cashDef)].mult * 0.4);
+    return { name: cashDef.name + "（重複，折現 " + cash + " 文）", cash: cash };
+  }
   // 掉落品質浮動：多數跟底品質，偶然升一至兩級（紫封頂）；頭目保底升一級
   var qRoll = Math.random();
   var qUp = qRoll < 0.08 ? 2 : qRoll < 0.3 ? 1 : 0;
@@ -843,25 +213,30 @@ function killMonster(m) {
     pushChat("[江湖] 擊退蒙面江湖人，惡名 +25（而家 " + Math.floor(char.infamy) + "）。返安全區慢慢退。");
   }
   var silver = m.silverMin + Math.floor(Math.random() * (m.silverMax - m.silverMin + 1));
-  // 平衡：Lv.25+ 銀兩 ×0.8、Lv.40+ ×0.65；技能點 Lv.25+ ×0.55、Lv.40+ ×0.35（頭目保底多啲）
-  if ((m.lv || 0) >= 40) silver = Math.round(silver * (m.boss ? 0.75 : 0.65));
-  else if ((m.lv || 0) >= 25) silver = Math.round(silver * 0.8);
+  // batch3b-30：取消舊後期銀兩下調；打低級怪銀兩衰減，越級唔加銀（防刷錢）
+  silver = Math.max(1, Math.round(silver * mx30SilverMult(m.lv)));
   char.silver += silver;
-  var skillGain = m.skillPts || (m.big ? 3 : 1);
-  if ((m.lv || 0) >= 40) skillGain = Math.max(1, Math.round(skillGain * (m.boss ? 0.5 : 0.35)));
-  else if ((m.lv || 0) >= 25) skillGain = Math.max(1, Math.round(skillGain * 0.55));
+  // 技能點：每級擊殺量大增，單殺產出收細（普通怪約 1–5 點、頭目保底多啲），
+  // 全程總量同被動/輕功成本對得返，唔會一級谷爆。
+  var skillBase = m.skillPts || (m.big ? 3 : 1);
+  var skillGain = m.boss ? Math.max(5, Math.round(skillBase * 0.35))
+    : Math.max(0, Math.round(skillBase * 0.08));
   if (Math.abs(m.lv - char.level) <= 9) char.skillPoints += skillGain;
   else skillGain = 0;
+  // 經驗等級差：越級略加、低級衰減（隊友經驗跟同一縮放，見 m6OnKill）
+  var expGain = Math.max(1, Math.round((m.exp || 0) * mx30ExpMult(m.lv)));
+  m.mx30ExpGain = expGain;
   var gotPotion = Math.random() < (m.type === "wolf" ? 0.2 : 0.15);
   var gotMpPotion = Math.random() < 0.1;
   if (gotPotion) char.potions++;
   if (gotMpPotion) char.potionsMp++;
   var dropped = maybeDropGear(m);
+  if (dropped && dropped.cash) { char.silver += dropped.cash; silver += dropped.cash; }
   var droppedMats = maybeDropMats(m);
   addFloater(m.x, m.y - 96, "+" + silver + " 文", "#f2d16b", 19);
   if (dropped) addFloater(m.x, m.y - 122, "跌咗" + dropped.name, "#8fe388", 20);
   if (droppedMats.length) addFloater(m.x, m.y - 146, droppedMats.join(" "), "#7ac7f2", 18);
-  pushChat("[戰鬥] 打倒" + m.name + "，得到 " + silver + " 文、經驗 " + m.exp +
+  pushChat("[戰鬥] 打倒" + m.name + "，得到 " + silver + " 文、經驗 " + expGain +
     (skillGain ? "、技能點 " + skillGain : "") +
     (gotPotion ? "、金瘡藥 ×1" : "") + (gotMpPotion ? "、回氣丹 ×1" : "") +
     (dropped ? "、" + dropped.name : "") +
@@ -924,7 +299,8 @@ function killMonster(m) {
   }
    m6OnKill(m);
 m7OnKill(m);
-gainExp(m.exp);
+gainExp(expGain);
+delete m.mx30ExpGain;
   if (target === m) {
     clearTarget();
     var next = autoAtk ? pickAutoTarget(650, 420) : null;
@@ -970,7 +346,7 @@ function usePotion() {
   if (char.hp >= d.maxHp) { showToast("生命已滿，唔使食藥"); return; }
   char.potions--;
   potionCd = 1;
-  var healed = Math.min(POTION_HEAL, d.maxHp - char.hp);
+  var healed = Math.min(mx30PotionHeal(d), d.maxHp - char.hp);
   char.hp += healed;
   addFloater(player.x, player.y - 96, "+" + Math.round(healed), "#8fe388", 22);
   sfx("quest");
@@ -989,13 +365,14 @@ function useMpPotion() {
   if (char.mp >= d.maxMp) { showToast("內力已滿，唔使食回氣丹"); return; }
   char.potionsMp--;
   potionCd = 1;
-  var restored = Math.min(MP_POTION_RESTORE, d.maxMp - char.mp);
+  var restored = Math.min(mx30MpPotionRestore(d), d.maxMp - char.mp);
   char.mp += restored;
   addFloater(player.x, player.y - 96, "內力 +" + Math.round(restored), "#7ac7f2", 21);
   sfx("quest");
   persist(); renderHud(); renderSkills();
 }
-function damagePlayer(raw) {
+function damagePlayer(raw, opts) {
+  opts = opts || {};
   if (dead || !char) return;
   var d = derived(char);
   // 閃避：敏捷＋移速加成，上限 18%（演武／比武／試煉塔唔閃，靠操作）
@@ -1007,6 +384,8 @@ function damagePlayer(raw) {
       return;
     }
   }
+  // batch3b-30 等級壓制：越級怪打玩家更痛（opts.lv 係攻擊者等級）
+  if (opts.lv && zone !== "arena" && !duelState) raw = raw * mx30InMult(opts.lv);
   var dmg = Math.max(1, raw - d.def * 0.6);
   var toShield = 0, toHp = dmg;
   if (char.shield > 0) {
@@ -1018,6 +397,15 @@ function damagePlayer(raw) {
   char.hp -= toHp;
   noDamageT = 0;
   hurtFlash = 0.4;
+  // 受擊方向感：閃白／後仰／衝擊環／粒子同傷害數字同一幀，方向跟攻擊者位置
+  var fromX = opts.fromX != null ? opts.fromX : player.x - Math.cos(atkAngle || 0) * 60;
+  var fromY = opts.fromY != null ? opts.fromY : player.y - Math.sin(atkAngle || 0) * 60;
+  mxPlayerLeanT = opts.big ? 0.3 : 0.22;
+  mxPlayerLeanAng = Math.atan2(player.y - fromY, player.x - fromX);
+  mxFxImpact(player, opts.color || "#e5484d", !!opts.big);
+  var kb2 = opts.knock || 0;
+  if (kb2 > 0) moveWithSlide(player, Math.cos(mxPlayerLeanAng) * kb2,
+    Math.sin(mxPlayerLeanAng) * kb2, 12, zone);
   if (sitting) { sitting = false; renderSkills(); showToast("被打斷打坐！"); }
   addFloater(player.x, player.y - 100, "-" + Math.round(dmg), "#ff8a7a", 21);
   sfx("hurt");
@@ -1208,6 +596,7 @@ function updateMonsters(dt) {
         if (dot.tick <= 0) {
           dot.tick = 1;
           m.hp -= dot.dps;
+          if (m.aggro) mx32TouchCombat(m, 2);
           addFloater(m.x, m.y - 96, (dot.kind === "burn" ? "燃 " : "血 ") + Math.round(dot.dps),
             dot.kind === "burn" ? "#ff9a5a" : "#ff8a7a", 17);
           if (m.hp <= 0) { killMonster(m); break; }
@@ -1221,7 +610,8 @@ function updateMonsters(dt) {
       m.respawn -= dt;
       if (m.respawn <= 0) {
         m.dead = false; m.hp = m.maxHp; m.x = m.homeX; m.y = m.homeY;
-        m.aggro = false; m.tx = m.homeX; m.ty = m.homeY; m.dots = [];
+        m.aggro = false; m.mxReturn = false; m.mx32CommitT = 0; m.mx32LostT = 0;
+        m.tx = m.homeX; m.ty = m.homeY; m.dots = [];
       }
       return;
     }
@@ -1237,21 +627,69 @@ function updateMonsters(dt) {
       m.x = m.homeX; m.y = m.homeY; m.tx = m.homeX; m.ty = m.homeY;
     }
     if (zone === "city" || dead || (examState && examState.finished)) { m.moving = false; return; }
-    if (isSafeHere(zone, m.x, m.y)) { m.aggro = false; }
+    if (isSafeHere(zone, m.x, m.y) && m.aggro) mx32Deaggro(m); // 追入安全區即收手歸位，唔滿血
     if (m.stun > 0) {
       m.stun -= dt;
       m.moving = false;
       m.phase += dt * 3;
       return;
     }
+    if (m.mxSwing) {
+      m.moving = false;
+      m.atkCd -= dt; // 揮斬期間間隔照計，實際節奏＝普攻間隔
+      m.mxSwing.t -= dt;
+      if (m.mxSwing.t <= 0) {
+        var sw = m.mxSwing; m.mxSwing = null;
+        var sd = Math.hypot(player.x - m.x, player.y - m.y);
+        var sa = Math.abs(mxAngDiff(Math.atan2(player.y - m.y, player.x - m.x), sw.angle));
+        if (!dead && !isSafeHere() && sd <= sw.reach + 38 && sa <= 1.25) {
+          damagePlayer(sw.raw, { fromX: m.x, fromY: m.y, lv: m.lv,
+            color: m.boss ? "#e5484d" : "#ff9a5a", big: !!m.boss, knock: m.boss ? 10 : 5 });
+          if (typeof mx17TraitHit === "function") mx17TraitHit(m);
+        } else if (!dead && sd < sw.reach + 130) {
+          addFloater(player.x, player.y - 104, "避開咗", "#8fe388", 18);
+        }
+      }
+      return;
+    }
+    if (m.mxCast) {
+      m.moving = false;
+      m.atkCd -= dt;
+      m.mxCast.t -= dt;
+      if (m.mxCast.t <= 0) { var cast = m.mxCast; m.mxCast = null; monsterShootRelease(m, cast); }
+      return;
+    }
     var dxp = player.x - m.x, dyp = player.y - m.y;
     var distP = Math.hypot(dxp, dyp);
     var playerSafe = isSafeHere();
-    if (!m.aggro && distP < m.aggroRange && !playerSafe) m.aggro = true;
     var distHome = Math.hypot(m.x - m.homeX, m.y - m.homeY);
-    if (zone !== "arena" && m.aggro && (distP > 640 || distHome > 700 || playerSafe)) {
-      m.aggro = false;
-      m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.5);
+    // batch3b-32：活動範圍無限大——唔再睇離出生點幾遠，拖打幾遠都照追。
+    // 只有玩家持續拉開到脫戰距離以外／入安全區，過咗緩衝時間先脫戰歸位，
+    // 而且唔滿血：普通怪唔回血，Boss／江湖人脫戰後先慢慢回。
+    // 豁免：演武／比武／切磋／試煉塔／劇情鎖定（aggroRange 9999）。
+    var mx32Exempt = zone === "arena" || m.arena || m.duelist || m.spar ||
+      (typeof duelState !== "undefined" && duelState) ||
+      (typeof examState !== "undefined" && examState) ||
+      (typeof towerState !== "undefined" && towerState) ||
+      (m.aggroRange || 0) >= 9000;
+    if (m.mx32CommitT > 0) m.mx32CommitT -= dt;
+    if (!m.aggro) {
+      m.mx32OocT = (m.mx32OocT || 0) + dt;
+      var mx32Regen = mx32RegenRate(m);
+      if (mx32Regen > 0 && !mx32Exempt && m.mx32OocT > 4 && m.hp < m.maxHp)
+        m.hp = Math.min(m.maxHp, m.hp + m.maxHp * mx32Regen * dt);
+    } else m.mx32OocT = 0;
+    if (m.mxReturn && (distHome < 70 || mx32Exempt)) m.mxReturn = false;
+    if (!m.aggro && !m.mxReturn && distP < m.aggroRange && !playerSafe) {
+      m.aggro = true; m.mx32LostT = 0;
+    }
+    if (!mx32Exempt && m.aggro) {
+      var mx32Lost = playerSafe || distP > mx32DropRange(m);
+      // 俾人打緊（承諾期內）唔計脫戰——拖打唔歸位；入安全區就照計
+      if (mx32Lost && !(m.mx32CommitT > 0 && !playerSafe)) {
+        m.mx32LostT = (m.mx32LostT || 0) + dt;
+        if (m.mx32LostT >= mx32DropGrace(m)) mx32Deaggro(m);
+      } else m.mx32LostT = 0;
     }
     m.atkCd -= dt;
     var speedMult = m.slow > 0 ? 0.45 : 1;
@@ -1271,14 +709,17 @@ function updateMonsters(dt) {
         m.type === "wolf" || m.boss ? 84 : m.big ? 78 : 62;
       var keepAway = (behavior === "ranged" || behavior === "caster") ? 190 : 0;
       // 衝鋒：蓄力 0.55 秒（頭上 !）然後直線衝
-      if ((behavior === "charger" || m.boss) && m.chargeState === 0 && distP > 150 && distP < 380 && m.atkCd <= -1.2 &&
+      if (m.mxChargeCd == null) m.mxChargeCd = 1.4;
+      m.mxChargeCd -= dt; // 衝鋒獨立計時，唔再借普攻冷卻（舊寫法埋身會連揮）
+      if ((behavior === "charger" || m.boss) && m.chargeState === 0 && distP > 150 && distP < 380 && m.mxChargeCd <= 0 &&
           !(zone === "nandaihe" && nandaiheOnPier(player.x, player.y) && !nandaiheOnPier(m.x, m.y))) {
-        m.chargeState = 1; m.chargeT = m.boss ? 1.15 : 0.55; // 頭目蓄力預警加長，行開避得到
+        m.chargeState = 1; m.chargeT = m.boss ? 0.95 : 0.55; // 頭目蓄力直線鋸齒預警，行開避得到
         if (m.boss) addFloater(m.x, m.y - 128, "蓄力！行開避衝鋒", "#ffb36b", 20);
         m.chargeDx = dxp / distP; m.chargeDy = dyp / distP;
       }
       if (m.chargeState === 1) {
         m.chargeT -= dt; m.moving = false;
+        m.mxChargeX = m.x; m.mxChargeY = m.y; // 預警線起點跟蓄力位置，判定同輪廓一致
         if (m.chargeT <= 0) { m.chargeState = 2; m.chargeT = 0.42; }
         return;
       }
@@ -1286,11 +727,16 @@ function updateMonsters(dt) {
         m.chargeT -= dt;
         moveWithSlide(m, m.chargeDx * 520 * speedMult * dt, m.chargeDy * 520 * speedMult * dt, 14, zone);
         m.moving = true; m.phase += dt * 14;
-        if (distP < 86 && m.atkCd <= 0) {
-          m.atkCd = 1.6;
-          damagePlayer(m.atk * (m.boss ? 1.05 : 1.35) * (0.85 + Math.random() * 0.3));
+        if (m.atkCd <= 0 && mxInLine(player.x, player.y, m.mxChargeX != null ? m.mxChargeX : m.x,
+            m.mxChargeY != null ? m.mxChargeY : m.y,
+            Math.atan2(m.chargeDy, m.chargeDx), 250, 110, 30)) {
+          m.atkCd = Math.max(m.atkCd, mxEnemyBasicInterval(m));
+          damagePlayer(m.atk * (m.boss ? 1.05 : 1.35) * (0.85 + Math.random() * 0.3),
+            { fromX: m.x, fromY: m.y, lv: m.lv, color: "#e5484d", big: !!m.boss, knock: 14 });
+          if (typeof mx17TraitHit === "function") mx17TraitHit(m);
         }
-        if (m.chargeT <= 0) { m.chargeState = 0; m.atkCd = Math.max(m.atkCd, 0.8); }
+        if (m.chargeT <= 0) { m.chargeState = 0; m.mxChargeCd = m.boss ? 4.0 : 4.4;
+          m.atkCd = Math.max(m.atkCd, m.boss ? 1.15 : 1.4); } // 衝完收招，唔即刻再打（batch3b-31）
         return;
       }
       if (distP > reach) {
@@ -1313,19 +759,24 @@ function updateMonsters(dt) {
           if (behavior === "ranged" || behavior === "caster") {
             monsterShoot(m);
           } else {
-            m.atkCd = m.type === "wolf" ? 0.95 : m.boss ? 1.55 : m.big ? 1.35 : 1.1;
-            if (behavior === "charger") m.atkCd = -0.4; // 俾衝鋒計時
+            m.atkCd = mxEnemyBasicInterval(m); // batch3b-26 拉長節奏，弧光即時出
             m.phase += 2;
-            damagePlayer(m.atk * (0.85 + Math.random() * 0.3));
-            if (typeof mx17TraitHit === "function") mx17TraitHit(m);
+            var swAng = Math.atan2(player.y - m.y, player.x - m.x);
+            mxFxReleaseAt(m.x, m.y - 34, "circle", m.boss ? "#e5484d" : "#ff9a5a",
+              swAng, reach + 26, null, null, false, true);
+            sfx("swing");
+            m.mxSwing = { t: 0.14, angle: swAng, reach: reach,
+              raw: m.atk * (0.85 + Math.random() * 0.3) };
           }
         }
       }
       return;
     }
-    if (m.wait > 0) { m.wait -= dt; m.moving = false; m.phase += dt * 2; return; }
+    if (m.wait > 0 && !m.mxReturn) { m.wait -= dt; m.moving = false; m.phase += dt * 2; return; }
     var dx = m.tx - m.x, dy = m.ty - m.y, dist = Math.hypot(dx, dy);
+    if (m.mxReturn && distHome < 70) { m.mxReturn = false; m.wait = 0.6 + Math.random(); }
     if (dist < 9) {
+      if (m.mxReturn) { m.mxReturn = false; m.wait = 0.6 + Math.random(); return; }
       m.wait = 1 + Math.random() * 2.6;
       var ang = Math.random() * Math.PI * 2, rad = Math.random() * 130;
       var tx = m.homeX + Math.cos(ang) * rad, ty = m.homeY + Math.sin(ang) * rad * 0.65;
@@ -1340,7 +791,8 @@ function updateMonsters(dt) {
     var wsteer = lzBridgeSteer(m.x, m.y, m.tx, m.ty);
     var wvx = wsteer ? wsteer.x - m.x : dx, wvy = wsteer ? wsteer.y - m.y : dy;
     var wvd = Math.hypot(wvx, wvy) || 1;
-    moveWithSlide(m, wvx / wvd * 42 * dt, wvy / wvd * 42 * dt, 14, zone);
+    var mx31WanderSpeed = m.mxReturn ? (mx32IsBossLike(m) ? 135 : 155) : 42; // 脫戰行返出生點（唔回血）
+    moveWithSlide(m, wvx / wvd * mx31WanderSpeed * dt, wvy / wvd * mx31WanderSpeed * dt, 14, zone);
     m.moving = true;
     m.phase += dt * 8;
     m.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
@@ -1374,17 +826,30 @@ function updateMonsters(dt) {
   }
 }
 function monsterShoot(m) {
-  m.atkCd = m.behavior === "caster" ? 2.1 : 1.7;
+  if (m.mxCast) return;
+  m.atkCd = mxEnemyShootInterval(m); // batch3b-31 遠程／法系同步調慢
   m.phase += 2;
   var color = m.trait === "poison" ? "#7ac74f" : m.trait === "fire" ? "#ff7a3a" :
     m.trait === "ice" ? "#7ac7f2" :
     m.element && ELEMENTS[m.element] ? ELEMENTS[m.element].color : "#e5484d";
+  m.mxCast = { t: 0.3, color: color };
+  mxFxStartWindup({ tier: 2, weapon: "dart", kind: "volley" },
+    Math.atan2(player.y - m.y, player.x - m.x), function () {},
+    { dur: 0.3, follow: m, hostile: true, step: 0, color: color,
+      form: "bolt", sid: "enemy-cast" });
+}
+function monsterShootRelease(m, cast) {
+  if (m.dead || dead || isSafeHere()) return;
+  var speed = m.behavior === "caster" ? 430 : 520;
   spawnProjectile(m.x, m.y - 40, null, m.atk * (0.85 + Math.random() * 0.3),
-    { hostile: true, color: color, speed: m.behavior === "caster" ? 430 : 520,
-      trait: m.trait, traitAtk: m.atk });
+    { hostile: true, straight: true, aimX: player.x, aimY: player.y - 34,
+      color: cast.color, speed: speed, trait: m.trait, traitAtk: m.atk, srcLv: m.lv,
+      fromX: m.x, fromY: m.y });
   if (m.behavior === "caster" && Math.random() < 0.4) {
     spawnProjectile(m.x, m.y - 40, null, m.atk * 0.7,
-      { hostile: true, color: color, speed: 430, delay: 0.28 });
+      { hostile: true, straight: true, aimX: player.x, aimY: player.y - 34,
+        color: cast.color, speed: 430, delay: 0.28, srcLv: m.lv,
+        trait: m.trait, traitAtk: m.atk, fromX: m.x, fromY: m.y });
   }
   sfx("swing");
 }
@@ -1392,6 +857,7 @@ function monsterShoot(m) {
 function frame(now) {
   requestAnimationFrame(frame);
   var dt = Math.min(0.05, (now - last) / 1000);
+  var rawDt = dt;
   // 命中停頓（打擊感，可喺設定關）：短暫慢動作，唔影響輸入判定
   if (typeof mx16HitStop !== "undefined" && mx16HitStop > 0) {
     mx16HitStop -= dt; dt *= 0.12;
@@ -1412,6 +878,7 @@ function frame(now) {
   lastView.vw = vw; lastView.vh = vh;
   var saver = settings.quality === "saver";
 
+  mxFxTick(rawDt); // 前搖／踏前／命中判定（唔受 hit-stop 拖慢）
   atkCd -= dt; whirlCd -= dt; furyCd -= dt; potionCd -= dt; portalCd -= dt;
   for (var cdId in skillCd) if (skillCd[cdId] > 0) skillCd[cdId] -= dt;
   updateBuffs(dt);
@@ -1489,7 +956,11 @@ if (char.killQi > 0) char.killQi = Math.max(0, char.killQi - dt * 0.5);
     clearTarget(); autoAtk = false;
   }
   // auto-attack chase (普攻 lock-on; skills stay manual)
-  if (!blocked && autoAtk && !isSafeHere()) {
+  // 自動打怪開住而且唔使讓路時，移動／攻擊／閃避全由 autoTick 話事，
+  // 呢度唔再重複追擊（舊版兩邊一齊郁，速度疊加又打亂閃避同節奏）
+  var mx32AutoOwns = settings.autoBattle &&
+    typeof autoMustYield === "function" && !autoMustYield();
+  if (!blocked && autoAtk && !isSafeHere() && !mx32AutoOwns) {
     if (!target || target.dead) { autoAtk = false; clearTarget(); }
     else {
       var tdx = target.x - player.x, tdy = target.y - player.y;
@@ -1879,6 +1350,7 @@ m7Tick(dt);
        if (_hg) style.head = { look: GEAR_DEFS[_hg.def].look || "cloth", color: GEAR_DEFS[_hg.def].color, q: QUALITY_DEFS[gearQuality(_hg)].color };
        if (_tg) style.trinket = { color: GEAR_DEFS[_tg.def].color, q: QUALITY_DEFS[gearQuality(_tg)].color };
 m7DrawAura(now / 1000);
+      mxFx3DrawAura(now / 1000);
       if (sitting) {
         ctx.fillStyle = "rgba(63,122,52,0.5)";
         ctx.beginPath(); ctx.ellipse(player.x, player.y + 2, 34, 12, 0, 0, Math.PI * 2); ctx.fill();
@@ -1919,8 +1391,10 @@ m7Drawables(drawables, now / 1000, saver);
   }
 
   // effects
+  mxFxDrawWindups();
   effects.forEach(function (ef) {
     var t = ef.life / ef.max;
+    if (ef.kind === "v2") { mxFxDrawEffect(ef, t); return; }
     if (ef.kind === "slash") {
       var radius = 58 + ef.combo * 13;
       var sweep = -1.15 + t * 2.3;
@@ -1986,6 +1460,14 @@ m7Drawables(drawables, now / 1000, saver);
     if (p.kind === "dust") {
       ctx.fillStyle = "rgba(214,192,150," + (0.5 * a) + ")";
       ctx.beginPath(); ctx.arc(p.x, p.y, 5 + p.life * 13, 0, Math.PI * 2); ctx.fill();
+    } else if (p.kind === "charge" || p.kind === "trail") {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = p.color || "#f2d16b"; ctx.globalAlpha = 0.75 * a;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.kind === "charge" ? 4.2 : 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffffff"; ctx.globalAlpha = 0.85 * a;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     } else if (p.kind === "burst") {
       ctx.fillStyle = p.color || "#f2d16b";
       ctx.globalAlpha = a;
@@ -2037,7 +1519,7 @@ m7Drawables(drawables, now / 1000, saver);
 
   if (now - minimapAt > 160) {
     minimapAt = now;
-    var mark = questMarkPos();
+    var mark = (typeof questMarkPos === "function") ? questMarkPos() : null;
     drawMinimap(mmCtx, 192, player, activeNpcs, zone, monsters,
       mark && mark.zone === zone ? mark : null);
   }
@@ -2195,6 +1677,9 @@ function npcsForZone(z) {
 function currentNpcs() { return npcsForZone(zone); }
 function travelTo(z, x, y, msg) {
   if (!MAP_DEFS[z] || dead) return false;
+  // batch3b-32：轉換地圖先重置離開嗰張圖（怪回滿血返出生點）；
+  // 同圖傳送／演武塔擂台出入唔重置目的地，殘血喺原圖保留。
+  if (z !== zone && zone !== "arena") mx32ResetZone(monsters);
   if (zone !== "arena") zoneMonsters[zone] = monsters;
   zone = z;
   monsters = monstersForZone(z);
@@ -2541,63 +2026,89 @@ function castSkill(sid) {
   if (isSafeHere()) { showToast(zoneDisplayName(zone) + "唔可以放招，行出安全區先。", 2600); return; }
   if ((skillCd[sid] || 0) > 0) { showToast(def.name + "冷卻中，仲有 " + skillCd[sid].toFixed(1) + " 秒"); return; }
   if (char.mp < def.mp) { showToast("內力唔夠，" + def.name + "要 " + def.mp + " 內力。打坐回吓氣。", 2600); return; }
-   var d = derived(char);
-var isTrue = isTrueSkill(sid);
-var mult = def.mult * layerDamageMult(st.layer) * (isTrue? 1.45: 1);
-var skillRange = def.range + (isTrue? 35: 0);
-if (isTrue) addFloater(player.x, player.y - 118, "真・" + def.name, "#f2d16b", 24);
-  // 增益類唔使目標
-  if (def.kind === "buff" || def.kind === "regen") {
+  var d = derived(char);
+  var isTrue = isTrueSkill(sid);
+  var mult = def.mult * layerDamageMult(st.layer) * (isTrue ? 1.45 : 1);
+  var skillRange = def.range + (isTrue ? 35 : 0);
+  var fxColor = mxFxColor(def), fxForm = mxFxForm(def);
+  // 前搖：一階 0.15s／二階 0.25s／三階以上大招 0.35s，蓄力倒吸＋踏前一步，
+  // 之後先出特效同判定；內力／冷卻撳掣一刻照扣（數值唔郁）。
+  function beginWindup(angle, onRelease) {
     sitting = false;
-    char.mp -= def.mp;
-    skillCd[sid] = def.cd;
-    buffs[sid] = def.dur + st.layer * 2;
-    if (def.kind === "buff") {
-      var nd = derived(char);
-      char.shield = nd.maxSh;
-      effects.push({ kind: "level", x: player.x, y: player.y, life: 0, max: 0.8 });
-       showToast(def.name + "！" + (def.id === "wuhe"? "五合歸元：攻擊 +22%、五行剋一切":
-def.id === "houtuo"? "防禦大增，護體補滿": "護體上限 +40% 並補滿"), 3000);
-    } else {
-      showToast(def.name + "，持續回復中", 3000);
-    }
-    sfx("quest");
-    gainSkillLayerExp(sid);
-    if (char.quest.stage === 15 && sid === "jinzhong") {
-      setStage(16); char.quest.kills = 0;
-      showToast("內功學成！下一站塔爾寺", 3600);
-    }
-    renderHud(); renderSkills(); persist();
+    char.mp -= def.mp; skillCd[sid] = def.cd;
+    renderHud(); renderSkills();
+    mxFxStartWindup(def, angle, function () {
+      if (dead) return;
+      atkAnim = 0.42;
+      if (isTrue) mxFx3TrueRelease(def);
+      onRelease();
+      gainSkillLayerExp(sid);
+      renderHud(); renderSkills(); renderTarget(); persist();
+    });
+  }
+  // 增益類唔使目標：前搖後護體罩成形先生效
+  if (def.kind === "buff" || def.kind === "regen") {
+    beginWindup(Math.atan2(player.facing === "down" ? 1 : player.facing === "up" ? -1 : 0,
+      player.facing === "left" ? -1 : player.facing === "right" ? 1 : 0), function () {
+      buffs[sid] = def.dur + st.layer * 2;
+      mxFxRelease("shield", fxColor, 0, 64, null, null, false);
+      if (def.kind === "buff") {
+        var nd = derived(char);
+        char.shield = nd.maxSh;
+        showToast(def.name + "！ " + (def.id === "wuhe" ? "五合歸元：攻擊 +22%、五行剋一切" :
+          def.id === "houtuo" ? "防禦大增，護體補滿" : "護體上限 +40% 並補滿"), 3000);
+      } else {
+        showToast(def.name + "，持續回復中", 3000);
+      }
+      sfx("quest");
+      if (char.quest.stage === 15 && sid === "jinzhong") {
+        setStage(16); char.quest.kills = 0;
+        showToast("內功學成！下一站塔爾寺", 3600);
+      }
+    });
     return;
   }
-   if (target && !target.dead && isJianghuPerson(target) && !char.pkMode) {
+  if (target && !target.dead && isJianghuPerson(target) && !char.pkMode) {
     showToast(target.name + "係江湖人，未開紅唔會打佢。要打先開紅，再自己點選佢。", 3400);
     return;
   }
-   var m = target &&!target.dead? target: pickAutoTarget(Math.max(650, skillRange + 60), skillRange + 60);
+  var m = target && !target.dead ? target : pickAutoTarget(Math.max(650, skillRange + 60), skillRange + 60);
+  if (mxFx3Shape(def) && mxFx3Cast({ def: def, st: st, d: d, mult: mult,
+      skillRange: skillRange, fxColor: fxColor, isTrue: isTrue, m: m,
+      atkAngle: atkAngle, beginWindup: beginWindup })) return;
   if (def.kind === "aoe") {
-    var hits = monsters.filter(function (o) {
-       return !o.dead && (!isJianghuPerson(o) || (o === target && char.pkMode)) &&
-         Math.hypot(o.x - player.x, o.y - player.y) < skillRange;
+    var hitsNow = monsters.filter(function (o) {
+      return !o.dead && (!isJianghuPerson(o) || (o === target && char.pkMode)) &&
+        Math.hypot(o.x - player.x, o.y - player.y) < skillRange;
     });
-    if (!hits.length) { showToast("附近冇怪，唔好浪費內力。行埋啲怪先放。"); return; }
-    sitting = false;
-    char.mp -= def.mp; skillCd[sid] = def.cd; atkAnim = 0.4;
-    effects.push({ kind: "whirl", x: player.x, y: player.y - 30, life: 0, max: 0.45 });
-    sfx(def.element === "fire" ? "fury" : "whirl");
-    if (settings.vibration && navigator.vibrate) navigator.vibrate(24);
-    if (!target && hits.length) {
-      lockTarget(hits.slice().sort(function (a, b) {
+    if (!hitsNow.length) { showToast("附近冇怪，唔好浪費內力。行埋啲怪先放。"); return; }
+    if (!target && hitsNow.length) {
+      lockTarget(hitsNow.slice().sort(function (a, b) {
         return questTargetRank(a) - questTargetRank(b) ||
           Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y);
       })[0]);
+      m = target;
     }
-    hits.slice().forEach(function (o) {
-      damageMonster(o, d.atk * mult * (0.92 + Math.random() * 0.16), false,
-        { element: def.element || activeElement(), dot: def.dot, slow: def.slow, knock: def.knock });
+    var aoeAngle = m ? Math.atan2(m.y - player.y, m.x - player.x) : atkAngle;
+    beginWindup(aoeAngle, function () {
+      atkAngle = aoeAngle;
+      // 命中輪廓＝實際範圍：圈邊到邊判定，行出圈就唔中
+      mxFxRelease(fxForm, fxColor, aoeAngle, skillRange, null, null, true);
+      sfx(def.element === "fire" ? "fury" : "whirl");
+      if (settings.vibration && navigator.vibrate) navigator.vibrate(24);
+      if (settings.screenShake && def.tier >= 3 && typeof mx16Shake !== "undefined")
+        mx16Shake = Math.max(mx16Shake, 4);
+      var hits = monsters.filter(function (o) {
+        return !o.dead && (!isJianghuPerson(o) || (o === target && char.pkMode)) &&
+          Math.hypot(o.x - player.x, o.y - player.y) < skillRange;
+      });
+      if (!hits.length) { mxFxMiss(player.x, player.y); return; }
+      hits.slice().forEach(function (o) {
+        damageMonster(o, d.atk * mult * (0.92 + Math.random() * 0.16), false,
+          { element: def.element || activeElement(), dot: def.dot, slow: def.slow,
+            knock: def.knock, fxColor: fxColor, fxBig: def.tier >= 3 });
+      });
     });
-    gainSkillLayerExp(sid);
-    renderHud(); renderSkills(); persist();
     return;
   }
   if (!m) { showToast("附近冇目標，行近啲怪先放" + def.name + "。"); return; }
@@ -2608,68 +2119,170 @@ def.id === "houtuo"? "防禦大增，護體補滿": "護體上限 +40% 並補滿
     return;
   }
   lockTarget(m);
-  sitting = false;
-  char.mp -= def.mp; skillCd[sid] = def.cd;
-  atkAngle = faceToward(m.x, m.y); atkAnim = 0.42;
-  sfx(def.kind === "volley" || def.kind === "dot" ? "swing" : "fury");
-  if (settings.vibration && navigator.vibrate) navigator.vibrate(36);
-  var opts = { element: def.element || activeElement(), dot: def.dot, slow: def.slow, knock: def.knock };
-  if (def.kind === "dash") {
-    // 突進到目標身邊（沿路滑行，唔穿牆卡住）
-    var dx = m.x - player.x, dy = m.y - player.y, len = Math.hypot(dx, dy) || 1;
-    var stop = Math.max(0, len - 62);
-    moveWithSlide(player, dx / len * stop, dy / len * stop, 12, zone);
-    effects.push({ kind: "fury", x: m.x, y: m.y - 34, angle: atkAngle, life: 0, max: 0.5 });
-    var nHits = (def.hits || 1) + (isTrue? 2: 0);
-    for (var hi = 0; hi < nHits; hi++) {
-      if (!m.dead) damageMonster(m, d.atk * mult / nHits * (0.94 + Math.random() * 0.12), false, opts);
-    }
-  } else if (def.kind === "multi") {
-    effects.push({ kind: "slash", x: player.x, y: player.y - 34, angle: atkAngle, combo: 2, life: 0, max: 0.25 });
-    for (var mi = 0; mi < (def.hits || 3) + (isTrue? 2: 0); mi++) {
-      if (!m.dead) damageMonster(m, d.atk * mult * (0.9 + Math.random() * 0.2), false, opts);
-    }
-  } else if (def.kind === "volley" || def.kind === "dot" || def.kind === "slow" ||
-             (def.kind === "stun" && skillRange > 220)) {
-    var shots = (def.hits || 1) + (isTrue? 3: 0);
-    for (var vi = 0; vi < shots; vi++) {
-      var tgt = m;
-      if (def.spread) {
-        var near = monsters.filter(function (o) {
-          return !o.dead && (!isJianghuPerson(o) || o === m) &&
-            Math.hypot(o.x - m.x, o.y - m.y) < 190;
-        });
-        if (near.length) tgt = near[vi % near.length];
+  var castAngle = Math.atan2(m.y - player.y, m.x - player.x);
+  faceToward(m.x, m.y);
+  beginWindup(castAngle, function () {
+    atkAngle = Math.atan2(m.y - player.y, m.x - player.x);
+    faceToward(m.x, m.y);
+    sfx(def.kind === "volley" || def.kind === "dot" ? "swing" : "fury");
+    if (settings.vibration && navigator.vibrate) navigator.vibrate(36);
+    var opts = { element: def.element || activeElement(), dot: def.dot, slow: def.slow,
+      knock: def.knock, fxColor: fxColor, fxBig: def.tier >= 3 };
+    var distNow = Math.hypot(m.x - player.x, m.y - player.y);
+    if (def.kind === "dash") {
+      if (m.dead || distNow > skillRange + 70) { mxFxMiss(m.x, m.y); return; }
+      var fromX = player.x, fromY = player.y - 34;
+      var dx = m.x - player.x, dy = m.y - player.y, len = Math.hypot(dx, dy) || 1;
+      var stop = Math.max(0, len - 62);
+      moveWithSlide(player, dx / len * stop, dy / len * stop, 12, zone);
+      effects.push({ kind: "v2", form: "dash", color: fxColor, x: fromX, y: fromY,
+        angle: atkAngle, range: len, tx: player.x, ty: player.y - 34, life: 0, max: 0.34 });
+      var nHits = (def.hits || 1) + (isTrue ? 2 : 0);
+      for (var hi = 0; hi < nHits; hi++) {
+        (function (hIdx) {
+          mxFxDelay(hIdx * 0.07, function () {
+            if (m.dead) return;
+            mxFxRelease("circle", fxColor, Math.atan2(m.y - player.y, m.x - player.x),
+              104, m.x, m.y - 36, false);
+            if (Math.hypot(m.x - player.x, m.y - player.y) <= 180)
+              damageMonster(m, d.atk * mult / nHits * (0.94 + Math.random() * 0.12), false, opts);
+            else mxFxMiss(m.x, m.y);
+          });
+        })(hi);
       }
-      spawnProjectile(player.x, player.y - 36, tgt, d.atk * mult * (0.92 + Math.random() * 0.16),
-        { element: opts.element, dot: def.dot, slow: def.slow, stun: def.kind === "stun" ? 1.6 + st.layer * 0.18 : 0,
-          color: def.color, delay: vi * 0.12 });
+    } else if (def.kind === "multi") {
+      var nMulti = (def.hits || 3) + (isTrue ? 2 : 0), missed = false;
+      for (var mi = 0; mi < nMulti; mi++) {
+        (function (mIdx) {
+          mxFxDelay(mIdx * 0.09, function () {
+            if (m.dead) return;
+            var a2 = Math.atan2(m.y - player.y, m.x - player.x);
+            mxFxRelease(fxForm, fxColor, a2, fxForm === "bolt" ? 150 : 110, m.x, m.y - 36, false);
+            if (Math.hypot(m.x - player.x, m.y - player.y) <= skillRange + 44)
+              damageMonster(m, d.atk * mult * (0.9 + Math.random() * 0.2), false, opts);
+            else if (!missed) { missed = true; mxFxMiss(m.x, m.y); }
+          });
+        })(mi);
+      }
+    } else if (def.kind === "volley" || def.kind === "dot" || def.kind === "slow" ||
+               (def.kind === "stun" && skillRange > 220)) {
+      var shots = (def.hits || 1) + (isTrue ? 3 : 0);
+      for (var vi = 0; vi < shots; vi++) {
+        (function (vIdx) {
+          mxFxDelay(vIdx * 0.12, function () {
+            if (m.dead && !def.spread) return;
+            var tgt = m;
+            if (def.spread) {
+              var near = monsters.filter(function (o) {
+                return !o.dead && (!isJianghuPerson(o) || o === m) &&
+                  Math.hypot(o.x - m.x, o.y - m.y) < 190;
+              });
+              if (near.length) tgt = near[vIdx % near.length];
+            }
+            if (tgt.dead) return;
+            var speed = def.weapon === "dart" ? 780 : 700;
+            var aim = mxFxAim(player.x, player.y - 36, tgt, speed);
+            spawnProjectile(player.x, player.y - 36, tgt,
+              d.atk * mult * (0.92 + Math.random() * 0.16),
+              { element: opts.element, dot: def.dot, slow: def.slow,
+                stun: def.kind === "stun" ? 1.6 + st.layer * 0.18 : 0,
+                color: fxColor, fxColor: fxColor, fxBig: def.tier >= 3,
+                straight: true, aimX: aim.x, aimY: aim.y, speed: speed });
+          });
+        })(vi);
+      }
+    } else { // stun 近戰
+      mxFxRelease(fxForm, fxColor, atkAngle,
+        fxForm === "beam" ? skillRange + 30 : 118, m.x, m.y - 36, false);
+      if (m.dead || distNow > skillRange + 44) { mxFxMiss(m.x, m.y); return; }
+      if (settings.screenShake && def.tier >= 3 && typeof mx16Shake !== "undefined")
+        mx16Shake = Math.max(mx16Shake, 4);
+      damageMonster(m, d.atk * mult * (0.94 + Math.random() * 0.12), false, opts);
+      if (!m.dead) {
+        m.stun = Math.max(m.stun || 0, 1.7 + st.layer * 0.18);
+        addFloater(m.x, m.y - 128, "暈眩", "#f2d16b", 23);
+        sfx("stun");
+      }
     }
-  } else { // stun 近戰
-    effects.push({ kind: "fury", x: m.x, y: m.y - 34, angle: atkAngle, life: 0, max: 0.5 });
-    damageMonster(m, d.atk * mult * (0.94 + Math.random() * 0.12), false, opts);
-    if (!m.dead) {
-      m.stun = Math.max(m.stun || 0, 1.7 + st.layer * 0.18);
-      addFloater(m.x, m.y - 128, "暈眩", "#f2d16b", 23);
-      sfx("stun");
-    }
-  }
-  gainSkillLayerExp(sid);
-  renderHud(); renderSkills(); renderTarget(); persist();
+  });
 }
 function spawnProjectile(x, y, targetM, raw, opts) {
   opts = opts || {};
-  projectiles.push({
+  var pr = {
     x: x, y: y, target: targetM, raw: raw, opts: opts,
     speed: opts.speed || 620, delay: opts.delay || 0, hostile: !!opts.hostile,
-    color: opts.color || "#f2d16b", life: 0
-  });
+    color: opts.color || "#f2d16b", life: 0, straight: !!opts.straight, travel: 0
+  };
+  if (pr.straight) {
+    var ax = opts.aimX != null ? opts.aimX :
+      (pr.hostile ? player.x : (targetM ? targetM.x : x + 200));
+    var ay = opts.aimY != null ? opts.aimY :
+      (pr.hostile ? player.y - 34 : (targetM ? targetM.y - 36 : y));
+    var dx = ax - x, dy = ay - y, len = Math.hypot(dx, dy) || 1;
+    pr.vx = dx / len * pr.speed; pr.vy = dy / len * pr.speed;
+    pr.maxTravel = len + 110;
+  }
+  projectiles.push(pr);
 }
 function updateProjectiles(dt) {
   for (var i = projectiles.length - 1; i >= 0; i--) {
     var pr = projectiles[i];
     if (pr.delay > 0) { pr.delay -= dt; continue; }
     pr.life += dt;
+    if (pr.straight) {
+      // 直線彈（bolt）：唔追蹤，飛到先判定；目標走開就落空，擦中其他怪照中
+      var stepS = pr.speed * dt;
+      pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.travel += stepS;
+      if (!mxFxSaver()) mxFxParticle({ x: pr.x, y: pr.y, vx: 0, vy: 0,
+        life: 0, max: 0.2, kind: "trail", color: pr.color });
+      if (pr.hostile) {
+        if (!dead && !isSafeHere() &&
+            Math.hypot(player.x - pr.x, (player.y - 34) - pr.y) < 38) {
+          damagePlayer(pr.raw, { fromX: pr.opts.fromX != null ? pr.opts.fromX : pr.x - pr.vx * 0.1,
+            fromY: pr.opts.fromY != null ? pr.opts.fromY : pr.y - pr.vy * 0.1,
+            lv: pr.opts.srcLv || null, color: pr.color, knock: 6 });
+          if (pr.opts.trait && typeof mx17TraitHit === "function")
+            mx17TraitHit({ trait: pr.opts.trait, atk: pr.opts.traitAtk || pr.raw });
+          projectiles.splice(i, 1);
+        } else if (pr.travel > pr.maxTravel || pr.life > 2.5) {
+          projectiles.splice(i, 1);
+        }
+        continue;
+      }
+      if (pr.opts.pierce) {
+        if (!pr.hitSet) pr.hitSet = [];
+        for (var pmi = 0; pmi < monsters.length; pmi++) {
+          var po = monsters[pmi];
+          if (po.dead || pr.hitSet.indexOf(po) >= 0 ||
+              (isJianghuPerson(po) && po !== pr.target)) continue;
+          if (Math.hypot(po.x - pr.x, (po.y - 36) - pr.y) < 42) {
+            pr.hitSet.push(po);
+            damageMonster(po, pr.raw, false, pr.opts);
+          }
+        }
+        if (pr.travel > pr.maxTravel || pr.life > 2.5) projectiles.splice(i, 1);
+        continue;
+      }
+      var hitM = null, hitD = 40;
+      for (var mi2 = 0; mi2 < monsters.length; mi2++) {
+        var o = monsters[mi2];
+        if (o.dead || (isJianghuPerson(o) && o !== pr.target)) continue;
+        var dd = Math.hypot(o.x - pr.x, (o.y - 36) - pr.y);
+        if (dd < hitD) { hitD = dd; hitM = o; }
+      }
+      if (hitM) {
+        damageMonster(hitM, pr.raw, false, pr.opts);
+        if (pr.opts.stun && !hitM.dead) {
+          hitM.stun = Math.max(hitM.stun || 0, pr.opts.stun);
+          addFloater(hitM.x, hitM.y - 128, "暈眩", "#f2d16b", 23);
+        }
+        projectiles.splice(i, 1);
+      } else if (pr.travel > pr.maxTravel || pr.life > 2.5) {
+        mxFxMiss(pr.x, pr.y + 36);
+        projectiles.splice(i, 1);
+      }
+      continue;
+    }
     var tx, ty;
     if (pr.hostile) { tx = player.x; ty = player.y - 34; }
     else {
@@ -2681,7 +2294,7 @@ function updateProjectiles(dt) {
     if (dist <= Math.max(26, step)) {
       if (pr.hostile) {
         if (!isSafeHere() && !dead) {
-          damagePlayer(pr.raw);
+          damagePlayer(pr.raw, { lv: pr.opts.srcLv || null });
           if (pr.opts.trait && typeof mx17TraitHit === "function")
             mx17TraitHit({ trait: pr.opts.trait, atk: pr.opts.traitAtk || pr.raw });
         }
@@ -2703,11 +2316,24 @@ function updateProjectiles(dt) {
 function drawProjectiles() {
   projectiles.forEach(function (pr) {
     if (pr.delay > 0) return;
-    ctx.fillStyle = pr.color;
-    ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.hostile ? 6 : 5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "rgba(255,244,214,0.8)"; ctx.lineWidth = 2.4; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(pr.x, pr.y);
-    ctx.lineTo(pr.x - 16, pr.y + 5); ctx.stroke();
+    var ang;
+    if (pr.straight) ang = Math.atan2(pr.vy, pr.vx);
+    else if (pr.hostile) ang = Math.atan2((player.y - 34) - pr.y, player.x - pr.x);
+    else if (pr.target) ang = Math.atan2((pr.target.y - 36) - pr.y, pr.target.x - pr.x);
+    else ang = 0;
+    var tail = pr.hostile ? 20 : 34;
+    var tx2 = pr.x - Math.cos(ang) * tail, ty2 = pr.y - Math.sin(ang) * tail;
+    ctx.save(); ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(43,33,24,0.7)"; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(tx2, ty2); ctx.lineTo(pr.x, pr.y); ctx.stroke();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = pr.color; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(tx2, ty2); ctx.lineTo(pr.x, pr.y); ctx.stroke();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(tx2, ty2); ctx.lineTo(pr.x, pr.y); ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(pr.x, pr.y, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   });
 }
 function updateBuffs(dt) {
@@ -3258,7 +2884,7 @@ function maybeDropMats(m) {
     return out;
   }
   var lv = m.lv || 1;
-  var enhChance = lv >= 16 ? 0.2 : lv >= 10 ? 0.18 : lv >= 6 ? 0.16 : 0.13;
+  var enhChance = lv >= 16 ? 0.24 : lv >= 10 ? 0.22 : lv >= 6 ? 0.2 : 0.16; // batch3b-30 基本強化石跟得上
   if (Math.random() < enhChance) {
     var tierRoll = Math.random();
     var stoneId = lv >= 16 ? (tierRoll < 0.3 ? "enh3" : "enh2")
@@ -3683,15 +3309,18 @@ function claimDailyCraft(name) {
   var daily = ensureDailyCraft();
   if (daily.claimed || daily.count < 3) { talkSmith(name, "未做夠三次打造。"); return; }
   daily.claimed = true;
-  char.silver += 600;
+  // batch3b-30：每日獎勵跟等級走，後期唔再係象徵式 600 文
+  var dailySilver = 400 + char.level * 120;
+  var dailyExp = Math.round(expNeed(char.level) * 0.04);
+  char.silver += dailySilver;
   var stoneId = char.level >= 18 ? "enh3" : char.level >= 12 ? "enh2" : "enh1";
   addMat(stoneId, 2);
   addMat("luck_jade", 1);
-  gainExp(150);
+  gainExp(dailyExp);
   sfx("quest");
-  pushChat("[打造] 每日打造懸賞完成，得到 600 文、" + MAT_DEFS[stoneId].name + " ×2、洗玉 ×1、經驗 150。");
+  pushChat("[打造] 每日打造懸賞完成，得到 " + dailySilver + " 文、" + MAT_DEFS[stoneId].name + " ×2、洗玉 ×1、經驗 " + dailyExp + "。");
   persist(); renderHud(); renderSkills();
-  talkSmith(name, "好手勢！600 文、" + MAT_DEFS[stoneId].name + "兩粒、洗玉一粒，收好。聽日再嚟。");
+  talkSmith(name, "好手勢！" + dailySilver + " 文、" + MAT_DEFS[stoneId].name + "兩粒、洗玉一粒，收好。聽日再嚟。");
 }
 function acceptCraftQuest(name) {
   char.craftQuest.stage = 1;
@@ -3711,13 +3340,13 @@ function acceptCraftQuest(name) {
 }
 function finishCraftQuest(name) {
   char.craftQuest.stage = 5;
-  char.silver += 1500;
+  char.silver += 8000;
   char.skillPoints += 40;
   addMat("enh2", 3);
   addMat("luck_jade", 2);
-  gainExp(800);
+  gainExp(9000);
   sfx("quest");
-  pushChat("[任務] 第四章完成！得到 1500 文、技能點 40、中級強化石 ×3、洗玉 ×2、經驗 800。");
+  pushChat("[任務] 第四章完成！得到 8000 文、技能點 40、中級強化石 ×3、洗玉 ×2、經驗 9000。");
   persist(); renderHud(); renderTracker(); renderSkills();
   openDialogue(name,
     "好！強化、鑲石、分解都識晒。記住：氣運高先落手，連續失敗三次就洗玉或者唞吓；紫裝分解有玉屑，強化高段要用。" +
@@ -3729,14 +3358,14 @@ function finishCraftQuest(name) {
 // 人手為主：自動導航／自動戰鬥只係可選輔助，限野外普通練功；
 // 演武、比武、Boss、開紅一律停用，推搖桿即刻取消（大綱拍板）。
 var COMPANION_DEFS = [
-  { id: "atie", name: "阿鐵", weapon: "blade", role: "dmg", robe: "#6e4a2f", sash: "#c0392b", cost: 1500, lvReq: 15, element: "metal", desc: "刀客，攻守均衡" },
-  { id: "qingyi", name: "青衣", weapon: "sword", role: "dmg", robe: "#31556e", sash: "#f6ecd2", cost: 1800, lvReq: 16, element: "water", desc: "劍客，攻速快" },
-  { id: "changqiang", name: "長槍趙", weapon: "spear", role: "tank", robe: "#7a3b2e", sash: "#f2d16b", cost: 2200, lvReq: 18, element: "earth", desc: "槍客，血厚頂怪" },
-  { id: "tiequan", name: "鐵拳嫂", weapon: "fist", role: "dmg", robe: "#c97b2d", sash: "#8c2b21", cost: 2200, lvReq: 18, element: "fire", desc: "拳師，亂拳打死老師傅" },
-  { id: "xiaoyan", name: "小燕", weapon: "bow", role: "dmg", robe: "#4a7a3a", sash: "#f6ecd2", cost: 2600, lvReq: 20, element: "wood", desc: "弓手，遠程支援" },
-  { id: "wuying", name: "無影", weapon: "dart", role: "dmg", robe: "#3a3a44", sash: "#c0392b", cost: 3000, lvReq: 22, element: "metal", desc: "暗器手，出手無影" },
-  { id: "suwen", name: "素問", weapon: "sword", role: "heal", robe: "#e8e0c8", sash: "#2e7d74", cost: 3200, lvReq: 20, element: "wood", desc: "醫者，治療全隊" },
-  { id: "xuanseng", name: "玄僧", weapon: "fist", role: "tank", robe: "#c97b2d", sash: "#8c2b21", cost: 3800, lvReq: 24, element: "earth", desc: "武僧，金鐘護體頂前排" }
+  { id: "atie", name: "阿鐵", weapon: "blade", role: "dmg", robe: "#6e4a2f", sash: "#c0392b", cost: 6000, lvReq: 15, element: "metal", desc: "刀客，攻守均衡" },
+  { id: "qingyi", name: "青衣", weapon: "sword", role: "dmg", robe: "#31556e", sash: "#f6ecd2", cost: 7000, lvReq: 16, element: "water", desc: "劍客，攻速快" },
+  { id: "changqiang", name: "長槍趙", weapon: "spear", role: "tank", robe: "#7a3b2e", sash: "#f2d16b", cost: 9000, lvReq: 18, element: "earth", desc: "槍客，血厚頂怪" },
+  { id: "tiequan", name: "鐵拳嫂", weapon: "fist", role: "dmg", robe: "#c97b2d", sash: "#8c2b21", cost: 9000, lvReq: 18, element: "fire", desc: "拳師，亂拳打死老師傅" },
+  { id: "xiaoyan", name: "小燕", weapon: "bow", role: "dmg", robe: "#4a7a3a", sash: "#f6ecd2", cost: 11000, lvReq: 20, element: "wood", desc: "弓手，遠程支援" },
+  { id: "wuying", name: "無影", weapon: "dart", role: "dmg", robe: "#3a3a44", sash: "#c0392b", cost: 13000, lvReq: 22, element: "metal", desc: "暗器手，出手無影" },
+  { id: "suwen", name: "素問", weapon: "sword", role: "heal", robe: "#e8e0c8", sash: "#2e7d74", cost: 14000, lvReq: 20, element: "wood", desc: "醫者，治療全隊" },
+  { id: "xuanseng", name: "玄僧", weapon: "fist", role: "tank", robe: "#c97b2d", sash: "#8c2b21", cost: 16000, lvReq: 24, element: "earth", desc: "武僧，金鐘護體頂前排" }
 ];
 function companionDef(id) {
 if (typeof COMPANION_DEFS === "undefined") return { id: id};
@@ -3853,7 +3482,8 @@ function recruitCompanion(id) {
   var def = companionDef(id), m = m6();
   if (!def) return false;
   if (m.party.some(function (p) { return p.id === id; })) { showToast(def.name + "已經喺隊入面"); return false; }
-  if (m.party.length >= 5) { showToast("名冊滿咗（出戰2位＋後備3位）：叫一位離隊先招募新人", 3400); return false; }
+  // batch3b-19：名冊可招齊全部江湖人（11位），出戰仍最多2位（連你3/3），其餘後備唔刪人
+  if (m.party.length >= COMPANION_DEFS.length) { showToast("名冊滿咗（" + COMPANION_DEFS.length + "位江湖人已招齊）", 3400); return false; }
   if (char.level < def.lvReq) { showToast("要 Lv." + def.lvReq + " 先請得郁" + def.name, 3200); return false; }
   if (char.silver < def.cost) { showToast("銀兩唔夠，請" + def.name + "要 " + def.cost + " 文", 3200); return false; }
   char.silver -= def.cost;
@@ -3979,11 +3609,12 @@ function gainCompanionExp(n) {
   m.party.forEach(function (member) {
     var rt = partyRuntime.members[member.id];
     if (member.active && rt && rt.hp <= 0) return;
+    normalizeCompanionExp(member, char.level);
+    if (member.lv >= 60) return; // 滿級凍結累積，唔再谷爆經驗顯示
     member.exp += member.active ? n : Math.ceil(n / 2); // 後備都有半經驗，換人唔甩級
-    var need = 120 + member.lv * 45;
-    while (member.lv < 60 && member.exp >= need) {
-      member.exp -= need; member.lv++;
-      need = 120 + member.lv * 45;
+    var cap = companionLevelCap(member, char.level);
+    while (member.lv < cap && member.exp >= companionExpNeed(member.lv)) {
+      member.exp -= companionExpNeed(member.lv); member.lv++;
       var def = companionDef(member.id);
       pushChat("[隊伍] " + (def ? def.name : member.id) + "升到 Lv." + member.lv + "。");
       if (rt) rt.hp = companionMaxHp(member);
@@ -4007,9 +3638,9 @@ var HERO_SPOTS = {
 function spawnHero(spot, idx, opts) {
   opts = opts || {};
   var name = spot[0], weapon = spot[1], lv = spot[2];
-  var hp = Math.round((650 + lv * 78) * (1 + Math.max(0, lv - 25) * 0.04)), atk = Math.round((26 + lv * 2.1) * (1 + Math.max(0, lv - 25) * 0.015));
+  var hp = Math.round((650 + lv * 78) * (1 + Math.max(0, lv - 25) * 0.04) * 1.6), atk = Math.round((26 + lv * 2.1) * (1 + Math.max(0, lv - 25) * 0.015) * 1.7); // batch3b-30 跟新怪曲線
   var m = monster(5000 + idx, "hero", spot[4], spot[5], {
-    name: name, lv: lv, hp: hp, atk: atk, aggroRange: opts.aggro ? 9999 : 0,
+    name: name, lv: lv, hp: hp, atk: atk, aggroRange: opts.aggro ? 320 : 0,
     aggro: !!opts.aggro, behavior: (weapon === "bow" || weapon === "dart") ? "ranged" : "human",
     speed: 148 + (idx % 3) * 8, element: ["metal", "wood", "water", "fire", "earth"][idx % 5]
   });
@@ -4112,7 +3743,7 @@ function startDuel(idx) {
 }
 function spawnDuelRival() {
   var rival = duelState.rival;
-  var hp = Math.round((800 + rival.lv * 105) * (1 + Math.max(0, rival.lv - 35) * 0.06)), atk = Math.round((30 + rival.lv * 2.5) * (1 + Math.max(0, rival.lv - 35) * 0.02));
+  var hp = Math.round((800 + rival.lv * 105) * (1 + Math.max(0, rival.lv - 35) * 0.06) * 1.5), atk = Math.round((30 + rival.lv * 2.5) * (1 + Math.max(0, rival.lv - 35) * 0.02) * 1.6); // batch3b-30
   var m = monster(7000, "hero", 1450, 800, {
     name: rival.name, lv: rival.lv, hp: hp, atk: atk, aggro: true, aggroRange: 9999,
     behavior: (rival.weapon === "bow" || rival.weapon === "dart") ? "ranged" : "human",
@@ -4236,7 +3867,7 @@ function m6QuestMark() {
 }
 function m6OnKill(mon) {
   if (!char) return;
-  gainCompanionExp(Math.max(4, Math.round((mon.exp || 20) * 0.35)));
+  gainCompanionExp(Math.max(4, Math.round(((mon.mx30ExpGain != null ? mon.mx30ExpGain : mon.exp) || 20) * 0.35)));
   var m = m6();
   if (mon.hero && !mon.duelist) {
     char.infamy = Math.min(999, (char.infamy || 0) + (mon.infamyValue || 30));
@@ -4277,3 +3908,1336 @@ function m6OnKill(mon) {
     m6Ch5Advance(10, "矮人校尉敗咗！返鄭州比武場贏一場，證明實力。");
   }
 }
+function m6OnArrive(z) {
+  if (!char) return;
+  m6EnsureHeroes(z);
+  ensurePartyRuntime();
+  // 隊友跟住傳送，企返身邊陣位附近
+  Object.keys(partyRuntime.members).forEach(function (id, i) {
+    var rt = partyRuntime.members[id];
+    rt.x = player.x - 80 - i * 44; rt.y = player.y + 46 + (i % 2) * 34;
+    if (isSafeHere()) rt.hp = companionMaxHp(m6().party.filter(function (p) { return p.id === id; })[0] || { id: id, lv: 1 });
+  });
+  partyRuntime.guards = [];
+  partyRuntime.guardWarned = false;
+  if (isSafeHere() && char.infamy >= 60) {
+    showToast("紅名入城！捕快嚟緊，商店唔做你生意，快啲洗名", 4200);
+    pushChat("[江湖] 紅名入安全區：官府捕快追捕中，商店拒絕交易。洗名丹或者鄭州知府可以洗名。");
+  } else if (isSafeHere() && char.infamy >= 20) {
+    pushChat("[江湖] 黃名入城，惡名 " + Math.floor(char.infamy) + "，喺安全區慢慢退，唔好再殺人。");
+  }
+  var m = m6();
+  if (m.ch5 === 0 && char.level >= 18 && z === "zhengzhou") {
+    m6Ch5Advance(1, "到鄭州啦，去府衙搵知府。");
+  }
+  renderTracker();
+}
+function m6NpcMark(npc) {
+  if (!char) return null;
+  var m = m6();
+  if (npc.role === "guide" && zone === "zhengzhou" && (m.ch5 === 1 || m.ch5 === 13)) return m.ch5 === 13 ? "?" : "!";
+  if (npc.role === "party" && m.ch5 === 2) return "!";
+  if (npc.role === "duel" && m.ch5 === 10) return "!";
+  if (npc.role === "quest" && char.quest.stage >= 20 && m.ch5 === 0 && char.level >= 18) return "!";
+  return null;
+}
+function m6Talk(npc) {
+  var m = m6();
+  if (npc.role === "duel") { openDuelDialogue(npc.def.name); return true; }
+  if (npc.role === "party") {
+    openDialogue(npc.def.name,
+      "江湖路遠，有隊友先行得遠。三人隊：你加兩位出戰隊友，其餘隊友做後備隨時換人；揀啱陣法，企入地上陣位圈先有加成。" +
+      "隊友會自己打怪、醫者會治療，倒下返安全區就復活。去隊伍面板招募啦。",
+      [{ label: "開隊伍面板", fn: function () { closeDialogue(); setPanel(true, "party"); } },
+       { label: "遲啲先", ghost: true, fn: closeDialogue }]);
+    return true;
+  }
+  if (npc.role === "quest" && char.quest.stage >= 20 && m.ch5 === 0 && char.level >= 18) {
+    openDialogue("里正周伯",
+      "第五章啦。鄭州知府出咗招賢榜：黃河四鬼、秦陵刑天、龍門矮人校尉，一路打過去。" +
+      "嗰邊興組隊同陣法，仲有比武排名。搭馬車去鄭州，或者由華清池東邊路口行過去。",
+      [{ label: "接第五章 · 去鄭州", fn: function () {
+          m6Ch5Advance(1, "去鄭州府衙搵知府報到。");
+          closeDialogue();
+        } },
+       { label: "遲啲先", ghost: true, fn: closeDialogue }]);
+    return true;
+  }
+  if (npc.role === "guide" && zone === "zhengzhou") {
+    var opts = [];
+    if (m.ch5 === 1) {
+      opts.push({ label: "接第五章任務", fn: function () {
+        if (m6().party.length >= 1) m6Ch5Advance(3, "你已經有隊友。揀陣法，企入陣位攞加成，再去黃河。");
+        else m6Ch5Advance(2, "先去招賢館或者隊伍面板招募一位隊友。");
+        openDialogue("鄭州知府",
+          "黃河四鬼截船、秦陵刑天守墓、龍門矮人校尉佔山。一個人打唔晒，招隊友、排陣法先去。" +
+          "比武場可以練手，野外開紅殺江湖人會加惡名，紅名官府追捕，記得洗名。",
+          [{ label: "知道啦", fn: closeDialogue }]);
+      } });
+    }
+    if (m.ch5 === 13) {
+      opts.push({ label: "交第五章 · 領獎勵", fn: function () {
+        m6().ch5 = 14;
+        char.silver += 30000; char.skillPoints += 150;
+        addMat("enh3", 3); addMat("wash_name", 2);
+        gainExp(28000);
+        sfx("quest");
+        pushChat("[任務] 第五章完成！得到 30000 文、技能點 150、高級強化石 ×3、洗名丹 ×2、經驗 28000。");
+        persist(); renderHud(); renderTracker();
+        openDialogue("鄭州知府",
+          "四鬼、刑天、矮人校尉都除咗，比武有排名，開紅識收刀洗名——你已經係一方人物。" +
+          "之後龍門練到 Lv.40，五招練層、套裝強化、比武排名，就係你嘅江湖。",
+          [{ label: "多謝知府", fn: closeDialogue }]);
+      } });
+    }
+    if (char.infamy > 0) {
+      var washCost = Math.max(200, Math.round(char.infamy * 12));
+      opts.push({ label: "俾錢洗名 · " + washCost + " 文（惡名清零）", disabled: char.silver < washCost, fn: function () {
+        if (char.silver < washCost) return;
+        char.silver -= washCost;
+        char.infamy = 0;
+        sfx("quest");
+        pushChat("[江湖] 知府收咗 " + washCost + " 文，惡名清零，回復白名。");
+        showToast("洗名完成，白名啦", 3200);
+        hudCache = ""; persist(); renderHud();
+        m6CheckWashStage();
+        closeDialogue();
+      } });
+      if (matCount("wash_name") > 0) {
+        opts.push({ label: "服洗名丹（惡名 -40，有 " + matCount("wash_name") + " 粒）", fn: function () {
+          washName(true); closeDialogue();
+        } });
+      }
+    }
+    opts.push({ label: "告辭", ghost: true, fn: closeDialogue });
+    openDialogue("鄭州知府",
+      (m.ch5 === 1 ? "你就係蘭州嚟嘅俠客？第五章嘅事，聽我講。" :
+       m.ch5 >= 2 && m.ch5 <= 12 ? "第五章進度：" + m6QuestText() + "。惡名 " + Math.floor(char.infamy) +
+         (char.infamy >= 60 ? "，紅名！捕快追緊你，快啲洗名。" : char.infamy >= 20 ? "，黃名，小心啲。" : "，白名，好。") :
+       m.ch5 === 13 ? "返嚟啦？四鬼刑天校尉都除咗，嚟領獎啦。" :
+       "鄭州係中原門戶：比武場、招賢館、懸賞榜齊全。紅名嚟我度可以俾錢洗名。"),
+      opts);
+    return true;
+  }
+  if (npc.role === "guide" && (zone === "huanghe" || zone === "qinling" || zone === "longmen")) {
+    var hints = {
+      huanghe: "黃河水急，北邊係河，橋喺中間。水匪鯉精 Lv.20+，河神廟一帶有黃河四鬼，四隻都係頭目，帶隊友打穩陣啲。野外有江湖人，開紅先打得，殺咗加惡名。",
+      qinling: "秦陵機關多：地上紅圈係陷阱，踩入去扣血減速，繞路行。兵俑祭俑 Lv.25+，地宮門前刑天係頭目。第五招秘籍喺古物商度買，考演武要返蘭州。",
+      longmen: "龍門石窟，石猿刀客蛟龍 Lv.32+，矮人校尉喺東邊。練到 Lv.40 就係而家嘅頂。珍寶商有龍門套裝同第五招秘籍。"
+    };
+    openDialogue(npc.def.name, hints[zone], [{ label: "知道啦", fn: closeDialogue }]);
+    return true;
+  }
+  return false;
+}
+
+
+// ---- 隊伍面板 ----
+function renderPartyPanel() {
+  var m = m6(), fs = formationStatus();
+  var html = '<div class="pTitle">隊伍 · 陣法</div>';
+  html += '<div class="pointsBanner" style="text-align:left">出戰 ' + (activeParty().length + 1) + '/3 人隊 · ' +
+    formationDef(m.formation).name + (fs.active ? "生效中（" + fs.inPos + "/" + fs.alive + " 企啱位）" :
+      m.party.length ? "未生效（隊友企入地上陣位圈先有加成）" : "（招募隊友先排到陣）") + "</div>";
+  html += '<div class="pSec"><div class="pTitle">陣法（切換冷卻 8 秒）</div></div>';
+  FORMATION_DEFS.forEach(function (f) {
+    html += itemRow(f.icon, m.formation === f.id ? "#c0392b" : "#5a4630", f.name,
+      f.desc + (m.formation === f.id ? " · 使用中" : ""),
+      '<button class="useBtn" type="button" data-formation="' + f.id + '"' +
+      (m.formation === f.id ? " disabled" : "") + ">變陣</button>");
+  });
+  html += '<div class="pSec"><div class="pTitle">隊伍指令</div></div>';
+  html += '<div class="filterRow">' +
+    [["follow", "跟隨"], ["attack", "攻擊"], ["stay", "待命"]].map(function (o) {
+      return '<button class="filterBtn" type="button" data-order="' + o[0] + '" aria-pressed="' +
+        String(m.order === o[0]) + '">' + o[1] + "</button>";
+    }).join("") + "</div>";
+  html += '<div style="color:var(--dim);font-size:calc(var(--u)*10.5px);line-height:1.55">' +
+    "跟隨：企陣位，怪埋身先還手。攻擊：主動打你嘅目標同附近怪。待命：企定唔郁（陣法多數唔生效）。" +
+    "醫者會治療全隊；隊友倒下返安全區復活。</div>";
+  html += '<div class="pSec"><div class="pTitle">隊友</div></div>';
+  if (!m.party.length) html += '<div class="pSec" style="color:var(--dim);font-size:calc(var(--u)*10.5px);line-height:1.55">未有隊友。招募一位，兩個人先排到陣。</div>';
+  ensurePartyRuntime();
+  m.party.forEach(function (member) {
+    var def = companionDef(member.id), rt = partyRuntime.members[member.id];
+    var hpPct = rt ? Math.max(0, Math.round(rt.hp / companionMaxHp(member) * 100)) : 100;
+    html += itemRow(WEAPON_TYPES[def.weapon].icon, def.robe,
+      def.name + " Lv." + member.lv + "（" + WEAPON_TYPES[def.weapon].name + " · " +
+      (def.role === "heal" ? "醫者" : def.role === "tank" ? "前排" : "輸出") + "）",
+      def.desc + " · " + companionGearName(member) + " · 生命 " + hpPct + "% · " + companionExpText(member),
+      '<button class="useBtn" type="button" data-dismiss="' + def.id + '">離隊</button>');
+  });
+  html += '<div class="pSec"><div class="pTitle">招募（銀兩 ' + char.silver + " 文）</div></div>";
+  COMPANION_DEFS.forEach(function (def) {
+    var joined = m.party.some(function (p) { return p.id === def.id; });
+    var can = !joined && m.party.length < COMPANION_DEFS.length && char.level >= def.lvReq && char.silver >= def.cost;
+    html += itemRow(WEAPON_TYPES[def.weapon].icon, def.robe,
+      def.name + "（" + WEAPON_TYPES[def.weapon].name + " · " +
+      (def.role === "heal" ? "醫者" : def.role === "tank" ? "前排" : "輸出") + "）",
+      def.desc + " · Lv." + def.lvReq + "+ · " + def.cost + " 文",
+      joined ? '<button class="useBtn" type="button" disabled>已入隊</button>'
+        : '<button class="useBtn" type="button" data-recruit="' + def.id + '"' + (can ? "" : " disabled") + ">招募</button>");
+  });
+  html += '<div class="pSec"><div class="pTitle">比武排名</div></div>';
+  html += '<div class="kvRow"><span class="k">排名分</span><span class="v">' + m.duel.rank + " 分</span></div>";
+  html += '<div class="kvRow"><span class="k">勝負</span><span class="v">' + m.duel.wins + " 勝 " + m.duel.losses + " 負" +
+    (m.duel.streak > 1 ? " · 連勝 " + m.duel.streak : "") + "</span></div>";
+  html += '<div style="color:var(--dim);font-size:calc(var(--u)*10.5px);line-height:1.55">' +
+    "去鄭州比武場雷震或者蘭州比武教頭挑戰，三局兩勝，唔跌裝唔加惡名。</div>";
+  html += m7GuildPanelHtml();
+html += '<div class="pSec"><div class="pTitle">自動輔助（可選）</div></div>';
+  html += itemRow("導", settings.autoNav ? "#2e7d74" : "#5a4630", "自動導航",
+    "自動行去任務目標（城內會繞障礙經南門出城）／怪，先揀任務目標、再揀最近怪。人手鎖定／頭目戰自動讓路，打完恢復；演武、比武、開紅停用，推搖桿即取消。",
+    '<button class="useBtn" type="button" data-auto="nav">' + (settings.autoNav ? "關閉" : "開啟") + "</button>");
+  html += itemRow("戰", settings.autoBattle ? "#c0392b" : "#5a4630", "自動戰鬥",
+    "野外普通怪自動普攻加放招，先揀任務目標、再揀最近怪；HUD 顯示狀態原因，冇動作會自動重新搜敵。頭目／江湖人讓路，打完自動恢復；隨時推搖桿接管。",
+    '<button class="useBtn" type="button" data-auto="battle">' + (settings.autoBattle ? "關閉" : "開啟") + "</button>");
+  return html;
+}
+// ---- 技能上格（頁三／四自訂）----
+var ASSIGN_SLOTS = [[3, 3], [3, 4], [4, 1], [4, 2], [4, 3], [4, 4]];
+function assignLabel(sid) {
+  var slots = char.skillSlots || {};
+  for (var i = 0; i < ASSIGN_SLOTS.length; i++) {
+    var p = ASSIGN_SLOTS[i];
+    if (slots[p[0]] && slots[p[0]][p[1] - 1] === sid) return "頁" + p[0] + "格" + p[1];
+  }
+  return "上格";
+}
+function cycleAssign(sid) {
+  if (!char.skillSlots) char.skillSlots = { "3": [null, null, null, null], "4": [null, null, null, null] };
+  var cur = -1;
+  ASSIGN_SLOTS.forEach(function (p, i) {
+    if (char.skillSlots[p[0]] && char.skillSlots[p[0]][p[1] - 1] === sid) cur = i;
+  });
+  ASSIGN_SLOTS.forEach(function (p) {
+    if (char.skillSlots[p[0]] && char.skillSlots[p[0]][p[1] - 1] === sid) char.skillSlots[p[0]][p[1] - 1] = null;
+  });
+  var def = skillDef(sid);
+  if (cur >= ASSIGN_SLOTS.length - 1) {
+    showToast("《" + def.name + "》已落格，回復預設版面", 2600);
+  } else {
+    var p2 = ASSIGN_SLOTS[cur + 1];
+    if (!char.skillSlots[p2[0]]) char.skillSlots[p2[0]] = [null, null, null, null];
+    char.skillSlots[p2[0]][p2[1] - 1] = sid;
+    showToast("《" + def.name + "》放去技能頁" + p2[0] + "格" + p2[1], 2600);
+  }
+  sfx("click");
+  persist(); renderSkills();
+  if (panelOpen) renderPanel();
+}
+function m6BuffPills() {
+  var pills = [];
+  if (!char) return "";
+  if (duelState) pills.push('<span class="buffPill pk">比武 ' + duelState.wins + "：" + duelState.losses + "</span>");
+  if (char.m6 && char.m6.party && activeParty().length) {
+    var fs = formationStatus();
+    pills.push('<span class="buffPill">' + formationDef(char.m6.formation).name +
+      (fs.active ? "生效" : "未企啱位") + "</span>");
+  }
+  if (settings.autoNav || settings.autoBattle) {
+    pills.push('<span class="buffPill">自動' + (settings.autoNav && settings.autoBattle ? "導航+戰鬥" :
+      settings.autoNav ? "導航" : "戰鬥") + "</span>");
+  }
+  if (char.infamy >= 60) pills.push('<span class="buffPill pk">紅名 ' + Math.floor(char.infamy) + "</span>");
+  else if (char.infamy >= 20) pills.push('<span class="buffPill">黃名 ' + Math.floor(char.infamy) + "</span>");
+  if (buffs.huichun > 0) pills.push('<span class="buffPill">回春 ' + Math.ceil(buffs.huichun) + "s</span>");
+  if (buffs.houtuo > 0) pills.push('<span class="buffPill">厚土 ' + Math.ceil(buffs.houtuo) + "s</span>");
+  return pills.join("");
+}
+
+
+// ---- 每幀更新：隊友／江湖人／捕快／機關／自動輔助 ----
+function m6SpeedMult() {
+  return partyRuntime.slowT > 0 ? 0.55 : 1;
+}
+function ordinaryMonster(m) {
+  return m && !m.dead && !m.boss && !m.hero && m.type !== "jianghu";
+}
+function autoAllowed() {
+  // 自動導航喺安全區／城內都要行到（經南門出城）；自動戰鬥就仍然只限野外。
+  // social-2：同遊／茶館實例入面一律停低，唔俾社交狀態殘留拖住自動打怪。
+  return char && !dead && !panelOpen && !dlgOpen && !craftOpen && zone !== "arena" &&
+    !examState && !duelState && !(typeof towerState !== "undefined" && towerState) &&
+    !(typeof mxSInst !== "undefined" && mxSInst) &&
+    !char.pkMode && (settings.autoNav || !isSafeHere());
+}
+// ---- 自動導航尋路：40px 格 A*（碰撞格快取），繞告示／鐵匠鋪／建築，唔直撞卡死 ----
+var autoGridCache = {}, autoPath = null, autoPathKey = "", autoPathAt = 0;
+var autoStuck = { x: 0, y: 0, t: 0, detourUntil: 0, dx: 0, dy: 0, side: 1 };
+function autoGrid(z) {
+  if (autoGridCache[z]) return autoGridCache[z];
+  var cols = Math.ceil(mapW(z) / 40), rows = Math.ceil(mapH(z) / 40), grid = [];
+  for (var cy = 0; cy < rows; cy++) {
+    grid.push([]);
+    for (var cx = 0; cx < cols; cx++)
+      grid[cy].push(collides(cx * 40 + 20, cy * 40 + 20, 12, z) ? 1 : 0);
+  }
+  autoGridCache[z] = grid;
+  return grid;
+}
+function autoLineFree(x1, y1, x2, y2, z) {
+  var dist = Math.hypot(x2 - x1, y2 - y1), steps = Math.max(1, Math.ceil(dist / 16));
+  for (var i = 1; i < steps; i++) {
+    if (collides(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, 12, z)) return false;
+  }
+  return true;
+}
+function findAutoPath(sx, sy, tx, ty, z) {
+  var grid = autoGrid(z), cols = grid[0].length, rows = grid.length;
+  function cellOf(x, y) {
+    return [Math.max(0, Math.min(cols - 1, Math.floor(x / 40))),
+            Math.max(0, Math.min(rows - 1, Math.floor(y / 40)))];
+  }
+  function nearestFree(c) {
+    if (!grid[c[1]][c[0]]) return c;
+    for (var r = 1; r <= 6; r++)
+      for (var dy = -r; dy <= r; dy++)
+        for (var dx = -r; dx <= r; dx++) {
+          var nx = c[0] + dx, ny = c[1] + dy;
+          if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && !grid[ny][nx]) return [nx, ny];
+        }
+    return c;
+  }
+  var start = nearestFree(cellOf(sx, sy)), goal = nearestFree(cellOf(tx, ty));
+  var key = function (cx, cy) { return cy * cols + cx; };
+  var open = [{ cx: start[0], cy: start[1], g: 0, f: 0, from: null }];
+  var best = {}, closed = {};
+  best[key(start[0], start[1])] = open[0];
+  var dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  var found = null, guard = 0;
+  while (open.length && guard++ < 18000) {
+    var bi = 0;
+    for (var i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
+    var cur = open.splice(bi, 1)[0];
+    var ck = key(cur.cx, cur.cy);
+    if (closed[ck]) continue;
+    closed[ck] = true;
+    if (cur.cx === goal[0] && cur.cy === goal[1]) { found = cur; break; }
+    for (var d = 0; d < dirs.length; d++) {
+      var nx = cur.cx + dirs[d][0], ny = cur.cy + dirs[d][1];
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || grid[ny][nx]) continue;
+      if (dirs[d][0] && dirs[d][1] && (grid[cur.cy][nx] || grid[ny][cur.cx])) continue;
+      var ng = cur.g + (dirs[d][0] && dirs[d][1] ? 1.414 : 1);
+      var nk = key(nx, ny);
+      if (best[nk] && best[nk].g <= ng) continue;
+      var node = { cx: nx, cy: ny, g: ng, from: cur,
+        f: ng + Math.hypot(goal[0] - nx, goal[1] - ny) };
+      best[nk] = node;
+      open.push(node);
+    }
+  }
+  if (!found) return null;
+  var pts = [];
+  for (var n = found; n; n = n.from) pts.push({ x: n.cx * 40 + 20, y: n.cy * 40 + 20 });
+  pts.reverse();
+  pts.push({ x: tx, y: ty });
+  // 拉直：由而家位置開始，跳過直線可達嘅中間點
+  var smooth = [], ax = sx, ay = sy;
+  for (var j = 0; j < pts.length; j++) {
+    if (j === pts.length - 1 || !autoLineFree(ax, ay, pts[j + 1].x, pts[j + 1].y, z)) {
+      smooth.push(pts[j]); ax = pts[j].x; ay = pts[j].y;
+    }
+  }
+  return smooth;
+}
+// 自動輔助讓路規則（唔取消設定，條件消失即自動恢復）：
+// 人手鎖定緊（尤其頭目）／而家目標係頭目或江湖人／有激怒頭目埋身 ——
+// 自動導航同自動戰鬥一律唔郁、唔換目標、唔 lockTarget 覆蓋。
+// 目標死咗，或者行到 1100 外（frame 清走人手鎖定），先恢復自動選怪：任務目標 > 最近怪。
+function autoMustYield() {
+  if (target && !target.dead &&
+      (manualTarget || target.boss || isJianghuPerson(target))) return true;
+  return monsters.some(function (m) {
+    return m.boss && m.aggro && !m.dead &&
+      Math.hypot(m.x - player.x, m.y - player.y) < 820;
+  });
+}
+function cancelAuto(reason) {
+  if (!settings.autoNav && !settings.autoBattle) return;
+  settings.autoNav = false; settings.autoBattle = false;
+  mx32Auto.castLock = 0; mx32Auto.decideCd = 0; mx32Auto.lowWarned = false;
+  mx32Auto.dodgeDest = null;
+  if (typeof mxAutoResetWatchdog === "function") mxAutoResetWatchdog();
+  applySettings(); persist(); hudCache = ""; renderHud();
+  showToast(reason || "自動輔助已取消，人手接管", 2600);
+  pushChat("[系統] 自動輔助取消。" + (reason || ""));
+}
+// ===== batch3b-32：自動打怪優化（配合普攻即時三連／技能前搖／預警特效）=====
+// 原則：前搖期間唔重疊放招、命中幀後先決定下一招；三連頓挫期間唔亂切目標；
+// 群攻等怪聚埋先放、單體招優先收頭、護盾／回復低先放、位移招只用嚟追擊；
+// 企喺敵人大招預警（鋸齒圈／扇／直線／衝鋒線）入面自動行出圈；
+// 唔追入安全區、永不自動選擇江湖人（ordinaryMonster 把關，人手鎖定照讓路）。
+var mx32Auto = { castLock: 0, decideCd: 0, lowWarned: false, lastCast: null, lastDodgeAt: 0,
+  // social-2 自檢：狀態原因／無動作計時／闊搜敵／恢復次數
+  status: "", statusCode: "", idleT: 0, noTargetT: 0, yieldT: 0, wideUntil: 0,
+  recoveries: 0, lastX: null, lastY: null, lastTarget: null, bestDist: Infinity,
+  progressT: 0, lastHp: null };
+function mx32PlayerWindup() {
+  return mxFxWindups.some(function (w) { return !w.follow && !w.hostile; });
+}
+// social-2：HUD 顯示自動打怪而家做緊乜／點解停低，唔再靜默企定俾人估。
+function mxAutoSetStatus(code, text) {
+  if (mx32Auto.statusCode === code && mx32Auto.status === text) return;
+  mx32Auto.statusCode = code; mx32Auto.status = text;
+  var el = document.getElementById("mxAutoStatus");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("on", !!settings.autoBattle && !!text);
+}
+function mxAutoResetWatchdog(keepStatus) {
+  mx32Auto.idleT = 0; mx32Auto.noTargetT = 0; mx32Auto.yieldT = 0;
+  mx32Auto.wideUntil = 0; mx32Auto.lastX = null; mx32Auto.lastY = null;
+  mx32Auto.lastTarget = null; mx32Auto.bestDist = Infinity;
+  mx32Auto.progressT = 0; mx32Auto.lastHp = null;
+  mx32Auto.castLock = 0; mx32Auto.decideCd = 0; mx32Auto.dodgeDest = null;
+  if (!keepStatus) mxAutoSetStatus("", "");
+}
+function mxAutoBattleEnabled(on) {
+  mxAutoResetWatchdog(true);
+  monsters.forEach(function (m) { m.mxS2AutoChase = false; });
+  if (!on) { mxAutoSetStatus("", ""); return; }
+  // 玩家親手開自動打怪＝明確交俾自動：人手鎖定嘅普通怪即刻接手追打；
+  // 頭目／江湖人唔郁，照讓路，永不自動選擇江湖人。
+  if (target && manualTarget && ordinaryMonster(target) &&
+      !isSafeHere(zone, target.x, target.y)) manualTarget = false;
+  mxAutoSetStatus("search", "搜敵中");
+}
+function mxAutoBlockReason() {
+  if (!char) return ["wait", "等入遊戲"];
+  if (dead) return ["dead", "倒下停低"];
+  if (typeof mxSInst !== "undefined" && mxSInst)
+    return ["social", mxSInst.kind === "tea" ? "茶館停低" : "同遊停低"];
+  if (panelOpen) return ["panel", "面板暫停"];
+  if (dlgOpen) return ["dialogue", "對話暫停"];
+  if (craftOpen) return ["craft", "打造暫停"];
+  if (zone === "arena" || examState) return ["arena", "演武停低"];
+  if (duelState) return ["duel", "比武停低"];
+  if (typeof towerState !== "undefined" && towerState) return ["tower", "試煉塔停低"];
+  if (char.pkMode) return ["pk", "開紅停低"];
+  if (settings.autoBattle && !settings.autoNav && isSafeHere())
+    return ["safe", "安全區停低"];
+  return null;
+}
+function mxAutoYieldReason() {
+  if (target && !target.dead) {
+    if (isJianghuPerson(target)) return ["yield-jianghu", "讓路·江湖人"];
+    if (target.boss) return ["yield-boss", "讓路·頭目戰"];
+    if (manualTarget) return ["yield-manual", "讓路·人手鎖定"];
+  }
+  var bossNear = monsters.some(function (m) {
+    return m.boss && m.aggro && !m.dead &&
+      Math.hypot(m.x - player.x, m.y - player.y) < 820;
+  });
+  return bossNear ? ["yield-boss-near", "讓路·頭目埋身"] : null;
+}
+// social-2 自檢恢復：清走可能卡住嘅前搖鎖／閃避目的地／舊路徑，
+// 人手普通怪鎖定交返自動，之後闊搜敵（成張圖最近普通怪）重新出手。
+function mxAutoRecover(why) {
+  mx32Auto.recoveries++;
+  mx32Auto.idleT = 0; mx32Auto.progressT = 0; mx32Auto.bestDist = Infinity;
+  mx32Auto.castLock = 0; mx32Auto.decideCd = 0; mx32Auto.dodgeDest = null;
+  mx32Auto.wideUntil = performance.now() + 9000;
+  autoPath = null; autoPathKey = "";
+  for (var i = mxFxWindups.length - 1; i >= 0; i--) {
+    var w = mxFxWindups[i];
+    if (!w.follow && !w.hostile && w.t >= w.dur) mxFxWindups.splice(i, 1);
+  }
+  if (target && (target.dead || isSafeHere(zone, target.x, target.y) ||
+      target.boss || isJianghuPerson(target))) {
+    if (!manualTarget) clearTarget();
+  } else if (target && manualTarget && ordinaryMonster(target)) {
+    manualTarget = false;
+  }
+  mxAutoSetStatus("research", "重新搜敵中");
+  return why;
+}
+function mx32Threats() {
+  var list = mxTele.slice();
+  monsters.forEach(function (m) {
+    if (!m.dead && m.aggro && m.chargeState === 1)
+      list.push({ shape: "line", x: m.x, y: m.y,
+        angle: Math.atan2(m.chargeDy || 0, m.chargeDx || 1),
+        len: 250, width: 110, t: m.chargeT, dur: m.boss ? 0.95 : 0.55, src: m });
+  });
+  return list;
+}
+function mx32InThreat(x, y, threats) {
+  return threats.some(function (t) { return mxTeleContains(t, x, y); });
+}
+function mx32InThreatMargin(x, y, threats) {
+  // 出口要離預警邊有餘量，唔好企喺圈邊俾判定掃到
+  return threats.some(function (t) {
+    var big = Object.assign({}, t);
+    if (big.shape === "circle" || big.shape === "fan") big.r += 38;
+    else { big.width += 56; big.len += 36; }
+    return mxTeleContains(big, x, y);
+  });
+}
+function mx32DodgeDest(fightTarget) {
+  var threats = mx32Threats();
+  if (!threats.length) { mx32Auto.dodgeDest = null; return null; }
+  // 閃避目的地要黏住：每幀重揀會喺兩個出口之間來回震，行唔出圈
+  var cur = mx32Auto.dodgeDest;
+  // 出咗圈都要等預警消失先返去打，唔好喺落招前行返入去
+  if (cur && performance.now() < cur.until &&
+      !mx32InThreatMargin(cur.x, cur.y, threats)) return cur;
+  if (!mx32InThreatMargin(player.x, player.y, threats)) {
+    mx32Auto.dodgeDest = null; return null;
+  }
+  var best = null, bestScore = Infinity;
+  for (var i = 0; i < 24; i++) {
+    var a = i / 24 * Math.PI * 2;
+    [150, 215, 285].forEach(function (r) {
+      var x = player.x + Math.cos(a) * r, y = player.y + Math.sin(a) * r;
+      if (collides(x, y, 12, zone) || isSafeHere(zone, x, y) ||
+          mx32InThreatMargin(x, y, threats)) return;
+      var score = r + (fightTarget
+        ? Math.hypot(x - fightTarget.x, y - fightTarget.y) * 0.35 : 0);
+      monsters.forEach(function (m) {
+        if (ordinaryMonster(m) && m.aggro &&
+            Math.hypot(m.x - x, m.y - y) < 90) score += 170; // 唔閃入怪堆
+      });
+      if (score < bestScore) { bestScore = score; best = { x: x, y: y, range: 10, dodge: true }; }
+    });
+  }
+  if (best) {
+    best.until = performance.now() + 1600;
+    mx32Auto.dodgeDest = best; mx32Auto.lastDodgeAt = performance.now();
+    return best;
+  }
+  // 四面都係預警／牆：向最接近嗰個預警中心反方向硬閃，滑行會沿牆走
+  var t0 = threats[0];
+  var cx = t0.shape === "circle" ? t0.x : (t0.src ? t0.src.x : t0.x);
+  var cy = t0.shape === "circle" ? t0.y : (t0.src ? t0.src.y : t0.y);
+  var dx = player.x - cx, dy = player.y - cy, dl = Math.hypot(dx, dy) || 1;
+  mx32Auto.lastDodgeAt = performance.now();
+  var hard = { x: player.x + dx / dl * 260, y: player.y + dy / dl * 260,
+    range: 10, dodge: true, until: performance.now() + 1600 };
+  mx32Auto.dodgeDest = hard;
+  return hard;
+}
+function mx32PickAutoTarget(wide) {
+  // 任務目標 > 懸賞 > 最近（rank 把關）；同 rank 內優先激怒緊／殘血，
+  // 歸位中又遠嘅唔追；江湖人同頭目永不入選，安全區入面嘅唔揀。
+  // social-2：近圈 950 冇怪就闊搜成張圖最近普通怪（60% zoom 睇到嘅怪
+  // 可以遠過 950，舊版會企定），闊搜以最近為先、任務目標只加權唔跨圖搶。
+  var best = null, bestRank = 3, bestScore = Infinity;
+  monsters.forEach(function (m) {
+    if (!ordinaryMonster(m) || isSafeHere(zone, m.x, m.y)) return;
+    var d = Math.hypot(m.x - player.x, m.y - player.y);
+    if (!wide && d > 950) return;
+    var rank = questTargetRank(m);
+    var score = d - (m.aggro ? 130 : 0) - (m.hp / m.maxHp < 0.3 ? 170 : 0) +
+      (m.mxReturn && d > 320 ? 320 : 0);
+    if (wide) {
+      score += rank === 0 ? -260 : rank === 1 ? -140 : 0;
+      if (score < bestScore) { best = m; bestScore = score; }
+    } else if (rank < bestRank || (rank === bestRank && score < bestScore)) {
+      best = m; bestRank = rank; bestScore = score;
+    }
+  });
+  if (best && wide) best.mxS2AutoChase = true;
+  return best;
+}
+function mx32AutoCast(fightTarget, d) {
+  var hpPct = d.maxHp ? char.hp / d.maxHp : 1;
+  var shPct = d.maxSh ? char.shield / d.maxSh : 1;
+  var mpPct = d.maxMp ? char.mp / d.maxMp : 1;
+  var dist = Math.hypot(fightTarget.x - player.x, fightTarget.y - player.y);
+  var wt = currentWeaponType(char), wrange = WEAPON_TYPES[wt].range;
+  if (hpPct > 0.55) mx32Auto.lowWarned = false;
+  // 低血先食藥（即時，唔受前搖影響）
+  if (hpPct < 0.38 && char.potions > 0 && potionCd <= 0) {
+    usePotion();
+    mx32Auto.castLock = Math.max(mx32Auto.castLock, 0.3);
+    return true;
+  }
+  if (hpPct < 0.35 && char.potions <= 0 && !mx32Auto.lowWarned) {
+    mx32Auto.lowWarned = true;
+    showToast("血量偏低又冇金瘡藥，自動打怪會喺危險時停低", 3400);
+  }
+  // 前搖／命中幀期間唔重疊放招
+  if (mx32PlayerWindup() || mx32Auto.castLock > 0) return false;
+  var cands = SKILL_DEFS.filter(function (def) {
+    var st = skillState(def.id);
+    return st.layer > 0 && (def.weapon === wt || def.weapon === "internal") &&
+      (skillCd[def.id] || 0) <= 0 && char.mp >= def.mp;
+  });
+  function doCast(def) {
+    castSkill(def.id);
+    // 鎖到前搖完＋命中幀之後，先再決定下一招（普攻都等）
+    mx32Auto.castLock = mxFxWindupTime(def) + 0.2;
+    mx32Auto.lastCast = def.id;
+    return true;
+  }
+  // 護盾／回復：低先放、已生效唔重疊；回復優先過護盾（血危險過護體）
+  var support = cands.filter(function (def) {
+    return (def.kind === "buff" || def.kind === "regen") && !(buffs[def.id] > 0);
+  }).sort(function (a, b) {
+    return (a.kind === "regen" ? 0 : 1) - (b.kind === "regen" ? 0 : 1);
+  });
+  for (var si = 0; si < support.length; si++) {
+    var sdef = support[si];
+    if (sdef.kind === "regen" && (hpPct < 0.68 || shPct < 0.4 || mpPct < 0.3))
+      return doCast(sdef);
+    if (sdef.kind === "buff" && (shPct < 0.5 || (hpPct < 0.7 && shPct < 0.75)))
+      return doCast(sdef);
+  }
+  // 冇藥又冇回復招可用、血量危險：停低俾人手處理，唔自動送死
+  var regenActive = Object.keys(buffs).some(function (k) {
+    var bd = skillDef(k);
+    return bd && bd.kind === "regen" && buffs[k] > 0;
+  });
+  if (hpPct < 0.22 && char.potions <= 0 && !regenActive) {
+    cancelAuto("血量太低又冇金瘡藥，自動打怪停低，人手處理先");
+    return true;
+  }
+  // 普攻啱啱揮出（命中幀／三連頓挫）：等佢結算，唔插招打亂節奏；
+  // 仲追緊目標（未埋身）就唔使等，位移／遠程招可以照放。
+  if (atkCd > 0.16 && dist <= wrange + 24) return false;
+  var basicDmg = d.atk * 1.05;
+  var targetHpPct = fightTarget.hp / fightTarget.maxHp;
+  var scored = [];
+  cands.forEach(function (def) {
+    if (def.kind === "buff" || def.kind === "regen") return;
+    var st = skillState(def.id);
+    var range = def.range + (isTrueSkill(def.id) ? 35 : 0);
+    var est = d.atk * (def.mult || 1) * layerDamageMult(st.layer) *
+      (def.hits ? Math.min(def.hits, 4) : 1);
+    var score = -1;
+    if (def.kind === "aoe" || (mxFx3Shape(def) &&
+        (mxFx3Shape(def).shape === "zone" || mxFx3Shape(def).shape === "rain"))) {
+      // 群攻等怪聚埋先放：用招式實際範圍數怪；劍陣圈／箭雨以目標為中心
+      var aoeCx = mxFx3Shape(def) && mxFx3Shape(def).shape !== "spin" ? fightTarget.x : player.x;
+      var aoeCy = mxFx3Shape(def) && mxFx3Shape(def).shape !== "spin" ? fightTarget.y : player.y;
+      var aoeR = mxFx3Shape(def) && mxFx3Shape(def).radius ? mxFx3Shape(def).radius : range;
+      var n = monsters.filter(function (o) {
+        return ordinaryMonster(o) &&
+          Math.hypot(o.x - aoeCx, o.y - aoeCy) < aoeR * 0.94;
+      }).length;
+      if (n >= 3) score = 90 + n * 8;
+      else if (n === 2) score = 62;
+      else if (n === 1 && (fightTarget.big || fightTarget.elite) && targetHpPct > 0.55)
+        score = 34;
+      else return;
+      if (fightTarget.hp <= basicDmg && n < 3) return; // 殘血普攻收頭
+    } else if (def.kind === "dash") {
+      // 位移招只用嚟追擊拉近：已埋身／目標殘血／會衝入安全區都唔用
+      if (dist <= wrange + 46 || dist > range * 0.94 || targetHpPct < 0.28) return;
+      if (isSafeHere(zone, fightTarget.x, fightTarget.y)) return;
+      score = 58;
+    } else {
+      var margin = (def.kind === "volley" || def.kind === "dot" ||
+        def.kind === "slow" || range > 220) ? 0.96 : 0.92;
+      if (dist > range * margin) return; // 留餘量，唔好放招先發現太遠
+      if (fightTarget.hp <= basicDmg * 1.15) return; // 普攻收頭，唔浪費大招
+      score = 50 + def.tier * 4;
+      if (def.spread) {
+        var nearN = monsters.filter(function (o) {
+          return ordinaryMonster(o) &&
+            Math.hypot(o.x - fightTarget.x, o.y - fightTarget.y) < 190;
+        }).length;
+        if (nearN >= 3) score += 34;
+        else if (nearN === 2) score += 18;
+        else if (targetHpPct < 0.5) return; // 散射打單隻殘血唔抵
+      }
+      if (def.kind === "stun") {
+        if (fightTarget.stun > 0.4) return; // 暈緊唔疊暈
+        if (fightTarget.chargeState || fightTarget.mxCast || fightTarget.mxSwing)
+          score += 42; // 打斷蓄力／施法
+        else if (fightTarget.atkCd < 0.35 && dist < 150) score += 16;
+      }
+      if (def.kind === "slow" && (fightTarget.speed > 150 ||
+          fightTarget.trait === "flee" || fightTarget.behavior === "ranged" ||
+          fightTarget.behavior === "caster")) score += 20;
+      if (def.kind === "dot") {
+        if (targetHpPct < 0.45) return; // 持續傷害打殘血唔抵
+        if (fightTarget.dots && fightTarget.dots.length) return;
+        score += 8;
+      }
+      if (est >= fightTarget.hp && fightTarget.hp > basicDmg * 1.6)
+        score += 30; // 一招收頭
+      if (def.kind === "multi" && targetHpPct < 0.3) score -= 18;
+    }
+    if (mpPct < 0.28 && score < 78) return; // 留內力俾護盾／回復／收頭
+    scored.push({ def: def, score: score });
+  });
+  if (!scored.length) return false;
+  scored.sort(function (a, b) { return b.score - a.score; });
+  return doCast(scored[0].def);
+}
+
+function autoTick(dt) {
+  if (!settings.autoNav && !settings.autoBattle) return;
+  var manual = (joy && joy.mag > 0.25) || keys.has("a") || keys.has("d") || keys.has("w") ||
+    keys.has("s") || keys.has("arrowleft") || keys.has("arrowright") ||
+    keys.has("arrowup") || keys.has("arrowdown");
+  if (manual) { cancelAuto("推搖桿，自動輔助取消"); return; }
+  if (!autoAllowed()) {
+    // social-2：停低要俾原因（安全區／同遊／開紅／面板…），自檢計時唔累積，
+    // 條件消失即由搜敵重新開始，唔會俾殘留狀態拖到企定唔出手。
+    var block = mxAutoBlockReason();
+    if (settings.autoBattle && block) mxAutoSetStatus(block[0], block[1]);
+    else if (settings.autoBattle && isSafeHere())
+      mxAutoSetStatus("safe-nav", "安全區·導航中");
+    mx32Auto.idleT = 0; mx32Auto.noTargetT = 0; mx32Auto.yieldT = 0;
+    mx32Auto.progressT = 0; mx32Auto.bestDist = Infinity;
+    return;
+  }
+  if (autoMustYield()) {
+    // 頭目／江湖人照讓路；人手鎖定普通怪讓路超過 2.5 秒又冇出手，
+    // 自檢就交返自動接手，唔再無限企定（開自動打怪嗰下已即時接手）。
+    var yr = mxAutoYieldReason();
+    if (settings.autoBattle && yr) mxAutoSetStatus(yr[0], yr[1]);
+    mx32Auto.yieldT += dt;
+    if (settings.autoBattle && mx32Auto.yieldT > 2.5 &&
+        target && manualTarget && ordinaryMonster(target) &&
+        !isSafeHere(zone, target.x, target.y)) {
+      mxAutoRecover("manual-ordinary");
+      manualTarget = false;
+    } else return;
+  } else mx32Auto.yieldT = 0;
+  sitting = false;
+  var dest = null, fightTarget = null;
+  mx32Auto.castLock = Math.max(0, mx32Auto.castLock - dt);
+  mx32Auto.decideCd -= dt;
+  if (settings.autoBattle && !isSafeHere()) {
+    // 行到呢度代表冇人手鎖定、冇頭目戰。目標黏性：跟住而家嗰隻打到死／
+    // 走出範圍／入安全區先換，普攻三連期間唔亂切；冇目標先重新揀。
+    var cur = (target && ordinaryMonster(target) &&
+      !isSafeHere(zone, target.x, target.y)) ? target : null;
+    if (cur) {
+      var curDist = Math.hypot(cur.x - player.x, cur.y - player.y);
+      // 闊搜揀中嘅目標追到埋身為止；普通黏性目標走出 1000 先放開再搜
+      if (curDist > (cur.mxS2AutoChase ? 3400 : 1000)) cur = null;
+      else if (cur.mxReturn && curDist > 520 && cur.hp / cur.maxHp > 0.35 &&
+          !cur.mxS2AutoChase)
+        cur = null; // 歸位中又遠又唔殘血，唔追入去
+    }
+    fightTarget = cur || mx32PickAutoTarget(false);
+    if (!fightTarget) {
+      // 近圈冇怪：等 1.2 秒確認唔係啱啱清完場，跟住闊搜成張圖最近普通怪，
+      // 行過去打，唔再因為怪喺 950 外（畫面睇得到）就企定 20 秒。
+      mx32Auto.noTargetT += dt;
+      if (mx32Auto.noTargetT > 1.2 || performance.now() < mx32Auto.wideUntil)
+        fightTarget = mx32PickAutoTarget(true);
+    } else mx32Auto.noTargetT = 0;
+    // 三連完咗先考慮切去收頭：身邊有普攻一下收得嘅殘血怪，而家目標仲好多血
+    if (cur && combo === 0 && atkCd <= 0 && !mx32PlayerWindup()) {
+      var dFin = derived(char);
+      var wFin = WEAPON_TYPES[currentWeaponType(char)].range;
+      var fin = null;
+      monsters.forEach(function (o) {
+        if (o === cur || !ordinaryMonster(o) || isSafeHere(zone, o.x, o.y)) return;
+        if (Math.hypot(o.x - player.x, o.y - player.y) <= wFin + 30 &&
+            o.hp <= dFin.atk * 1.15 && cur.hp > dFin.atk * 2.2) fin = o;
+      });
+      if (fin) fightTarget = fin;
+    }
+  }
+  // 敵人大招預警：企喺鋸齒圈／扇／直線入面即刻行出圈（人手鎖定／頭目戰
+  // 已喺 autoMustYield 讓路，呢度只係野外普通輔助範圍；前搖唔取消）
+  var dodgeDest = isSafeHere() ? null : mx32DodgeDest(fightTarget);
+  if (dodgeDest) {
+    dest = dodgeDest;
+    if (fightTarget && target !== fightTarget) lockTarget(fightTarget);
+  } else if (fightTarget) {
+    if (target !== fightTarget) lockTarget(fightTarget);
+    autoAtk = true;
+    var dAuto = derived(char);
+    var wtAuto = currentWeaponType(char);
+    var wdefAuto = WEAPON_TYPES[wtAuto];
+    var fdist = Math.hypot(fightTarget.x - player.x, fightTarget.y - player.y);
+    if (mx32Auto.decideCd <= 0) {
+      mx32Auto.decideCd = 0.22;
+      mx32AutoCast(fightTarget, dAuto);
+      if (!settings.autoBattle && !settings.autoNav) return; // 低血停低
+    }
+    // social-2：已經喺普攻射程就即刻出手，唔等目的地判定／拉開走位，
+    // 避免企喺怪隔籬因為 dest.range 對唔上而唔打。
+    if (fdist <= wdefAuto.range && !mx32PlayerWindup() &&
+        mx32Auto.castLock <= 0 && atkCd <= 0) {
+      faceToward(fightTarget.x, fightTarget.y);
+      tryAttackHit();
+    }
+    if (mx32PlayerWindup() && fdist <= wdefAuto.range + 36) {
+      dest = { x: player.x, y: player.y, range: 999 }; // 前搖企定蓄力踏前，唔亂行
+    } else if (wdefAuto.proj && fdist < 150 && !mx32PlayerWindup()) {
+      // 遠程武器俾怪埋身：拉開到射程內側再打，唔退入安全區／預警圈
+      var back = Math.max(60, wdefAuto.range * 0.82 - fdist + 30);
+      var bx = player.x + (player.x - fightTarget.x) / (fdist || 1) * back;
+      var by = player.y + (player.y - fightTarget.y) / (fdist || 1) * back;
+      if (!collides(bx, by, 12, zone) && !isSafeHere(zone, bx, by) &&
+          !mx32InThreat(bx, by, mx32Threats()))
+        dest = { x: bx, y: by, range: 30 };
+      else dest = { x: fightTarget.x, y: fightTarget.y, range: wdefAuto.range * 0.85 };
+    } else {
+      dest = { x: fightTarget.x, y: fightTarget.y,
+        range: wdefAuto.proj ? Math.min(wdefAuto.range * 0.85, 265)
+          : wdefAuto.range * 0.82 };
+    }
+  } else if (settings.autoNav) {
+    var mark = (typeof questMarkPos === "function") ? questMarkPos() : null;
+    if (mark && mark.zone === zone) dest = { x: mark.x, y: mark.y, range: 70 };
+    else if (mark && mark.zone !== zone) {
+      var curRoute = MAP_DEFS[zone] ? MAP_DEFS[zone].route : 0;
+      var markRoute = MAP_DEFS[mark.zone] ? MAP_DEFS[mark.zone].route : 0;
+      // batch3b-31：目的地要入到傳送觸發範圍（東 x>mapW-78／西 x<78／
+      // 南門 y>1490／北門 y<110），舊 range 30 會停喺觸發線外以為到咗。
+      if (zone === "city") dest = { x: 1162, y: 1545, range: 15 }; // 經南門出城
+      else if (zone === "wild" && mark.zone === "city") dest = { x: 1162, y: 55, range: 15 };
+      else if (markRoute > curRoute) dest = { x: mapW(zone) - 45, y: 800, range: 15 };
+      else dest = { x: 45, y: 800, range: 15 };
+    } else {
+      var near = pickAutoTarget(950, 700, { ordinaryOnly: true });
+      if (near) dest = { x: near.x, y: near.y, range: 90 };
+    }
+  }
+  // social-2：狀態原因＋自檢看門狗。開住自動打怪但冇移動／冇出手／
+  // 追唔近目標超過幾秒，就清卡住狀態、闊搜重新出手，唔再企定 20 秒。
+  if (settings.autoBattle) {
+    var ftDist = fightTarget
+      ? Math.hypot(fightTarget.x - player.x, fightTarget.y - player.y) : Infinity;
+    var wRangeNow = WEAPON_TYPES[currentWeaponType(char)].range;
+    if (dodgeDest) mxAutoSetStatus("dodge", "閃避預警");
+    else if (fightTarget && mx32PlayerWindup())
+      mxAutoSetStatus("windup", "蓄力中·" + fightTarget.name);
+    else if (fightTarget && ftDist <= wRangeNow)
+      mxAutoSetStatus("attack", "攻擊中·" + fightTarget.name);
+    else if (fightTarget)
+      mxAutoSetStatus("chase", "追擊中·" + fightTarget.name);
+    else if (settings.autoNav) mxAutoSetStatus("nav", "導航中");
+    else if (isSafeHere()) mxAutoSetStatus("safe", "安全區停低");
+    else {
+      var anyOrdinary = monsters.some(function (m) {
+        return ordinaryMonster(m) && !isSafeHere(zone, m.x, m.y);
+      });
+      mxAutoSetStatus("search", anyOrdinary ? "搜敵中" : "搜敵中·冇普通怪");
+    }
+    var movedNow = mx32Auto.lastX == null ? 999
+      : Math.hypot(player.x - mx32Auto.lastX, player.y - mx32Auto.lastY);
+    var hpDropped = !!(fightTarget && mx32Auto.lastTarget === fightTarget &&
+      mx32Auto.lastHp != null && fightTarget.hp < mx32Auto.lastHp);
+    if (fightTarget && mx32Auto.lastTarget === fightTarget) {
+      if (ftDist < mx32Auto.bestDist - 36 || hpDropped) {
+        mx32Auto.bestDist = Math.min(mx32Auto.bestDist, ftDist);
+        mx32Auto.progressT = 0;
+      } else mx32Auto.progressT += dt;
+    } else {
+      mx32Auto.bestDist = ftDist; mx32Auto.progressT = 0;
+    }
+    var acted = movedNow > 1.5 || atkAnim > 0 || mx32PlayerWindup() || hpDropped;
+    mx32Auto.idleT = acted ? 0 : mx32Auto.idleT + dt;
+    if (dodgeDest) { mx32Auto.idleT = 0; mx32Auto.progressT = 0;
+      mx32Auto.bestDist = ftDist; } // 閃避唔計無進展，避完即返去打
+    mx32Auto.lastX = player.x; mx32Auto.lastY = player.y;
+    mx32Auto.lastTarget = fightTarget;
+    mx32Auto.lastHp = fightTarget ? fightTarget.hp : null;
+    if (fightTarget && mx32Auto.progressT > 4 && ftDist > wRangeNow + 30 &&
+        !dodgeDest) {
+      var hasAlt = monsters.some(function (m) {
+        return m !== fightTarget && ordinaryMonster(m) &&
+          !isSafeHere(zone, m.x, m.y) &&
+          Math.hypot(m.x - player.x, m.y - player.y) < 1400;
+      });
+      if (hasAlt && target === fightTarget && !manualTarget) clearTarget();
+      mxAutoRecover("no-progress");
+      return;
+    }
+    if (mx32Auto.idleT > 3 && !dodgeDest) {
+      // 冇目標又冇普通怪就唔使無限恢復刷狀態；有怪／有目標先重新搜敵
+      var canFight = !!fightTarget || monsters.some(function (m) {
+        return ordinaryMonster(m) && !isSafeHere(zone, m.x, m.y);
+      });
+      if (canFight) { mxAutoRecover("idle"); return; }
+      mx32Auto.idleT = 0;
+    }
+  }
+  if (!dest) { player.moving = false; return; }
+  var dx = dest.x - player.x, dy = dest.y - player.y, dist = Math.hypot(dx, dy);
+  if (dist <= dest.range) {
+    // 閃避中唔攻擊；前搖／命中幀鎖定期唔插普攻，等節奏結算先下一招
+    if (fightTarget && !dest.dodge && !mx32PlayerWindup() &&
+        mx32Auto.castLock <= 0) {
+      faceToward(fightTarget.x, fightTarget.y);
+      tryAttackHit();
+    }
+    player.moving = false;
+    return;
+  }
+  // 閃避用返人手跑速，確保預警落招前出到圈
+  var speed = (dest.dodge ? 272 : 258) * derived(char).speed * m6SpeedMult();
+  var aimX = dest.x, aimY = dest.y;
+  var nowMs = performance.now();
+  if (!dest.dodge && ((!fightTarget && settings.autoNav) ||
+      (fightTarget && settings.autoBattle && dist > 420))) {
+    // 尋路跟路點行（城內繞告示／鐵匠鋪，野外繞河岸建築）；
+    // social-2 闊搜遠追都用尋路，唔直線磨牆磨到企定。
+    var pkey = zone + "|" + Math.round(dest.x / 40) + "," + Math.round(dest.y / 40);
+    if ((pkey !== autoPathKey && nowMs - autoPathAt > 700) ||
+        nowMs - autoPathAt > 1600 || (autoPath && !autoPath.length)) {
+      autoPath = findAutoPath(player.x, player.y, dest.x, dest.y, zone);
+      autoPathKey = pkey; autoPathAt = nowMs;
+    }
+    if (autoPath) {
+      while (autoPath.length > 1 &&
+             Math.hypot(autoPath[0].x - player.x, autoPath[0].y - player.y) < 30)
+        autoPath.shift();
+      if (autoPath.length) { aimX = autoPath[0].x; aimY = autoPath[0].y; }
+    }
+  }
+  var asteer = lzBridgeSteer(player.x, player.y, aimX, aimY);
+  if (asteer) { aimX = asteer.x; aimY = asteer.y; }
+  // 卡住偵測：想行但 0.7 秒郁唔到 18px，就垂直繞行換路，唔原地磨牆
+  if (nowMs < autoStuck.detourUntil) { aimX = autoStuck.dx; aimY = autoStuck.dy; }
+  var avx = aimX - player.x, avy = aimY - player.y;
+  var avd = Math.hypot(avx, avy) || 1;
+  player.facing = Math.abs(avx) >= Math.abs(avy) ? (avx < 0 ? "left" : "right") : (avy < 0 ? "up" : "down");
+  player.moving = true; player.running = true;
+  var beforeX = player.x, beforeY = player.y;
+  moveWithSlide(player, avx / avd * speed * dt, avy / avd * speed * dt, 12, zone);
+  player.phase += dt * 13;
+  autoStuck.t += dt;
+  if (autoStuck.t >= 0.7) {
+    var movedDist = Math.hypot(player.x - autoStuck.x, player.y - autoStuck.y);
+    if (movedDist < 18 && dist > dest.range + 10 && nowMs >= autoStuck.detourUntil) {
+      autoStuck.side = -autoStuck.side;
+      var px2 = -avy / avd * autoStuck.side, py2 = avx / avd * autoStuck.side;
+      var det = findFreeSpot(player.x + px2 * 240, player.y + py2 * 240, zone);
+      autoStuck.dx = det ? det.x : player.x + px2 * 240;
+      autoStuck.dy = det ? det.y : player.y + py2 * 240;
+      autoStuck.detourUntil = nowMs + 2200;
+      autoPath = null; autoPathKey = "";
+    }
+    autoStuck.x = player.x; autoStuck.y = player.y; autoStuck.t = 0;
+  }
+  void beforeX; void beforeY;
+}
+function companionTick(dt) {
+  if (!char || zone === "arena" || duelState || examState) return;
+  ensurePartyRuntime();
+  var m = m6(), slots = formationSlots();
+  var fs = formationStatus();
+  if (m.ch5 === 3 && fs.active) {
+    m6Ch5Advance(4, "陣法生效！去黃河渡口打水匪鯉精，隊友會幫手。");
+  }
+  if (fs.active && fs.bonus.mpRegen) {
+    var d0 = derived(char);
+    char.mp = Math.min(d0.maxMp, char.mp + fs.bonus.mpRegen * dt);
+  }
+  m.party.forEach(function (member) {
+    var def = companionDef(member.id), rt = partyRuntime.members[member.id];
+    if (!def || !rt) return;
+    var maxHp = companionMaxHp(member);
+    if (rt.hp <= 0) {
+      rt.downT -= dt; rt.moving = false;
+      if (isSafeHere() || rt.downT <= 0) {
+        rt.hp = isSafeHere() ? maxHp : maxHp * 0.5;
+        rt.x = player.x - 70; rt.y = player.y + 50; lzPullOutOfRiver(rt);
+        pushChat("[隊伍] " + def.name + "緩過氣，重新企起身。");
+      }
+      return;
+    }
+    if (isSafeHere()) rt.hp = Math.min(maxHp, rt.hp + maxHp * 0.08 * dt);
+    // 怪打隊友（簡化：埋身嘅激怒怪持續扣血）
+    monsters.forEach(function (mon) {
+      if (mon.dead || !mon.aggro) return;
+      if (Math.hypot(mon.x - rt.x, mon.y - rt.y) < 95) {
+        rt.hp -= mon.atk * 0.3 * dt * (mon.boss ? (def.role === "tank" ? 0.4 : 0.6) : 1);
+      }
+    });
+    if (rt.hp <= 0) {
+      rt.hp = 0; rt.downT = 45;
+      showToast(def.name + "倒下咗！返安全區或者等佢緩過氣", 3600);
+      pushChat("[隊伍] " + def.name + "倒下。返安全區即刻復活，或者 45 秒後半血起身。");
+      return;
+    }
+    rt.atkCd -= dt; rt.healCd -= dt;
+    // 醫者治療
+    if (def.role === "heal" && rt.healCd <= 0) {
+      var d = derived(char), worst = null, worstPct = 0.82;
+      if (char.hp / d.maxHp < worstPct) { worst = "player"; worstPct = char.hp / d.maxHp; }
+      m.party.forEach(function (other) {
+        var ort = partyRuntime.members[other.id];
+        if (ort && ort.hp > 0 && ort.hp / companionMaxHp(other) < worstPct) {
+          worst = other; worstPct = ort.hp / companionMaxHp(other);
+        }
+      });
+      if (worst) {
+        var bossFight = monsters.some(function (mm) { return mm.boss && mm.aggro && !mm.dead; });
+        rt.healCd = bossFight ? 2.8 : 3.6; // 三人隊補償：醫者回得密啲
+        var healWorst = worst, healBoss = bossFight;
+        mxFxStartWindup({ tier: 2, weapon: def.weapon, kind: "regen" }, 0, function () {
+          if (rt.hp <= 0 || dead) return;
+          var dd = derived(char);
+          if (healWorst === "player") {
+            var heal = dd.maxHp * (healBoss ? 0.18 : 0.14);
+            char.hp = Math.min(dd.maxHp, char.hp + heal);
+            mxFxReleaseAt(player.x, player.y - 34, "shield", def.robe, 0, 64, null, null, false, false);
+            addFloater(player.x, player.y - 108, def.name + "治療 +" + Math.round(heal), "#8fe388", 19);
+          } else {
+            var wrt = partyRuntime.members[healWorst.id];
+            if (!wrt || wrt.hp <= 0) return;
+            wrt.hp = Math.min(companionMaxHp(healWorst), wrt.hp + companionMaxHp(healWorst) * 0.22);
+            mxFxReleaseAt(wrt.x, wrt.y - 34, "shield", def.robe, 0, 64, null, null, false, false);
+            addFloater(wrt.x, wrt.y - 96, "治療", "#8fe388", 18);
+          }
+          sfx("quest");
+        }, { dur: 0.25, follow: rt, step: 0, color: def.robe, form: "shield", sid: "mate-heal" });
+      }
+    }
+    // 揀目標
+    var foe = null;
+    if (m.order !== "stay" && !isSafeHere()) {
+      if (target && !target.dead && (ordinaryMonster(target) ||
+          (isJianghuPerson(target) && char.pkMode) || target.boss)) foe = target;
+      else if (m.order === "attack") {
+        // 隊友同玩家同一優先：任務目標 > 懸賞 > 最近；江湖人永不自動揀
+        foe = pickAutoTargetFrom(rt.x, rt.y, 760, 560,
+          { filter: function (mon) { return !isSafeHere(zone, mon.x, mon.y); } });
+      } else {
+        // 跟隨：優先企陣位，怪好埋身先還手（任務目標優先，其次最近）
+        foe = pickAutoTarget(210, 210,
+          { filter: function (mon) { return mon.aggro; } });
+      }
+    }
+    lzPullOutOfRiver(rt);
+    var slot = slots.filter(function (s) { return s.id === member.id; })[0];
+    var destX = slot ? slot.x : player.x - 80, destY = slot ? slot.y : player.y + 50;
+    var chasing = false;
+    var ranged = def.weapon === "bow" || def.weapon === "dart" || def.role === "heal";
+    if (foe) {
+      var fd = Math.hypot(foe.x - rt.x, foe.y - rt.y);
+      var wantRange = ranged ? 250 : 74;
+      if (fd <= wantRange + 14) {
+        rt.moving = false;
+        rt.facing = Math.abs(foe.x - rt.x) >= Math.abs(foe.y - rt.y)
+          ? (foe.x < rt.x ? "left" : "right") : (foe.y < rt.y ? "up" : "down");
+        if (rt.atkCd <= 0 && def.role !== "heal") {
+          rt.atkCd = mxMateBasicInterval(); // batch3b-26 隊友節奏同步拉長
+          rt.phase += 2;
+          var raw = companionAtk(member) * (0.9 + Math.random() * 0.2) * (fs.active ? 1.15 : 1) * (foe.boss ? 1.15 : 1);
+          var mateFoe = foe, mateRaw = raw;
+          rt.mxAtkN = (rt.mxAtkN || 0) + 1;
+          var isSkill = rt.mxAtkN % 4 === 0; // 每四下一下招式：前搖＋代表色，傷害同普攻一樣唔加數值
+          var mateForm = def.weapon === "spear" ? "beam" : def.weapon === "fist" ? "zone" :
+            (def.weapon === "bow" || def.weapon === "dart") ? "bolt" : "circle";
+          var mateStrike = function () {
+            if (rt.hp <= 0 || mateFoe.dead || dead) return;
+            var ang2 = Math.atan2(mateFoe.y - rt.y, mateFoe.x - rt.x);
+            mxFxReleaseAt(rt.x, rt.y - 34, mateForm, def.robe, ang2,
+              ranged ? 150 : 104, mateFoe.x, mateFoe.y - 36, isSkill && !ranged, false);
+            if (isSkill) addFloater(rt.x, rt.y - 112, def.name + "招式", def.robe === "#e8e0c8" ? "#2e7d74" : def.robe, 18);
+            sfx("swing");
+            if (ranged) {
+              var aim3 = mxFxAim(rt.x, rt.y - 36, mateFoe, 680);
+              spawnProjectile(rt.x, rt.y - 36, mateFoe, mateRaw,
+                { element: def.element, color: def.robe, fxColor: def.robe, fxBig: isSkill,
+                  straight: true, aimX: aim3.x, aimY: aim3.y, speed: 680 });
+            } else {
+              mxFxDelay(0.09, function () {
+                if (mateFoe.dead || dead) return;
+                if (Math.hypot(mateFoe.x - rt.x, mateFoe.y - rt.y) > 150) { mxFxMiss(mateFoe.x, mateFoe.y); return; }
+                damageMonster(mateFoe, mateRaw, false,
+                  { element: def.element, fxColor: def.robe, fxBig: isSkill,
+                    fromX: rt.x, fromY: rt.y, knock: isSkill ? 36 : 0 });
+              });
+            }
+          };
+          if (isSkill) {
+            mxFxStartWindup({ tier: 2, weapon: def.weapon, kind: "aoe" },
+              Math.atan2(foe.y - rt.y, foe.x - rt.x), mateStrike,
+              { dur: 0.25, follow: rt, step: 0, color: def.robe, form: mateForm, sid: "mate-skill" });
+          } else mateStrike();
+        } else if (rt.atkCd <= 0 && def.role === "heal" && fd < 200) {
+          rt.atkCd = 1.7;
+          var healFoe = foe;
+          mxFxReleaseAt(rt.x, rt.y - 34, "circle", def.robe,
+            Math.atan2(foe.y - rt.y, foe.x - rt.x), 96, foe.x, foe.y - 36, false, false);
+          sfx("swing");
+          mxFxDelay(0.09, function () {
+            if (healFoe.dead || dead) return;
+            if (Math.hypot(healFoe.x - rt.x, healFoe.y - rt.y) > 240) { mxFxMiss(healFoe.x, healFoe.y); return; }
+            damageMonster(healFoe, companionAtk(member), false,
+              { element: def.element, fxColor: def.robe, fromX: rt.x, fromY: rt.y });
+          });
+        }
+        return;
+      }
+      if (m.order === "attack" || foe === target) {
+        destX = foe.x; destY = foe.y; chasing = true;
+      }
+    }
+    if (m.order === "stay" && !foe) { rt.moving = false; rt.phase += dt * 2; return; }
+    var dx = destX - rt.x, dy = destY - rt.y, dist = Math.hypot(dx, dy);
+    if (dist > 950) { rt.x = player.x - 80; rt.y = player.y + 50; lzPullOutOfRiver(rt); return; }
+    if (dist > (chasing ? (ranged ? 240 : 68) : 16)) {
+      var speed = Math.min(430, 240 + dist * 0.55);
+      var csteer = lzBridgeSteer(rt.x, rt.y, destX, destY);
+      var cvx = csteer ? csteer.x - rt.x : dx, cvy = csteer ? csteer.y - rt.y : dy;
+      var cvd = Math.hypot(cvx, cvy) || 1;
+      moveWithSlide(rt, cvx / cvd * speed * dt, cvy / cvd * speed * dt, 12, zone);
+      rt.moving = true; rt.phase += dt * 11;
+      rt.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+    } else {
+      rt.moving = false; rt.phase += dt * 2.2;
+    }
+  });
+}
+function heroTick(dt) {
+  monsters.forEach(function (mon) {
+    if (!mon.hero || mon.dead) return;
+    if (mon.duelist) {
+      mon.heroSkillCd -= dt;
+      if (mon.heroSkillCd <= 0 && !dead) {
+        mon.heroSkillCd = 6.5;
+        var dist0 = Math.hypot(player.x - mon.x, player.y - mon.y);
+        if (dist0 < 420) {
+          mxTeleAdd({ shape: "fan", x: mon.x, y: mon.y, r: 215, half: 0.72,
+            angle: Math.atan2(player.y - mon.y, player.x - mon.x), dur: 0.85,
+            src: mon, raw: mon.atk * 1.45, weapon: mon.weapon,
+            label: "絕招！扇形紅區行開", hitLabel: "絕招命中！" });
+        }
+        pushChat("[比武] " + mon.name + "出絕招，紅色鋸齒扇形係判定範圍，行開避！");
+      }
+      return;
+    }
+    if (!mon.aggro) return;
+    if (!mon.calledAllies) {
+      mon.calledAllies = true;
+      var allies = monsters.filter(function (o) {
+        return o.hero && o !== mon && !o.dead && Math.hypot(o.x - mon.x, o.y - mon.y) < 620;
+      });
+      if (allies.length) {
+        allies.forEach(function (o) {
+          o.aggro = true; o.mxReturn = false; mx32TouchCombat(o, 8);
+        });
+        pushChat("[江湖] " + mon.name + "：「有人開紅打我，兄弟們上！」" + allies.length + " 位江湖人加入戰團。");
+        showToast(mon.name + "叫咗同伴！", 3200);
+      } else {
+        pushChat("[江湖] " + mon.name + "：「開紅打我？嚟啦！」");
+      }
+    }
+    // 血少逃走
+    if (mon.hp < mon.maxHp * 0.24) {
+      var dx = mon.x - player.x, dy = mon.y - player.y, dist = Math.hypot(dx, dy) || 1;
+      if (dist < 560) {
+        var fsteer = lzBridgeSteer(mon.x, mon.y, mon.x + dx / dist * 420, mon.y + dy / dist * 420);
+        var fvx = fsteer ? fsteer.x - mon.x : dx, fvy = fsteer ? fsteer.y - mon.y : dy;
+        var fvd = Math.hypot(fvx, fvy) || 1;
+        moveWithSlide(mon, fvx / fvd * mon.speed * 1.18 * dt, fvy / fvd * mon.speed * 1.18 * dt, 14, zone);
+        mon.moving = true; mon.phase += dt * 13;
+        if (!mon.fleeWarned) {
+          mon.fleeWarned = true;
+          addFloater(mon.x, mon.y - 122, "好漢饒命！", "#ffe9a8", 20);
+          pushChat("[江湖] " + mon.name + "血少逃走，追唔追由你。");
+        }
+        return;
+      }
+      // 逃脫成功：脫戰歸位，唔即刻回血——江湖人跟 Boss 規格慢慢回
+      mon.calledAllies = false; mon.fleeWarned = false;
+      mx32Deaggro(mon);
+      return;
+    }
+    mon.heroSkillCd -= dt;
+    if (mon.heroSkillCd <= 0 && !dead && !isSafeHere()) {
+      mon.heroSkillCd = 6 + Math.random() * 3;
+      var dist2 = Math.hypot(player.x - mon.x, player.y - mon.y);
+      var skillNames = { blade: "斷浪斬", sword: "流星趕月", spear: "毒蛇出洞", fist: "分筋錯骨", bow: "連珠箭", dart: "漫天花雨" };
+      var skName = skillNames[mon.weapon] || "絕招";
+      var skAng = Math.atan2(player.y - mon.y, player.x - mon.x);
+      if (mon.weapon === "spear" || mon.weapon === "bow" || mon.weapon === "dart") {
+        if (dist2 < 520) mxTeleAdd({ shape: "line", x: mon.x, y: mon.y,
+          len: mon.weapon === "spear" ? 320 : 400, width: mon.weapon === "spear" ? 88 : 76,
+          angle: skAng, dur: 0.7, src: mon, raw: mon.atk * 1.5, weapon: mon.weapon,
+          label: skName + "！直線側閃", hitLabel: skName + "命中！" });
+      } else if (dist2 < 300) {
+        mxTeleAdd({ shape: "fan", x: mon.x, y: mon.y, r: 205, half: 0.72,
+          angle: skAng, dur: 0.8, src: mon, raw: mon.atk * 1.5, weapon: mon.weapon,
+          label: skName + "！扇形行開", hitLabel: skName + "命中！" });
+      }
+    }
+  });
+}
+function guardTick(dt) {
+  if (!char || dead) return;
+  var inTown = zone === "city" || zone === "zhengzhou" || zone === "kaifeng";
+  if (inTown && isSafeHere() && char.infamy >= 60) {
+    if (!partyRuntime.guards.length) {
+      partyRuntime.guards = [0, 1].map(function (i) {
+        return { x: player.x + (i ? 420 : -420), y: player.y - 260, phase: i * 2,
+          facing: "down", moving: true, atkCd: 1.2 };
+      });
+      pushChat("[官府] 紅名現身！捕快出動，洗名或者離城！");
+      showToast("捕快嚟緊！洗名或者走", 3600);
+    }
+    partyRuntime.guards.forEach(function (g) {
+      var dx = player.x - g.x, dy = player.y - g.y, dist = Math.hypot(dx, dy) || 1;
+      g.atkCd -= dt;
+      if (dist > 72) {
+        moveWithSlide(g, dx / dist * 285 * dt, dy / dist * 285 * dt, 12, zone);
+        g.moving = true; g.phase += dt * 12;
+        g.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+      } else {
+        g.moving = false;
+        if (g.atkCd <= 0) {
+          g.atkCd = 1.5; // 捕快普攻節奏同江湖人相若（batch3b-31）
+          addFloater(g.x, g.y - 104, "官府拿人！", "#ffb3a8", 19);
+          var gAng = Math.atan2(player.y - g.y, player.x - g.x), gg = g;
+          mxFxReleaseAt(g.x, g.y - 34, "circle", "#e5484d", gAng, 96, null, null, false, true);
+          sfx("swing");
+          mxFxDelay(0.12, function () {
+            if (dead || isSafeHere()) return;
+            if (Math.hypot(player.x - gg.x, player.y - gg.y) <= 118)
+              damagePlayer(26 + char.level * 1.6,
+                { fromX: gg.x, fromY: gg.y, color: "#e5484d", knock: 8 });
+            else addFloater(player.x, player.y - 104, "避開咗", "#8fe388", 18);
+          });
+        }
+      }
+    });
+  } else if (partyRuntime.guards.length) {
+    partyRuntime.guards = [];
+    if (char.infamy < 60) pushChat("[官府] 惡名降咗，捕快收隊。");
+  }
+  // 紅名野外：官府懸賞捕快定期追捕
+  if (!isSafeHere() && zone !== "arena" && char.infamy >= 60 && !dead) {
+    partyRuntime.hunterT -= dt;
+    if (partyRuntime.hunterT <= 0) {
+      partyRuntime.hunterT = 90;
+      [0, 1].forEach(function (i) {
+        var spot = ["官府捕快", "blade", Math.max(18, char.level), "#31556e",
+          Math.max(120, Math.min(mapW(zone) - 120, player.x + (i ? 520 : -520))),
+          Math.max(140, Math.min(mapH(zone) - 140, player.y - 300))];
+        var hunter = spawnHero(spot, 90 + i, { aggro: true, infamyValue: 45 });
+        monsters.push(hunter);
+      });
+      pushChat("[官府] 懸賞追捕：兩名捕快殺到！打贏佢哋惡名仲會升，洗名先係上策。");
+      showToast("官府捕快追捕紅名！", 3800);
+      sfx("gong");
+    }
+  }
+}
+function trapTick(dt) {
+  partyRuntime.slowT = Math.max(0, partyRuntime.slowT - dt);
+  partyRuntime.trapCd = Math.max(0, partyRuntime.trapCd - dt);
+  partyRuntime.formationCd = Math.max(0, partyRuntime.formationCd - dt);
+  var def = MAP_DEFS[zone];
+  if (!def || !def.traps || dead || partyRuntime.trapCd > 0) return;
+  for (var i = 0; i < def.traps.length; i++) {
+    var t = def.traps[i];
+    if (Math.hypot(player.x - t.x, player.y - t.y) < t.r) {
+      partyRuntime.trapCd = 2.2;
+      partyRuntime.slowT = 2.5;
+      addFloater(player.x, player.y - 116, "機關！", "#ff8a7a", 23);
+       pushChat("[" + MAP_DEFS[zone].name + "] 踩中機關，扣血兼減速。地上紅圈要繞路。");
+showToast(MAP_DEFS[zone].name + "機關！減速中", 2600);
+      damagePlayer(t.dmg);
+      break;
+    }
+  }
+}
+function m6Tick(dt) {
+  if (!char || dead && !duelState) {
+    // 死亡期間唔跑 AI（比武倒下已即時處理）
+    if (!char) return;
+    if (dead) return;
+  }
+  autoTick(dt);
+  companionTick(dt);
+  heroTick(dt);
+  guardTick(dt);
+  trapTick(dt);
+  if (duelState) {
+    partyRuntime.duelChatT -= dt;
+    if (partyRuntime.duelChatT <= 0) {
+      partyRuntime.duelChatT = 9 + Math.random() * 6;
+      var lines = ["[江湖] 觀眾：好招！", "[江湖] 觀眾：" + duelState.rival.name + "唔好輸啊！",
+        "[江湖] 茶館小二：擂台邊賣茶，唔准掟杯。", "[江湖] 觀眾：" + char.name + "加油！"];
+      pushChat(lines[Math.floor(Math.random() * lines.length)]);
+    }
+  }
+}
+function m6Drawables(drawables, time, saver) {
+  if (!char) return;
+  // 陣位圈
+  if (zone !== "arena" && char.m6 && char.m6.party && char.m6.party.length && !isSafeHere()) {
+    var fs = formationStatus();
+    formationSlots().forEach(function (slot) {
+      drawables.push({
+        baseY: slot.y - 6,
+        draw: function () {
+          ctx.strokeStyle = fs.active ? "rgba(143,227,136,0.9)" : "rgba(242,209,107,0.75)";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.ellipse(slot.x, slot.y, 40, 17, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = fs.active ? "rgba(143,227,136,0.16)" : "rgba(242,209,107,0.12)";
+          ctx.beginPath();
+          ctx.ellipse(slot.x, slot.y, 40, 17, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    });
+  }
+  // 隊友
+  if (zone !== "arena" && char.m6 && char.m6.party) {
+    ensurePartyRuntime();
+    char.m6.party.forEach(function (member) {
+      var def = companionDef(member.id), rt = partyRuntime.members[member.id];
+      if (!def || !rt) return;
+      drawables.push({
+        baseY: rt.y,
+        draw: function () {
+          if (rt.hp <= 0) {
+            ctx.save();
+            ctx.translate(rt.x, rt.y);
+            ctx.rotate(1.35);
+            ctx.translate(-rt.x, -rt.y);
+            drawCharacter(ctx, rt.x, rt.y, "down", 0, false, false,
+              { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
+            ctx.restore();
+            drawNameTag(ctx, rt.x, rt.y - 40, def.name + " 倒下", "#ffb3a8");
+            return;
+          }
+          drawCharacter(ctx, rt.x, rt.y, rt.facing, rt.phase, rt.moving, rt.moving,
+            { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
+          drawNameTag(ctx, rt.x, rt.y - 82, def.name + " Lv." + member.lv, "#b8e6a8");
+          var w = 54, pct = Math.max(0, rt.hp / companionMaxHp(member));
+          ctx.fillStyle = "rgba(43,33,24,0.72)";
+          rr(ctx, rt.x - w / 2, rt.y - 76, w, 7, 3.5); ctx.fill();
+          ctx.fillStyle = pct > 0.35 ? "#8fe388" : "#ff7a6b";
+          if (pct > 0) { rr(ctx, rt.x - w / 2 + 1, rt.y - 75, (w - 2) * pct, 5, 2.5); ctx.fill(); }
+        }
+      });
+    });
+  }
+  // 捕快
+  partyRuntime.guards.forEach(function (g) {
+    drawables.push({
+      baseY: g.y,
+      draw: function () {
+        drawCharacter(ctx, g.x, g.y, g.facing, g.phase, g.moving, g.moving,
+          { robe: "#31556e", sash: "#c0392b", skin: "#f2c79b", hair: "#17141c" });
+        drawNameTag(ctx, g.x, g.y - 82, "官府捕快", "#ffb3a8");
+      }
+    });
+  });
+}
+
+
+// ===== M7 丙內容運行模組：化境／極魔、真招、輕功、五合、試煉塔、江湖BOSS、幫會 =====
+// 儀式不可逆：揀咗化境／極魔之後冇任何更改、洗點、重置入口（大綱拍板）。
+var FACTION_DEFS = {
+huajing: { id: "huajing", name: "化境", title: "", robe: "#f2e3b8", sash: "#c9a441",
+aura: "#f2d16b", aura2: "#fff7e0", godName: "天光普照", godIcon: "光",
+passiveText: "生命 +8%、護體 +12%、持續回復、惡名退得快一倍",
+godText: "回復 45% 生命、補滿護體、全隊回復，聖光群傷加暈眩"},
+jimo: { id: "jimo", name: "極魔", title: "", robe: "#241a2e", sash: "#c0392b",
+aura: "#c0392b", aura2: "#17141c", godName: "魔焰噬天", godIcon: "魔",
+passiveText: "攻擊 +12%、會心 +4%、打怪吸血 4%",
+godText: "大範圍魔焰重擊，吸返造成傷害嘅生命"}
+};

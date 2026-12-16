@@ -32,13 +32,21 @@
     background:rgba(23,18,8,.62);border:1px solid rgba(240,217,168,.4);
     font-size:13px;font-weight:700;letter-spacing:2px}
   #mxBootHint .land{display:none}
+  #mxBootFsHint{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 152px);
+    transform:translateX(-50%);white-space:nowrap;padding:6px 14px;border-radius:999px;
+    background:rgba(23,18,8,.62);border:1px solid rgba(240,217,168,.45);color:#f7ecd2;
+    font-size:13px;font-weight:700;letter-spacing:2px;text-indent:2px;pointer-events:none;
+    opacity:0;transition:opacity .3s ease;animation:mxBootFsPulse 2.2s ease-in-out infinite}
+  #mxBootFsHint.on{opacity:1}
+  @keyframes mxBootFsPulse{0%,100%{filter:brightness(.82)}50%{filter:brightness(1.18)}}
   @media (orientation:landscape){#mxBootHint .port{display:none}#mxBootHint .land{display:inline}}
+  @media (orientation:portrait){#mxBootFsHint{display:none}}
   @media (orientation:portrait){#mxBoot>img{object-position:42% center}}
-  @media (prefers-reduced-motion:reduce){#mxBoot{transition:none}#mxBootLoad i{animation:none}}
+  @media (prefers-reduced-motion:reduce){#mxBoot{transition:none}#mxBootLoad i{animation:none}#mxBootFsHint{animation:none}}
 </style>
 <meta name="color-scheme" content="light" />
 <meta name="theme-color" content="#171208" />
-<link rel="preload" as="image" href="assets/title-poster.jpg?v=2026.12.16-batch3b-13" fetchpriority="high" />
+<link rel="preload" as="image" href="assets/title-poster.jpg?v=2026.12.16-fx3-3" fetchpriority="high" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -54,7 +62,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.16-batch3b-13";
+window.BUILD_VERSION = "2026.12.16-fx3-3";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -102,6 +110,7 @@ window.BUILD_VERSION = "2026.12.16-batch3b-13";
     return Promise.all(jobs);
   };
   window.__mxForceReload = function () {
+    window.__mxReloadPending = true; // fx3-3：版本更新 reload 進行中，封面照出，唔好黑屏等
     try { localStorage.setItem("mo-xiang-build-version", window.BUILD_VERSION); } catch (e) {}
     try { sessionStorage.setItem("mx-force-updated", window.BUILD_VERSION); } catch (e) {}
     var done = false;
@@ -132,6 +141,8 @@ window.BUILD_VERSION = "2026.12.16-batch3b-13";
     });
   } catch (e) {}
   // 開機自動檢查：版本不符／有舊架構殘留／舊存檔但冇版本標記（舊架構升級）
+  // fx3-2：等封面／橫放提示畫出嚟先檢查，版本更新 reload 唔再黑屏等
+  function __mxAutoCheck() {
   try {
     var marker = null, hasSave = false;
     try { marker = localStorage.getItem("mo-xiang-build-version"); } catch (e) {}
@@ -153,9 +164,119 @@ window.BUILD_VERSION = "2026.12.16-batch3b-13";
       try { localStorage.setItem("mo-xiang-build-version", window.BUILD_VERSION); } catch (e) {}
     }
   } catch (e) {}
+  }
+  var __mxAutoChecked = false;
+  function __mxAutoCheckOnce() { if (__mxAutoChecked) return; __mxAutoChecked = true; __mxAutoCheck(); }
+  try { requestAnimationFrame(function () { requestAnimationFrame(__mxAutoCheckOnce); }); } catch (e) {}
+  setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
-<link rel="stylesheet" href="css/ui.css?v=2026.12.16-batch3b-13">
+</head>
+<body>
+
+<div id="mxBoot" role="status" aria-live="polite" aria-label="墨香江湖載入中">
+  <img src="assets/title-poster.jpg?v=2026.12.16-fx3-3" alt="" fetchpriority="high" decoding="async" />
+  <div class="mxBootShade"></div>
+  <div id="mxBootHint"><span class="port">請將手機橫放</span><span class="land">江湖載入中</span></div>
+  <div id="mxBootLoad"><i></i><span id="mxBootText">水墨載入中…</span></div>
+  <div id="mxBootFsHint" aria-hidden="true">撳畫面全屏觀賞</div>
+  <button id="mxBootEnter" type="button" aria-label="進入遊戲">進入遊戲</button>
+</div>
+<script>
+(function () {
+  window.__mxBootEnter = false;
+  window.__mxBootReady = false;
+  window.__mxFsWatch = false;
+  var btn = document.getElementById("mxBootEnter");
+  var text = document.getElementById("mxBootText");
+  var boot = document.getElementById("mxBoot");
+  var fsHint = document.getElementById("mxBootFsHint");
+  function bootImmersive() {
+    try {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement ||
+        (window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches) ||
+        navigator.standalone);
+    } catch (e) { return false; }
+  }
+  function bootLandscape() {
+    return window.innerWidth / Math.max(1, window.innerHeight) >= 1.18;
+  }
+  function updateBootFsHint() {
+    // 三段流程：直屏只提示橫放；橫咗未全屏先提示撳畫面全屏
+    if (fsHint) fsHint.classList.toggle("on",
+      bootLandscape() && !bootImmersive() && !window.__mxFsWatch && !window.__mxBootEnter);
+  }
+  function bootLockLandscape() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        var lp = screen.orientation.lock("landscape");
+        if (lp && lp.catch) lp.catch(function () {});
+      }
+    } catch (e) {}
+  }
+  function bootGoFullscreen() {
+    if (bootImmersive()) { bootLockLandscape(); return; }
+    try {
+      var el = document.documentElement, p = null;
+      if (el.requestFullscreen) {
+        try { p = el.requestFullscreen({ navigationUI: "hide" }); }
+        catch (e) { p = el.requestFullscreen(); }
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+      if (p && p.then) p.then(bootLockLandscape, function () {});
+      bootLockLandscape();
+    } catch (e) {}
+  }
+  updateBootFsHint();
+  window.addEventListener("resize", updateBootFsHint);
+  window.addEventListener("orientationchange", function () { setTimeout(updateBootFsHint, 60); });
+  document.addEventListener("fullscreenchange", updateBootFsHint);
+  document.addEventListener("webkitfullscreenchange", updateBootFsHint);
+  if (boot) {
+    // 載入期間橫屏撳畫面任何位置（唔係進入遊戲掣）：先入全屏鎖橫屏，
+    // 唔跳過開場；主程式 ready 後開場片喺全屏由頭播。直屏唔觸發，先橫放。
+    boot.addEventListener("pointerdown", function (e) {
+      if (e.target && e.target.closest && e.target.closest("button")) return;
+      if (!bootLandscape() || bootImmersive()) return;
+      window.__mxFsWatch = true;
+      updateBootFsHint();
+      bootGoFullscreen();
+    });
+  }
+  var idlePreloaded = false;
+  function preloadIdle() {
+    var href = "assets/title-idle.mp4?v=2026.12.16-fx3-3";
+    if (!href || idlePreloaded) return;
+    idlePreloaded = true;
+    var link = document.createElement("link");
+    link.rel = "preload"; link.as = "video"; link.type = "video/mp4"; link.href = href;
+    document.head.appendChild(link);
+  }
+  if (btn) {
+    btn.addEventListener("pointerdown", preloadIdle);
+    btn.addEventListener("focus", preloadIdle);
+    btn.addEventListener("click", function () {
+      window.__mxBootEnter = true;
+      preloadIdle();
+      if (text) text.textContent = "正在進入江湖…";
+      updateBootFsHint();
+      bootGoFullscreen();
+    });
+  }
+  window.__mxBootTimer = setTimeout(function () {
+    if (!window.__mxBootReady && text) text.textContent = "載入較耐，請稍候或檢查網絡…";
+  }, 12000);
+  window.addEventListener("error", function (e) {
+    // fx3-2：主程式出錯唔好靜靜黑屏，喺封面講明（圖片／影片載入失敗唔計）
+    if (window.__mxBootReady || !text || !e || !e.message) return;
+    if (e.target && e.target !== window) return;
+    text.textContent = "載入出錯，請重新整理：" + String(e.message).slice(0, 60);
+  });
+})();
+</script>
+<!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
+<link rel="stylesheet" href="css/ui.css?v=2026.12.16-fx3-3">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -840,7 +961,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 /* ---------- 直屏提示／轉場：同一張水墨圖 ---------- */
 #rotate{background:#e6d7b4;color:#2b2118}
 #rotate::before{content:"";position:absolute;inset:0;
-  background:url(assets/title-base.webp?v=2026.12.16-batch3b-13) center 42%/cover no-repeat}
+  background:url(assets/title-base.webp?v=2026.12.16-fx3-3) center 42%/cover no-repeat}
 #rotate::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(43,32,18,.10),transparent 34%,transparent 58%,rgba(43,32,18,.34))}
 #rotate>*{position:relative;z-index:2}
@@ -879,6 +1000,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 #titleLoad i{width:calc(var(--u)*21px);height:calc(var(--u)*8px);border-radius:50%;
   background:#f7ecd2;transform-origin:left center;animation:mxBootInk 1.15s ease-in-out infinite}
 #titleLoad.off{opacity:0}
+/* 全屏觀賞提示：橫屏未全屏先出，入全屏／入選單即消失 */
+#titleFsHint{position:absolute;z-index:4;left:50%;
+  bottom:calc(var(--safeB) + var(--u)*86px);transform:translateX(-50%);
+  white-space:nowrap;padding:calc(var(--u)*6px) calc(var(--u)*14px);border-radius:999px;
+  border:1px solid rgba(240,217,168,.5);background:rgba(23,18,8,.66);color:#f7ecd2;
+  font-family:var(--kai);font-size:calc(var(--u)*13.5px);font-weight:900;
+  letter-spacing:calc(var(--u)*2.5px);text-indent:calc(var(--u)*2.5px);
+  box-shadow:0 calc(var(--u)*5px) calc(var(--u)*16px) rgba(0,0,0,.36);
+  pointer-events:none;transition:opacity .3s ease;
+  animation:tlFsPulse 2.2s ease-in-out infinite}
+#titleFsHint.off{opacity:0}
+@keyframes tlFsPulse{0%,100%{filter:brightness(.82)}50%{filter:brightness(1.18)}}
 #title.gate .inner{display:none}
 #title:not(.gate) #titleEnterBtn{display:none}
 body.mx-title-gate #fsBtn,body.mx-title-gate #pwaUpdateBanner{display:none!important}
@@ -924,7 +1057,7 @@ body.mx-title-gate #fsBtn,body.mx-title-gate #pwaUpdateBanner{display:none!impor
   to{opacity:1;transform:translateY(0)}}
 @keyframes tlFade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){
-  #titleEnterBtn,#title.menu .titleBtn,#title.menu #titleCharInfo,
+  #titleEnterBtn,#titleFsHint,#title.menu .titleBtn,#title.menu #titleCharInfo,
   #title.menu .hint,#title.menu .hint2,#title.menu .ver{animation:none!important}
   #titleMedia video{transition:none}
 }
@@ -1094,6 +1227,8 @@ input[type=range]{accent-color:#b03a24}
 .mxSlot.sel{background:linear-gradient(180deg,rgba(184,64,42,.22),rgba(184,64,42,.13));
   border-color:#b03a24;box-shadow:0 0 0 2px rgba(176,58,36,.35),0 calc(var(--u)*4px) calc(var(--u)*12px) rgba(43,32,18,.35)}
 .mxSlot .mxSlotLab{color:#6f5a3c}
+.mxSlot.sel .mxSlotName,.mxSlot.sel .mxSlotMeta{color:#fff7e0}
+.mxSlot.sel .mxSlotLab{color:#f2d16b}
 .mxSlot .mxSlotMeta,.mxEqDoll .mxSlot .mxSlotMeta{color:#54432c}
 .mxEqDoll .mxSlot.locked{background:rgba(238,225,194,.78)}
 .mxCell.sel,.mxBounty.active,.mxSkillCard.sel,.mxFormCard[aria-pressed="true"],.mxFormCard.sel,
@@ -1109,57 +1244,654 @@ input[type=range]{accent-color:#b03a24}
 .tabBtn[aria-pressed="true"] .mxIco,.mxSubTab[aria-pressed="true"] .mxIco,
 .mxCharTab[aria-pressed="true"] .mxIco,.mxDlgCat[aria-pressed="true"] .mxIco{color:#f7ecd2}
 .mxPlusBadge{background:rgba(43,33,24,.88);color:#f0d9a8}
-</style>
-</head>
-<body>
 
-<div id="mxBoot" role="status" aria-live="polite" aria-label="墨香江湖載入中">
-  <img src="assets/title-poster.jpg?v=2026.12.16-batch3b-13" alt="" fetchpriority="high" decoding="async" />
-  <div class="mxBootShade"></div>
-  <div id="mxBootHint"><span class="port">請將手機橫放</span><span class="land">江湖載入中</span></div>
-  <div id="mxBootLoad"><i></i><span id="mxBootText">水墨載入中…</span></div>
-  <button id="mxBootEnter" type="button" aria-label="進入遊戲">進入遊戲</button>
-</div>
-<script>
-(function () {
-  window.__mxBootEnter = false;
-  window.__mxBootReady = false;
-  var btn = document.getElementById("mxBootEnter");
-  var text = document.getElementById("mxBootText");
-  var idlePreloaded = false;
-  function preloadIdle() {
-    var href = "assets/title-idle.mp4?v=2026.12.16-batch3b-13";
-    if (!href || idlePreloaded) return;
-    idlePreloaded = true;
-    var link = document.createElement("link");
-    link.rel = "preload"; link.as = "video"; link.type = "video/mp4"; link.href = href;
-    document.head.appendChild(link);
-  }
-  if (btn) {
-    btn.addEventListener("pointerdown", preloadIdle);
-    btn.addEventListener("focus", preloadIdle);
-    btn.addEventListener("click", function () {
-      window.__mxBootEnter = true;
-      preloadIdle();
-      if (text) text.textContent = "正在進入江湖…";
-      try {
-        var el = document.documentElement;
-        if (!document.fullscreenElement && el.requestFullscreen) {
-          var p = el.requestFullscreen({ navigationUI: "hide" });
-          if (p && p.catch) p.catch(function () {});
-        }
-        if (screen.orientation && screen.orientation.lock) {
-          var lp = screen.orientation.lock("landscape");
-          if (lp && lp.catch) lp.catch(function () {});
-        }
-      } catch (e) {}
-    });
-  }
-  window.__mxBootTimer = setTimeout(function () {
-    if (!window.__mxBootReady && text) text.textContent = "載入較耐，請稍候或檢查網絡…";
-  }, 12000);
-})();
-</script>
+/* ================= batch3b-22：介面清晰化 =================
+   原則：唔壓縮高度治標。固定表頭、只捲內容；卡按內容自然高度，
+   標題行／內容區／底部掣行分明，文字唔出卡、唔重疊、唔俾掣遮。
+   水墨宣紙、75% UI、存檔同玩法數值不變。 */
+/* ---- 捲動區：頂部完整顯示第一行；分區標題吸頂，捲到邊都知邊區 ---- */
+.mxScroll{scroll-padding-top:calc(var(--u)*8px);overscroll-behavior:contain}
+.mx22Sec{position:sticky;top:calc(var(--u)*-8px);z-index:4;
+  display:flex;align-items:center;gap:calc(var(--u)*7px);
+  margin:calc(var(--u)*12px) calc(var(--u)*-12px) calc(var(--u)*7px);
+  padding:calc(var(--u)*7px) calc(var(--u)*12px);
+  font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*15px);
+  letter-spacing:calc(var(--u)*2px);color:#7a4a08;
+  background:linear-gradient(180deg,#f0e3c4,#eadbb8);
+  border-top:1.5px solid rgba(122,100,64,.55);
+  border-bottom:1.5px solid rgba(122,100,64,.55)}
+.mx22Sec:first-child{margin-top:calc(var(--u)*-8px);border-top:none}
+.mx22Sec::before{content:"";width:calc(var(--u)*8px);height:calc(var(--u)*8px);
+  background:#b03a24;flex:none}
+.mx22Sec .mx22SecSub{margin-left:auto;font-family:var(--sans);
+  font-size:calc(var(--u)*12px);font-weight:800;letter-spacing:0;color:#6f5a3c;
+  white-space:nowrap}
+.mx22Jump{display:flex;gap:calc(var(--u)*6px);flex-wrap:wrap;align-items:center;
+  margin-bottom:calc(var(--u)*8px)}
+.mx22Jump .lab{font-weight:900;color:#6f5a3c;font-size:calc(var(--u)*12.5px)}
+.mx22Jump button{min-height:calc(var(--u)*36px);padding:0 calc(var(--u)*14px);
+  border-radius:999px;cursor:pointer;font-family:var(--kai);font-weight:900;
+  font-size:calc(var(--u)*13px);color:#54432c;
+  background:linear-gradient(180deg,rgba(250,244,224,.96),rgba(238,225,194,.96));
+  border:1.5px solid rgba(122,100,64,.75)}
+.mx22Jump button:active{background:linear-gradient(180deg,#b8402a,#8c2b1a);color:#f7ecd2}
+/* 向下捲提示：移去右邊直條，唔再遮住卡片內容 */
+#panelScrollHint{left:auto;right:calc(var(--u)*3px);top:50%;bottom:auto;
+  transform:translateY(-50%);writing-mode:vertical-rl;
+  font-size:calc(var(--u)*11px);font-weight:900;letter-spacing:calc(var(--u)*3px);
+  padding:calc(var(--u)*10px) calc(var(--u)*3px);
+  background:rgba(240,227,196,.92);color:#8a5a10;
+  border:1px solid rgba(122,100,64,.65);border-radius:999px;
+  box-shadow:0 calc(var(--u)*3px) calc(var(--u)*10px) rgba(43,32,18,.3)}
+/* 頁頂欄讀數唔出界：唔夠位就換行，唔俾右邊裁走 */
+.mxPageHead{flex-wrap:wrap;row-gap:calc(var(--u)*5px)}
+.mxPageTabs{flex:1 1 calc(var(--u)*260px);min-width:0}
+.mxPageRes{flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;min-width:0;
+  gap:calc(var(--u)*7px);margin-right:calc(var(--u)*4px)}
+.mxCharHead{flex-wrap:wrap;row-gap:calc(var(--u)*5px)}
+.mxCharTabs{flex:1 1 calc(var(--u)*320px);min-width:0}
+.mxCharRes{flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;min-width:0;
+  gap:calc(var(--u)*7px);margin-right:calc(var(--u)*4px)}
+/* 通用：卡內文字一律入卡換行，唔溢出 */
+.mx16Card,.mxJhCard,.mxComp,.mxBounty{min-width:0;overflow-wrap:break-word}
+.mx16Strip{min-width:0}
+.mx16Strip>span{min-width:0;line-height:1.5}
+.mx16TitleRow .mxChip{white-space:normal;text-align:center;line-height:1.35}
+/* ---- 江湖頁四卡：自然高度兩欄格，掣入底部行右下，內容全闊 ---- */
+.mxScroll>.mxJhWrap{height:auto;min-height:100%}
+.mxJhWrap{display:flex;flex-direction:column;gap:calc(var(--u)*8px)}
+.mxJhCols{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*8px);
+  flex:none;min-height:0;align-items:stretch}
+.mxJhCard{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;
+  position:static;padding:calc(var(--u)*10px) calc(var(--u)*12px)}
+.mxJhCard.tall{flex:1 1 auto}
+.mxJhCardHead{flex:none;min-width:0}
+.mxJhCardTitle{white-space:nowrap}
+.mxJhCardBody{margin-top:calc(var(--u)*5px);margin-bottom:0;line-height:1.5}
+.mxJhCardBody .ln{display:block;white-space:normal;overflow:visible}
+.mxJhFill{margin-top:calc(var(--u)*7px);margin-bottom:0;min-height:0;min-width:0}
+.mxJhFoot{margin-top:auto;padding-top:calc(var(--u)*8px);
+  display:flex;align-items:center;gap:calc(var(--u)*8px)}
+.mxJhFoot .mxJhFootTx{flex:1;min-width:0;font-size:calc(var(--u)*12px);
+  line-height:1.45;color:#54432c;font-weight:700}
+.mxJhFoot .mxBtn{position:static;margin-top:0;margin-left:auto;flex:none;
+  align-self:center;min-height:calc(var(--u)*38px)}
+.mxRivalList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:calc(var(--u)*6px);width:auto}
+.mxRivalList .mxRivalRow{flex:none;min-width:0;display:flex;flex-direction:column;
+  align-items:flex-start;gap:calc(var(--u)*2px);
+  padding:calc(var(--u)*7px) calc(var(--u)*8px);
+  background:rgba(250,244,224,.55);border:1px solid rgba(122,100,64,.45)}
+.mxRivalList .mxRivalRow .rn{color:#2b2118;white-space:normal;line-height:1.3}
+.mxRivalList .mxRivalRow .rm{color:#6f5a3c;white-space:normal;line-height:1.35}
+.mxRivalList .mxRivalRow .rs{margin-left:0;color:#2e7d32;white-space:normal;
+  line-height:1.35;font-size:calc(var(--u)*11.5px)}
+.mxRivalList .mxRivalRow.next{background:rgba(176,58,36,.14);border-color:#b03a24}
+.mxRivalList .mxRivalRow.next .rs{color:#a9341f}
+.mxRivalList .mxRivalRow.locked{opacity:.62}
+.mxRivalList .mxRivalRow.locked .rs{color:#6f5a3c}
+.mxJhPartyRow{display:flex;gap:calc(var(--u)*10px);align-items:stretch;width:auto}
+.mxFormThumb{flex:0 0 calc(var(--u)*112px)}
+.mxFormThumb svg{height:calc(var(--u)*52px)}
+.mxFormThumb .fl{display:block;white-space:normal;overflow:visible;
+  line-height:1.4;color:#54432c}
+.mxFormThumb .fl b{color:#7a4a08}
+.mxMateRow{display:flex;gap:calc(var(--u)*6px);flex:1;min-width:0}
+.mxMate{flex:1;min-width:0}
+.mxMate .mxPortrait{width:calc(var(--u)*42px);height:calc(var(--u)*50px)}
+.mxMate .mxPortrait svg{height:calc(var(--u)*48px)}
+.mxMate .mn{color:#54432c;white-space:normal;overflow:visible;text-overflow:clip;
+  text-align:center;line-height:1.3}
+.mxFlagRow,.mxTowerGrid{width:auto}
+.mxFlag i{height:calc(var(--u)*30px)}
+.mxFlag{color:#6f5a3c;min-width:0}
+.mxCondGrid{display:grid;grid-template-columns:1fr;gap:0;width:auto}
+.mxCondRow{display:flex;align-items:center;gap:calc(var(--u)*7px);flex-wrap:wrap;
+  margin-top:calc(var(--u)*6px);min-width:0;color:#54432c}
+.mxCondRow .ck{white-space:nowrap}
+.mxCondRow .mxBar{flex:1 1 calc(var(--u)*44px);min-width:calc(var(--u)*36px)}
+.mxCondRow .cv{white-space:nowrap;color:#7a4a08}
+.mxCondRow.done .ck{color:#2e7d32}
+.mxTowerCell{height:calc(var(--u)*24px)}
+.mxTowerCond{padding-right:0}
+/* ---- 江湖志：成就卡加進度條；人物誌卡分行 ---- */
+.mx16Grid{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*7px)}
+.mx16Card{padding:calc(var(--u)*9px) calc(var(--u)*11px)}
+.mx16Card .t{line-height:1.35}
+.mx16Card .d{line-height:1.55}
+.mxAchBar{margin-top:calc(var(--u)*6px)}
+.mxPeopleCard{display:flex;flex-direction:column;gap:calc(var(--u)*6px)}
+.mxPeopleTop{display:flex;align-items:center;gap:calc(var(--u)*10px);min-width:0}
+.mxPeopleTx{flex:1;min-width:0;display:flex;flex-direction:column;gap:calc(var(--u)*2px)}
+.mxPeopleTx .t{display:flex;align-items:center;gap:calc(var(--u)*7px);flex-wrap:wrap}
+.mxPeopleRole,.mxPeopleFavor{margin-top:0}
+.mxTag22{display:inline-flex;align-items:center;flex:none;
+  padding:calc(var(--u)*2px) calc(var(--u)*8px);border-radius:999px;
+  font-size:calc(var(--u)*11px);font-weight:900;line-height:1.35;
+  border:1.5px solid rgba(122,100,64,.7);color:#6f5a3c;background:rgba(250,244,224,.7)}
+.mxTag22.ready{background:linear-gradient(180deg,#b8402a,#8c2b1a);color:#f7ecd2;
+  border-color:rgba(70,26,16,.92)}
+.mxTag22.active{background:rgba(201,164,65,.28);color:#7a4a08;border-color:#a07c2c}
+.mxTag22.done{background:rgba(63,122,52,.2);color:#2e7d32;border-color:#3d7a2e}
+.mxTag22.locked{opacity:.75}
+/* ---- 隊伍：隊友詳情卡分區；故事改整齊格仔 ---- */
+.mxMateDetailCard{display:flex;flex-direction:column;gap:calc(var(--u)*7px)}
+.mxMateDetailHead{display:flex;align-items:center;gap:calc(var(--u)*10px);min-width:0}
+.mxMateDetailHead>div{flex:1;min-width:0}
+.mxMateDetailHead .t{display:flex;align-items:center;gap:calc(var(--u)*7px);flex-wrap:wrap}
+.mxMateFavorBar{margin-top:calc(var(--u)*4px)}
+.mxMateRowLab{flex:none;font-weight:900;color:#6f5a3c;font-size:calc(var(--u)*12.5px)}
+.mxMateGiftRow{border-top:1px dashed rgba(122,100,64,.55);
+  padding-top:calc(var(--u)*7px)}
+.mx16TitleRow{display:flex;gap:calc(var(--u)*6px);flex-wrap:wrap;align-items:center;
+  margin-top:0}
+.mx16TitleRow .mxChip{min-height:calc(var(--u)*36px);padding:calc(var(--u)*4px) calc(var(--u)*11px);
+  font-size:calc(var(--u)*12.5px)}
+.mxStoryBox{display:flex;flex-direction:column;gap:calc(var(--u)*7px)}
+.mxStoryGrid{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*7px)}
+.mxStoryRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;gap:calc(var(--u)*4px) calc(var(--u)*9px);
+  text-align:left;cursor:pointer;font-family:var(--kai);
+  padding:calc(var(--u)*8px) calc(var(--u)*10px);border-radius:calc(var(--u)*9px);
+  background:linear-gradient(180deg,rgba(250,244,224,.85),rgba(238,225,194,.85));
+  border:1.5px solid rgba(122,100,64,.65);color:#2b2118;min-width:0}
+.mxStoryName{font-weight:900;font-size:calc(var(--u)*14px);white-space:nowrap;
+  grid-column:1;grid-row:1/3;align-self:center}
+.mxStoryTitle{font-size:calc(var(--u)*12.5px);font-weight:800;color:#54432c;
+  line-height:1.4;min-width:0;grid-column:2;grid-row:1}
+.mxStoryMeta{font-size:calc(var(--u)*11.5px);font-weight:700;color:#6f5a3c;
+  line-height:1.4;min-width:0;grid-column:2;grid-row:2}
+.mxStoryRow .mxTag22{grid-column:3;grid-row:1/3;justify-self:end;align-self:center;white-space:nowrap}
+.mxStoryRow.ready{border-color:#b03a24;background:linear-gradient(180deg,rgba(176,58,36,.16),rgba(176,58,36,.07));
+  box-shadow:inset 0 0 0 1px rgba(176,58,36,.35)}
+.mxStoryRow.active{border-color:#a07c2c}
+.mxStoryRow.done{border-color:#3d7a2e}
+.mxStoryRow.locked{opacity:.78}
+/* ---- NPC 對話：選項卡按內容高，標題／詳情分行，離開固定底 ---- */
+#dialogue.mx17Dlg{height:min(92dvh,calc(var(--u)*372px))}
+#dialogue.mx17Dlg.mxDlgTall{width:min(96vw,calc(var(--u)*920px));
+  height:min(94dvh,calc(var(--u)*408px));
+  grid-template-columns:calc(var(--u)*216px) minmax(0,1fr)}
+#dialogue.mx17Dlg .mx17Main{min-height:0;min-width:0}
+#dialogue.mx17Dlg:not(.mxDlgShop) .mxDlgBody{flex:0 1 auto;margin-top:0;
+  overflow-y:auto;min-height:0}
+#dialogue.mx17Dlg:not(.mxDlgShop):not(.mxDlgTall) .mxDlgBody{margin-top:auto}
+#dialogue.mx17Dlg:not(.mxDlgShop):not(.mxDlgTall) #dlgOpts{flex:0 1 auto;margin-bottom:auto}
+#dialogue.mx17Dlg:not(.mxDlgShop) #dlgOpts{display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--u)*8px);
+  flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;
+  grid-auto-rows:min-content;margin-bottom:0;
+  padding:calc(var(--u)*8px) calc(var(--u)*14px) calc(var(--u)*12px)}
+#dialogue.mx17Dlg #dlgOpts .dlgBtn{height:auto;align-items:center;min-width:0}
+.dlgBtn .mxDlgLab{flex:1;min-width:0;display:flex;flex-direction:column;
+  gap:calc(var(--u)*2px);line-height:1.4;overflow-wrap:break-word}
+.mxDlgOptTitle{font-weight:900;line-height:1.35}
+.mxDlgOptMeta{font-size:calc(var(--u)*11.5px);font-weight:700;color:#6f5a3c;
+  line-height:1.45}
+.dlgBtn.primary .mxDlgOptMeta{color:#f0d9a8}
+.dlgBtn .mxPrice{flex:none;align-self:center}
+#dialogue.mx17Dlg .mxDlgFoot{grid-column:1/-1;grid-row:2;display:flex;
+  justify-content:flex-end;gap:calc(var(--u)*7px);
+  padding:calc(var(--u)*7px) calc(var(--u)*12px) calc(var(--u)*10px)}
+@media (max-width:760px){
+  #dialogue.mx17Dlg.mxDlgTall{grid-template-columns:calc(var(--u)*178px) minmax(0,1fr)}
+  .mxStoryGrid{grid-template-columns:1fr}
+}
+/* ================= batch3b-23：全頁介面審計再修一輪 =================
+   逐頁探針截圖審計（Lv.60／11人／好感唔同／背包有裝備材料／任務進行中）後修：
+   捲動提示唔遮內容、文字唔截斷、禁用掣同標籤對比、底部捲動留白。
+   原則不變：唔壓縮高度；重排／換行／固定表頭只捲內容。水墨風、75% UI 不變。 */
+/* ---- 捲動區：右邊留位俾「向下捲」直條，內容唔俾佢遮；底部留白唔貼邊裁卡 ---- */
+.mxScroll{padding-right:calc(var(--u)*26px);padding-bottom:calc(var(--u)*26px);
+  scroll-padding-bottom:calc(var(--u)*20px)}
+.mx22Sec{margin-right:calc(var(--u)*-26px);padding-right:calc(var(--u)*26px)}
+#tabContent.mxSplitHost{padding-right:calc(var(--u)*26px)}
+.mxBagListCol,.mxSkillListCol{padding-right:calc(var(--u)*4px);
+  padding-bottom:calc(var(--u)*14px);scroll-padding-bottom:calc(var(--u)*14px)}
+.mxBagDetailCol,.mxSkillDetailCol{padding-right:calc(var(--u)*16px)}
+/* 設定：開關唔俾捲動提示遮，說明文字唔入開關底 */
+#settingsSection .row,#settingsSection .sliderRow{padding-right:calc(var(--u)*6px)}
+#settingsSection .switch{flex:none;margin-left:calc(var(--u)*10px)}
+/* ---- 屬性頁（只修裁切）：裝備加成行可換行，大數字唔俾推出卡 ---- */
+.mxAtCard{overflow:hidden}
+.mxAtCardTop{min-width:0}
+.mxAtCardTop>span{min-width:0}
+.mxAtEff{white-space:normal;overflow-wrap:break-word}
+.mxAtVal{flex:none}
+/* ---- 裝備頁（只修裁切）：對比行入卡換行；槽卡底實啲，壓住公仔都睇得清 ---- */
+.mxEqAltMeta{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.45}
+.mxEqAltName{white-space:normal;overflow:visible;text-overflow:clip}
+.mxSlot{background:linear-gradient(180deg,rgba(250,244,224,.96),rgba(238,225,194,.96))}
+.mxSlot .mxSlotName,.mxSlot .mxSlotMeta{color:#2b2118}
+.mxSlot .mxSlotLab{color:#6f5a3c}
+.mxSlot.sel .mxSlotName,.mxSlot.sel .mxSlotMeta{color:#fff7e0}
+.mxSlot.sel .mxSlotLab{color:#f2d16b}
+/* ---- 套裝／來源掣：名可換行唔截斷，提示唔俾裁 ---- */
+.mxSrcBtn{height:auto;min-height:calc(var(--u)*36px);padding-top:calc(var(--u)*5px);
+  padding-bottom:calc(var(--u)*5px)}
+.mxSrcBtn .mxSrcName{white-space:normal;overflow:visible;text-overflow:clip;
+  line-height:1.4;overflow-wrap:break-word}
+.mxSrcBtn .mxSrcHint{white-space:nowrap}
+/* ---- 背包：格仔副行入格換行（品質／Lv／槽點唔截斷）；已裝備徽章唔疊圖示 ---- */
+.mxCell .mxCellMeta{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
+.mxCell .mxCellName{white-space:normal;overflow:visible;text-overflow:clip}
+.mxCell .mxBadge{top:calc(var(--u)*-8px);left:calc(var(--u)*8px);z-index:3}
+.mxBagDetailCard .mxNote,.mxBagDetailCard p{text-wrap:pretty}
+/* ---- 招式：頁頭讀數唔貼右邊裁；真招禁用掣字睇得清；五行徽章唔疊圖示字 ---- */
+.mxPageRes{margin-right:calc(var(--u)*10px)}
+.mxLegacyGrid .useBtn:disabled,.mxSkillCard .mxBtn:disabled{opacity:.82;
+  color:#7a4a3a;background:linear-gradient(180deg,rgba(238,225,194,.9),rgba(226,208,170,.9));
+  border-color:rgba(122,100,64,.7)}
+/* ---- 任務：懸賞組副行換行唔截斷；主線路線文字唔入捲動提示底 ---- */
+.mxBountyBands .mxGroup>summary .mxGroupCount{white-space:normal;overflow:visible;
+  text-overflow:clip;line-height:1.45}
+.mxScroll .mxNote{overflow-wrap:break-word}
+/* ---- 江湖：殺氣標籤對比；規矩摺疊內容全闊 ---- */
+.mxJhWrap .mxChip{color:#54432c}
+.mxJhWrap details .mxNote,.mxJhWrap details p{max-width:100%;overflow-wrap:break-word}
+/* ---- 打造：成功率大字加深；分解篩選行唔換行擠壓；右欄底部留白＋掣欄分隔 ---- */
+#craftRate{color:#a07c1c}
+.mxCraftSecHead{flex-wrap:nowrap;min-width:0}
+.mxCraftSecHead .craftSecT{overflow:hidden;text-overflow:ellipsis}
+.mxCraftFilters{min-width:0;flex-wrap:wrap;gap:calc(var(--u)*3px)}
+.mxCraftFilter{flex:1 1 21%;min-width:0}
+.mxCraftRightScroll{padding-bottom:calc(var(--u)*14px);
+  scroll-padding-bottom:calc(var(--u)*12px)}
+#craftBtns{border-top:1.5px solid rgba(122,100,64,.5);
+  padding-top:calc(var(--u)*7px);margin-top:calc(var(--u)*4px)}
+/* ---- 對話：人名長題平衡換行，唔留孤字；選項文字入卡 ---- */
+#dlgName{text-wrap:balance;line-height:1.45;overflow-wrap:break-word}
+.dlgBtn .mxDlgLab{text-wrap:pretty}
+/* ---- 隊伍陣法：底欄固定，捲動內容底部留白，尾行卡唔俾底欄裁 ---- */
+.mxScroll .mxFormGrid{padding-bottom:calc(var(--u)*6px)}
+/* ================= batch3b-27：甲乙組版面修（丙組唔郁） =================
+   面板統一大細＋大畫面跟高度放大；打造入主分頁；地圖路線+詳情合頁；
+   江湖志／設定真子分頁；任務 7→4；背包篩選排序一行；招募左清單右詳情。
+   手機（矮屏）面板尺寸同 75% UI 不變，唔遮搖桿技能。 */
+@media (min-width:1000px) and (min-height:560px){
+  #panel{width:min(88vw,1680px);height:min(90dvh,1080px)}
+  #dialogue.mxDlgShop{width:min(88vw,1240px)}
+}
+/* 打造卡入主面板：填滿內容區，同其他主頁同一框，唔再疊彈窗 */
+#tabContent>#craftCard{width:100%;height:100%;min-height:0;flex:1;
+  border:none;border-radius:0;box-shadow:none;background:none;
+  display:flex;flex-direction:column;padding:calc(var(--u)*8px) calc(var(--u)*12px) calc(var(--u)*10px)}
+#tabContent>#craftCard #craftClose{display:none}
+#craftOverlay #craftCard{width:min(96vw,calc(var(--u)*1040px));height:min(95dvh,calc(var(--u)*458px))}
+/* 地圖：左路線格（左至右＋箭頭＋序號）右詳情，圖例固定 panelFoot */
+.mx27MapGrid{display:grid;grid-template-columns:minmax(0,66fr) minmax(0,34fr);
+  gap:calc(var(--u)*10px);align-items:start}
+.mx27MapLeft{min-width:0;display:flex;flex-direction:column;gap:calc(var(--u)*8px)}
+.mx27MapLeft .mx16Strip{margin:0}
+.mx27Route{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:calc(var(--u)*16px) calc(var(--u)*22px);position:relative;
+  border:1.5px solid rgba(122,100,64,.55);border-radius:calc(var(--u)*10px);
+  padding:calc(var(--u)*12px);background:rgba(43,33,24,.05)}
+.mx27Route .mxNode{position:relative;display:flex;flex-direction:column;align-items:center;
+  gap:calc(var(--u)*1px);padding:calc(var(--u)*6px) calc(var(--u)*4px);min-height:calc(var(--u)*74px);
+  justify-content:center;text-align:center}
+.mx27Route .mxNode .mxNodeDot{width:calc(var(--u)*38px);height:calc(var(--u)*38px)}
+.mx27Route .mxNode .mxNodeName{font-size:calc(var(--u)*15px);line-height:1.25}
+.mx27Route .mxNode:not(:nth-child(4n)):not(:last-child)::after{content:"→";
+  position:absolute;left:auto;right:calc(var(--u)*-19px);top:50%;bottom:auto;transform:translateY(-50%);
+  width:auto;height:auto;border:none;background:none;
+  font-size:calc(var(--u)*15px);font-weight:900;color:#b03a24;pointer-events:none}
+.mx27Route .mxNode:nth-child(4n):not(:last-child)::after{content:"↓ 下一行由左邊繼續";
+  position:absolute;left:auto;right:0;top:auto;bottom:calc(var(--u)*-16px);
+  width:auto;height:auto;border:none;background:none;font-size:calc(var(--u)*11px);
+  font-weight:800;color:#8a5a10;white-space:nowrap;pointer-events:none}
+.mx27NodeNo{position:absolute;left:calc(var(--u)*5px);top:calc(var(--u)*4px);
+  font-size:calc(var(--u)*11px);font-weight:900;color:#8a5a10}
+.mx27MapRight{min-width:0;display:flex;flex-direction:column;gap:calc(var(--u)*8px)}
+.mx27MapRight .mxMapDetail{display:flex;flex-direction:column;gap:calc(var(--u)*8px);margin:0}
+.mx27MapRight .mxTerrain{min-height:calc(var(--u)*110px)}
+.mx27MapRight .mxMapDetailBtns{flex-direction:row;flex-wrap:wrap}
+.mx27MapRight .mxMapStrip{margin:0}
+#panelFoot .mx27MapLegend{display:flex;align-items:center;gap:calc(var(--u)*7px);flex-wrap:nowrap;font-size:calc(var(--u)*13px)}
+#panelFoot .mx27MapLegend .mxNote{white-space:nowrap}
+.mx27Route .mxNodeTags{display:none}
+#panelFoot .mx27MapLegend .mxBar{flex:1 1 calc(var(--u)*50px);min-width:calc(var(--u)*40px);height:calc(var(--u)*8px)}
+#panelFoot .mx27MapLegend .k{color:#6f5a3c;font-weight:800}
+#panelFoot .mx27MapLegend .v{font-weight:900;color:#2b2118}
+@media (max-width:760px){
+  .mx27MapGrid{grid-template-columns:minmax(0,58fr) minmax(0,42fr)}
+  .mx27Route{grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*14px) calc(var(--u)*16px);
+    padding:calc(var(--u)*8px)}
+  .mx27Route .mxNode{min-height:calc(var(--u)*76px);padding:calc(var(--u)*6px) calc(var(--u)*2px)}
+  .mx27Route .mxNode:not(:nth-child(4n)):not(:last-child)::after{right:calc(var(--u)*-14px)}
+}
+/* 任務內層切換／江湖志子分頁 */
+.mx27InnerTabs{display:flex;align-items:center;gap:calc(var(--u)*8px);flex-wrap:wrap}
+.mx27InnerTabs .lab{font-weight:900;color:#6f5a3c;font-size:var(--fs-sub)}
+.mx27LifeTabs{margin-bottom:calc(var(--u)*8px);display:flex;width:100%}
+.mx27LifeTabs button{flex:1 1 0}
+.mxPageTabs button[data-mxquesttab]{flex:1 1 0!important}
+/* 背包：篩選＋排序同一行（唔換行，掣均分收窄） */
+.mx27BagHead{flex-wrap:nowrap}
+.mx27BagHead .mxPageTabs{flex:1 1 auto;min-width:0}
+.mx27BagHead .mxPageTabs .mxSubTab{flex:1 1 0;min-width:0;padding:0 calc(var(--u)*3px);
+  font-size:calc(var(--u)*13.5px);white-space:nowrap;overflow:hidden}
+.mx27BagHead .mxPageTabs .mxSubTab .mxIco{display:none}
+.mx27BagHead .mx27BagSort{flex:0 0 auto;min-height:calc(var(--u)*40px);
+  padding:0 calc(var(--u)*10px);white-space:nowrap;font-size:calc(var(--u)*13.5px)}
+.mx27BagHead .mxPageRes{flex:0 0 auto;gap:calc(var(--u)*8px)}
+@media (max-width:900px){.mx27BagHead .mxPageId{display:none}}
+/* 招募：左清單右詳情 */
+.mx27RecruitGrid{display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);
+  gap:calc(var(--u)*10px);align-items:start}
+.mx27RecruitList{display:flex;flex-direction:column;gap:calc(var(--u)*5px);min-width:0}
+.mx27RecruitRole{font-weight:900;color:#6f5a3c;margin-top:calc(var(--u)*6px);
+  display:flex;align-items:center;gap:calc(var(--u)*5px)}
+.mx27RecruitRow{display:flex;align-items:center;gap:calc(var(--u)*8px);text-align:left;
+  width:100%;cursor:pointer;background:rgba(43,33,24,.06);color:#2b2118;
+  border:1.5px solid rgba(122,100,64,.45);border-radius:calc(var(--u)*9px);
+  padding:calc(var(--u)*5px) calc(var(--u)*8px);min-height:calc(var(--u)*52px)}
+.mx27RecruitRow[aria-pressed="true"]{border-color:#b03a24;background:rgba(176,58,36,.10);
+  box-shadow:inset calc(var(--u)*4px) 0 0 #b03a24}
+.mx27RecruitRow .mxExprCard,.mx27RecruitRow .mxPortrait{flex:0 0 auto}
+.mx27RecruitRow .nm{font-weight:900;font-size:calc(var(--u)*15px);line-height:1.25}
+.mx27RecruitRow .mt{font-size:calc(var(--u)*12px);color:#6f5a3c;font-weight:700;line-height:1.35}
+.mx27RecruitRow .st{margin-left:auto;flex:0 0 auto;font-size:calc(var(--u)*12px);
+  font-weight:900;color:#8a5a10;white-space:nowrap}
+.mx27RecruitDetail{min-width:0;position:sticky;top:0}
+.mx27RecruitDetail .mxCard{display:flex;flex-direction:column;gap:calc(var(--u)*8px)}
+.mx27RecruitTop{display:flex;gap:calc(var(--u)*12px);align-items:center}
+.mx27RecruitTop .mxExprCard{width:calc(var(--u)*92px);height:calc(var(--u)*92px)}
+.mx27RecruitName{font-size:calc(var(--u)*20px);font-weight:900;line-height:1.25}
+.mx27RecruitBtns{display:flex;gap:calc(var(--u)*7px);flex-wrap:wrap;margin-top:auto}
+.mx27RecruitBtns .mxBtn{flex:1;min-height:calc(var(--u)*46px)}
+/* 設定：左分類右內容，危險掣分隔 */
+.mx27SetWrap{display:flex;flex:1;min-height:0;gap:0}
+.mx27SetNav{flex:0 0 calc(var(--u)*150px);display:flex;flex-direction:column;
+  gap:calc(var(--u)*5px);padding:calc(var(--u)*8px) calc(var(--u)*6px) calc(var(--u)*10px) calc(var(--u)*10px);
+  border-right:1px solid rgba(122,100,64,.4)}
+.mx27SetNav button{display:flex;align-items:center;gap:calc(var(--u)*7px);cursor:pointer;
+  min-height:calc(var(--u)*46px);padding:0 calc(var(--u)*12px);text-align:left;
+  background:rgba(43,33,24,.06);color:#54432c;font-weight:900;font-size:var(--fs-body);
+  border:1.5px solid rgba(122,100,64,.45);border-radius:calc(var(--u)*9px)}
+.mx27SetNav button[aria-pressed="true"]{background:linear-gradient(180deg,#b03a24,#86291a);
+  color:#f7ecd2;border-color:#7a6440}
+.mx27SetWrap>.mxScroll{flex:1;min-width:0}
+.mx27SetPane{display:none}
+.mx27SetPane.on{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*7px) calc(var(--u)*10px);
+  align-items:start}
+.mx27SetPane>*{min-width:0}
+.mx27SetPane #saveCode,.mx27SetPane .qualityRow,.mx27SetPane #backupList,
+.mx27SetPane #settingsNote,.mx27SetPane .mxBalanceBox,.mx27SetPane .mx27Danger,
+.mx27SetPane .mx27SetWide{grid-column:1/-1}
+.mx27Danger{border:1.5px solid rgba(176,58,36,.65);border-radius:calc(var(--u)*10px);
+  padding:calc(var(--u)*9px) calc(var(--u)*11px);background:rgba(176,58,36,.07);
+  display:flex;flex-direction:column;gap:calc(var(--u)*6px)}
+.mx27DangerT{font-weight:900;color:#96281b;display:flex;align-items:center;gap:calc(var(--u)*6px)}
+.mx27Danger #homeBtn,.mx27Danger .qualityRow button{min-height:calc(var(--u)*44px)}
+@media (max-width:760px){
+  .mx27SetNav{flex-basis:calc(var(--u)*118px)}
+  .mx27SetPane.on{grid-template-columns:1fr}
+}
+/* 鐵匠／商店結果獨立一行，唔黐對白 */
+.mx27DlgResult{margin:0 0 calc(var(--u)*7px);padding:calc(var(--u)*7px) calc(var(--u)*10px);
+  border:1.5px solid rgba(63,122,52,.6);border-radius:calc(var(--u)*9px);
+  background:rgba(63,122,52,.13);color:#2e5a26;font-weight:800;line-height:1.5}
+/* ================= batch3b-28：子分頁唔斷行＋高面板內容填滿 =================
+   斷行根源：江湖志／任務內層分頁條個容器冇撐滿，掣 flex-basis:0 又容許
+   中文字逐字斷，容器就縮到一字闊（「人物／誌」分兩行）。
+   修法：所有子分頁標籤 nowrap＋keep-all，容器撐滿成行，掣闊度由 JS
+   按字數比例分配（見 mx28SizeTabs）。
+   空白修法：內容少嘅頁（任務主線／其他／每日／演武、江湖志稱號、
+   背包、地圖五行、招式被動）內容區改 flex 直欄，主卡／格仔拉高用足
+   高度，底部進度條貼底；再加相關資訊區（主線章節路線、就嚟解鎖
+   稱號、背包清點）。資訊區只喺高面板（大畫面）顯示，手機 75%
+   維持原有緊湊版面，唔加捲動長度。存檔／數值／節奏／特效唔郁。 */
+.mxSubTab,.mxCharTab,.craftTab,.mxDlgCat,.tabBtn{white-space:nowrap;word-break:keep-all}
+.mxSubTabs,.mxStickyTabs .mxSubTabs{flex-wrap:nowrap}
+.mx27InnerTabs{flex-wrap:nowrap}
+.mx27InnerTabs .lab{flex:0 0 auto;white-space:nowrap}
+.mx27InnerTabs .mxSubTabs{flex:1 1 auto;min-width:0;display:flex}
+.mx27InnerTabs .mxSubTab{flex:1 1 0;justify-content:center;min-width:0}
+.mx27LifeTabs button{min-width:0;padding:0 calc(var(--u)*8px);justify-content:center}
+.mxPageTabs .mxSubTab,.mxCharTabs .mxCharTab{min-width:0}
+.mxDlgCats{flex-wrap:nowrap}
+.mxDlgCat{min-width:0;justify-content:center}
+/* 內容填滿：捲動區直欄，子項唔壓縮，主區拉高，底條貼底 */
+.mx28Fill{display:flex;flex-direction:column}
+.mx28Fill>*{flex:0 0 auto}
+.mx28Fill>.mxQuestStrip{margin-top:auto}
+.mx28Extra{display:none}
+.mx28SecT{display:flex;align-items:center;gap:calc(var(--u)*6px);
+  font-family:var(--kai);font-weight:900;font-size:calc(var(--u)*15px);
+  color:#7a4a08;margin-bottom:calc(var(--u)*7px)}
+.mx28SecT .mxNote{margin-left:auto;font-weight:700}
+@media (min-width:1000px) and (min-height:560px){
+  .mx28Extra{display:block}
+  /* 任務主線：英雄卡拉高，步驟均分，導航掣入卡底行；右卡讀數貼底 */
+  .mx28Fill>.mxQuestHero{flex:1 0 auto;min-height:calc(var(--u)*300px)}
+  .mx28Fill .mxHeroCard{display:flex;flex-direction:column}
+  .mx28Fill .mxHeroCard .mxSteps{flex:1 0 auto;justify-content:space-evenly;
+    gap:calc(var(--u)*6px)}
+  .mx28Fill .mxHeroCard .mxQuestNav{position:static;align-self:flex-end;
+    margin-top:calc(var(--u)*10px)}
+  .mx28Fill .mxQuestHero>.mxCard{display:flex;flex-direction:column}
+  .mx28Fill .mxQuestHero>.mxCard .mxKvRows{margin-top:auto}
+  /* 章節路線：六章卡 3×2，行高拉滿 */
+  .mx28Road{display:flex;flex-direction:column;margin-top:calc(var(--u)*10px)}
+  .mx28RoadGrid{display:grid;grid-template-columns:repeat(3,1fr);
+    gap:calc(var(--u)*8px);flex:1 0 auto;grid-auto-rows:1fr}
+  .mx28Chap{border:1.5px solid rgba(122,100,64,.5);border-radius:calc(var(--u)*10px);
+    background:rgba(43,33,24,.05);padding:calc(var(--u)*9px) calc(var(--u)*11px);
+    display:flex;flex-direction:column;gap:calc(var(--u)*3px);min-width:0}
+  .mx28Chap .t{font-weight:900;font-size:calc(var(--u)*15px);color:#2b2118;
+    display:flex;align-items:center;gap:calc(var(--u)*7px);white-space:nowrap}
+  .mx28Chap .st{margin-left:auto;font-size:calc(var(--u)*12px);font-weight:900;
+    color:#6f5a3c;white-space:nowrap}
+  .mx28Chap .d{font-size:var(--fs-sub);color:#54432c;line-height:1.5}
+  .mx28Chap.done{border-color:rgba(63,122,52,.65);background:rgba(63,122,52,.10)}
+  .mx28Chap.done .st{color:#2e7d32}
+  .mx28Chap.now{border-color:#b03a24;background:rgba(176,58,36,.09);
+    box-shadow:inset calc(var(--u)*4px) 0 0 #b03a24}
+  .mx28Chap.now .st{color:#96281b}
+  .mx28Chap.todo{opacity:.72}
+  /* 任務其他／每日／演武、地圖五行、招式被動：卡格拉高，卡內內容均分 */
+  .mx28Fill>.mxBountyGrid,.mx28Fill>.mxPassiveGrid{flex:1 0 auto;
+    grid-auto-rows:1fr;align-content:stretch}
+  .mx28Fill .mxBounty,.mx28Fill .mxSkillCard{display:flex;flex-direction:column}
+  .mx28Fill .mxBounty .mxBDesc{flex:1 0 auto}
+  .mx28Fill .mxBounty .mxBar{margin-top:calc(var(--u)*7px)}
+  /* 江湖志：寬面板成就／探索／人物誌三欄，唔使捲咁長 */
+  .mx28Life .mx16Grid{grid-template-columns:repeat(3,1fr)}
+  /* 稱號頁：就嚟解鎖稱號卡格拉滿餘高 */
+  .mx28Next{display:flex;flex-direction:column;flex:1 0 auto;
+    margin-top:calc(var(--u)*12px)}
+  .mx28NextGrid{display:grid;grid-template-columns:repeat(3,1fr);
+    gap:calc(var(--u)*8px);flex:1 0 auto;grid-auto-rows:1fr}
+  .mx28NextCard{border:1.5px solid rgba(122,100,64,.5);
+    border-radius:calc(var(--u)*10px);background:rgba(43,33,24,.05);
+    padding:calc(var(--u)*9px) calc(var(--u)*11px);display:flex;
+    flex-direction:column;gap:calc(var(--u)*4px);min-width:0}
+  .mx28NextCard .t{font-weight:900;font-size:calc(var(--u)*15px);color:#2b2118}
+  .mx28NextCard .d{font-size:var(--fs-sub);color:#54432c;line-height:1.5;flex:1 0 auto}
+  .mx28NextCard .mxBar{height:calc(var(--u)*9px)}
+  .mx28NextFoot{display:flex;align-items:center;gap:calc(var(--u)*8px);
+    margin-top:calc(var(--u)*8px)}
+  .mx28NextFoot .mxNote{flex:1;min-width:0}
+  .mx28NextFoot .mxBtn{flex:0 0 auto;white-space:nowrap}
+  /* 背包左欄：總覽拉滿，讀數格變高磚，清點格補藥品／材料 */
+  .mxBagListCol .mxBagOverview{justify-content:flex-start;gap:calc(var(--u)*10px)}
+  .mxBagOverview>.mxBagOvGrid{flex:1 1 auto;min-height:0;
+    grid-auto-rows:minmax(calc(var(--u)*40px),1fr)}
+  .mxBagOverview .mxBagOvCell{align-items:center;min-height:0}
+  .mx28BagExtra{display:flex;flex-wrap:wrap;gap:calc(var(--u)*6px) calc(var(--u)*14px);
+    border-top:1px dashed rgba(122,100,64,.55);padding-top:calc(var(--u)*8px);
+    font-size:var(--fs-sub);color:#6f5a3c;font-weight:800}
+  .mx28BagExtra b{color:#8a5a10}
+  /* 背包詳情：清點區填滿卡中段，掣照舊貼卡底 */
+  .mx28DetailExtra{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;
+    gap:calc(var(--u)*9px);margin-top:calc(var(--u)*10px);
+    border-top:1px dashed rgba(122,100,64,.55);padding-top:calc(var(--u)*10px)}
+  .mx28DetailExtra .mxBagOvGrid{flex:1 1 auto;min-height:0;
+    grid-auto-rows:minmax(calc(var(--u)*44px),1fr)}
+  .mx28DetailExtra .mxBagOvCell{align-items:center;min-height:0}
+  .mx28CapRow{display:flex;align-items:center;gap:calc(var(--u)*9px);
+    font-size:var(--fs-sub);color:#54432c}
+  .mx28CapRow .k{flex:0 0 calc(var(--u)*64px);color:#6f5a3c;font-weight:800}
+  .mx28CapRow .mxBar{flex:1}
+  .mx28CapRow .v{font-weight:900;color:#8a5a10;white-space:nowrap}
+  /* 背包：左右欄拉滿內容高，總覽／詳情卡跟住拉高，圖鑑來源掣貼底 */
+  .mx28Fill>.mxBagGridWrap{flex:1 0 auto;align-items:stretch}
+  .mx28Fill>.mxBagGridWrap>*{display:flex;flex-direction:column;min-height:0}
+  .mx28Fill>.mxBagGridWrap>*{flex:0 0 auto}
+  .mx28Fill>.mxBagGridWrap .mxBagOverview{flex:1 1 auto;min-height:0}
+  .mx28Fill .mxBagOverview.mx28Extra{display:flex;flex-direction:column}
+  .mx28Fill>.mxBagGridWrap .mxBagDetailCard{flex:1 0 auto}
+  .mx28Fill>.mxSrcBtn{margin-top:calc(var(--u)*9px)}
+  /* 任務底條：來源掣入底條同行，唔使捲先見到 */
+  .mx28Fill>.mxQuestStrip .mxSrcBtn{flex:0 1 calc(var(--u)*300px);width:auto;
+    margin-left:auto}
+  .mx28Fill>.mxQuestStrip .mxBtn{margin-left:0}
+  /* 五行／被動卡中段補相關清單，卡拉高唔空心 */
+  .mx28CardExtra{display:block;margin-top:auto;padding-top:calc(var(--u)*8px)}
+  .mx28MiniRow{display:flex;align-items:center;gap:calc(var(--u)*8px);
+    border-top:1px dashed rgba(122,100,64,.5);
+    padding:calc(var(--u)*6px) 0;font-size:var(--fs-sub);color:#54432c;
+    line-height:1.5}
+  .mx28MiniRow .k{flex:0 0 auto;color:#6f5a3c;font-weight:900;white-space:nowrap}
+  .mx28MiniRow .v{margin-left:auto;font-weight:900;color:#8a5a10;
+    text-align:right}
+}
+
+/* ================= batch3b-29：整合報告未修清單（版面） =================
+   地圖路線・詳情／陣法桌面下半空白：主格拉高填滿，圖例／指令列
+   貼底（panelFoot 本來就係固定底欄）。手機地圖圖例遮格：底欄
+   不透明底＋上影分隔，捲動區底部留白，碌到底最後一行格完整
+   企喺圖例上面。設定聲音／日常任務卡：大畫面補相關資訊填滿，
+   手機緊湊版不變（mx28Extra 只喺高面板顯示）。 */
+#panelFoot{position:relative;z-index:6;flex:0 0 auto;
+  background:linear-gradient(180deg,#efe0ba,#e4d0a2);
+  box-shadow:0 calc(var(--u)*-8px) calc(var(--u)*12px) rgba(43,33,24,.18)}
+.mx29MapScroll{padding-bottom:calc(var(--u)*32px);
+  scroll-padding-bottom:calc(var(--u)*32px)}
+.mx29SoundExtra{display:none}
+@media (min-width:1000px) and (min-height:560px){
+  /* 地圖：左路線格 4 行均分拉高，右詳情地形圖拉高，路線條貼底 */
+  .mx29MapFill{display:flex;flex-direction:column}
+  .mx29MapFill>.mx27MapGrid{flex:1 1 auto;min-height:0;align-items:stretch}
+  .mx29MapFill .mx27MapLeft{height:100%;min-height:0}
+  .mx29MapFill .mx27Route{flex:1 1 auto;min-height:0;
+    grid-auto-rows:1fr;align-content:stretch}
+  .mx29MapFill .mx27Route .mxNode{min-height:0;height:100%}
+  .mx29MapFill .mx27MapRight{height:100%;min-height:0}
+  .mx29MapFill .mx27MapRight .mxMapDetail{flex:1 1 auto;min-height:0}
+  .mx29MapFill .mx27MapRight .mxTerrain{flex:1 1 auto;
+    min-height:calc(var(--u)*150px)}
+  .mx29MapFill .mx27MapRight .mxMapStrip{flex:0 0 auto;margin-top:auto}
+  /* 陣法：陣圖同 8 張陣法卡拉高填滿，說明貼指令列上面 */
+  .mx29FormFill{display:flex;flex-direction:column}
+  .mx29FormFill>.mxPartyTop{flex:1 1 auto;min-height:0;align-items:stretch}
+  .mx29FormFill .mxFormation{height:100%;min-height:calc(var(--u)*300px)}
+  .mx29FormFill .mxPartyTop>div:last-child{display:flex;
+    flex-direction:column;min-height:0}
+  .mx29FormFill .mxFormGrid{flex:1 1 auto;min-height:0;
+    grid-auto-rows:1fr;align-content:stretch}
+  .mx29FormFill .mxFormCard{min-height:0;height:100%}
+  .mx29FormFill .mxFormCard .fdesc{white-space:normal;
+    overflow:visible;text-overflow:clip}
+  .mx29FormFill>.mxNote{flex:0 0 auto}
+  /* 設定聲音：兩張開關卡加高，下面補說明卡格填滿餘高 */
+  .mx27SetWrap>.mxScroll{display:flex;flex-direction:column}
+  .mx27SetPane.on{flex:1 0 auto}
+  .mx27SetPane[data-mx27setpane="sound"].on{min-height:0;
+    grid-template-rows:auto auto 1fr;align-content:stretch}
+  /* 日常卡格可壓縮中段空白，成頁唔使捲先睇到底條 */
+  .mx29DailyFill>.mxBountyGrid{flex:1 1 auto;min-height:0}
+  .mx29DailyFill .mxBounty{min-height:0;overflow:hidden;
+    padding:calc(var(--u)*8px) calc(var(--u)*11px);gap:calc(var(--u)*4px)}
+  .mx29DailyFill .mxBDesc{line-height:1.45}
+  .mx29DailyExtra .mx28MiniRow{padding:calc(var(--u)*3px) 0;
+    font-size:calc(var(--u)*12.5px)}
+  .mx27SetPane[data-mx27setpane="sound"] .row{
+    min-height:calc(var(--u)*96px);align-items:center}
+  .mx29SoundExtra{display:flex;flex-direction:column;grid-column:1/-1;
+    min-height:0;align-self:stretch}
+  .mx29SoundGrid{display:grid;grid-template-columns:repeat(3,1fr);
+    gap:calc(var(--u)*8px);flex:1 1 auto;min-height:0;
+    grid-auto-rows:1fr}
+  .mx29SoundCard{border:1.5px solid rgba(122,100,64,.5);
+    border-radius:calc(var(--u)*10px);background:rgba(43,33,24,.05);
+    padding:calc(var(--u)*11px) calc(var(--u)*13px);
+    display:flex;flex-direction:column;gap:calc(var(--u)*5px);min-width:0}
+  .mx29SoundCard .t{font-weight:900;font-size:calc(var(--u)*16px);
+    color:#2b2118;display:flex;align-items:center;gap:calc(var(--u)*6px)}
+  .mx29SoundCard .d{font-size:var(--fs-sub);color:#54432c;line-height:1.6}
+  .mx29SoundState{display:flex;flex-wrap:wrap;align-items:center;
+    gap:calc(var(--u)*6px) calc(var(--u)*14px);
+    margin-top:calc(var(--u)*9px);padding-top:calc(var(--u)*9px);
+    border-top:1px dashed rgba(122,100,64,.55);
+    font-size:var(--fs-sub);color:#6f5a3c;font-weight:800}
+  .mx29SoundState b{color:#8a5a10}
+}
+
+/* ================= batch3b-31：HUD 自動掣＋左上狀態縮細＋追蹤掣可撳 =================
+   追蹤膠囊舊 CSS pointer-events:none，入面「前往」掣撳唔到（撳咗冇反應根因）。 */
+#tracker{pointer-events:auto}
+.mxGuideTrackBtn{pointer-events:auto;min-height:calc(var(--u)*26px);
+  padding:calc(var(--u)*3px) calc(var(--u)*12px);font-size:calc(var(--u)*13px)}
+/* 左上角角色狀態再縮細：頭像／字／條一齊收，數字保持清楚 */
+#hud{gap:calc(var(--u)*3px);padding:calc(var(--u)*3px) calc(var(--u)*5px) calc(var(--u)*3px) calc(var(--u)*3px);
+  border-radius:calc(var(--u)*8px)}
+#avatar{width:calc(var(--u)*22px);height:calc(var(--u)*22px)}
+#hud .nameRow{gap:calc(var(--u)*4px)}
+#hud .pname{font-size:calc(var(--u)*13.5px)}
+#hud .plv{font-size:calc(var(--u)*11.5px)}
+#hud .pzone{font-size:calc(var(--u)*11px)}
+#bars{gap:calc(var(--u)*1.5px);margin-top:calc(var(--u)*1.5px)}
+.bar{gap:calc(var(--u)*3px)}
+.bar .lab,#expRow .lab{font-size:calc(var(--u)*11px);width:calc(var(--u)*34px);white-space:nowrap;flex:none}
+.bar .track{width:calc(var(--u)*60px);height:calc(var(--u)*6.5px);flex:none}
+.bar .num,#silverNum{font-size:calc(var(--u)*11.5px)}
+.bar .num{min-width:calc(var(--u)*32px)}
+#expRow{gap:calc(var(--u)*3px);margin-top:calc(var(--u)*1.5px)}
+#expTrack{width:calc(var(--u)*48px);height:calc(var(--u)*4px)}
+/* 自動打怪／自動導航常駐掣：貼喺狀態卡下面（JS 量度定位），唔遮搖桿技能 */
+#mxAutoBtns{position:absolute;left:var(--safeL);z-index:20;display:flex;
+  gap:calc(var(--u)*5px)}
+body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!important}
+.mxAutoBtn{min-height:calc(var(--u)*34px);padding:calc(var(--u)*4px) calc(var(--u)*11px);
+  border-radius:999px;cursor:pointer;border:1.5px solid rgba(43,33,24,.85);
+  background:rgba(243,234,208,.92);color:#3a2c1c;font-family:var(--kai);
+  font-size:calc(var(--u)*13px);font-weight:900;letter-spacing:calc(var(--u)*1px);
+  box-shadow:0 3px 9px rgba(43,33,24,.35);display:flex;align-items:center;gap:calc(var(--u)*5px)}
+.mxAutoBtn .st{font-size:calc(var(--u)*11px);padding:calc(var(--u)*1px) calc(var(--u)*6px);
+  border-radius:999px;background:rgba(43,33,24,.16);color:#6f5a3c}
+.mxAutoBtn.on{background:#b03a24;color:#f7ecd2;border-color:rgba(70,26,16,.9)}
+.mxAutoBtn.on .st{background:rgba(247,236,210,.25);color:#ffe9a8}
+.mxAutoBtn:active{transform:translateY(1px)}
+/* social-2：自動打怪狀態原因（搜敵／追擊／閃避／停低原因），唔再靜默企定 */
+#mxAutoStatus{display:none;align-items:center;min-height:calc(var(--u)*34px);
+  padding:calc(var(--u)*4px) calc(var(--u)*10px);border-radius:999px;
+  border:1.5px solid rgba(43,33,24,.72);background:rgba(43,33,24,.78);
+  color:#ffe9a8;font-family:var(--kai);font-size:calc(var(--u)*12.5px);
+  font-weight:900;letter-spacing:calc(var(--u)*.5px);white-space:nowrap;
+  box-shadow:0 3px 9px rgba(43,33,24,.32);pointer-events:none}
+#mxAutoStatus.on{display:flex}
+/* social-2：表情圖未載入先用水墨佔位（首字＋淡山水），唔好空白圓圈 */
+.mxExprFace{position:relative;overflow:hidden}
+.mxExprFace::before{content:attr(data-initial);position:absolute;inset:0;z-index:1;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--kai);font-weight:900;font-size:calc(var(--u)*24px);
+  color:rgba(74,54,32,.72);text-shadow:0 1px 0 rgba(250,244,224,.9);
+  background:
+    radial-gradient(circle at 50% 30%,rgba(250,244,224,.92),rgba(243,234,208,.25) 58%),
+    linear-gradient(165deg,transparent 52%,rgba(90,70,48,.20) 53%,transparent 66%),
+    linear-gradient(15deg,transparent 58%,rgba(90,70,48,.16) 59%,transparent 72%),
+    linear-gradient(180deg,#f3ead0,#e4d3ab);
+  opacity:1;transition:opacity .25s ease;pointer-events:none}
+.mxExprStage .mxExprFace::before,.mxAnimStage::before{font-size:calc(var(--u)*64px)}
+.mxExprFace.mxExprReady::before{opacity:0}
+/* social-4：導航／打怪掣同狀態標籤（buff 列）分行排，唔再疊住遮字。
+   buff 列 top 由 mx31PlaceAutoBtns 量度放喺自動掣下面；呢度只限闊換行。 */
+#mxAutoBtns{flex-wrap:wrap;max-width:min(64vw,calc(var(--u)*430px));row-gap:calc(var(--u)*5px)}
+#mxAutoStatus{white-space:normal;max-width:min(52vw,calc(var(--u)*300px));line-height:1.25}
+#buffBar{max-width:min(46vw,calc(var(--u)*330px))}
+</style>
 
 <div id="rotate" class="hidden" role="alert">
   <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
@@ -1192,11 +1924,12 @@ input[type=range]{accent-color:#b03a24}
     </g>
   </svg>
   <div id="titleMedia" aria-hidden="true">
-    <img id="titlePoster" src="assets/title-poster.jpg?v=2026.12.16-batch3b-13" alt="" fetchpriority="high" decoding="async" />
-    <video id="titleIdleVideo" muted loop playsinline preload="none" poster="assets/title-poster.jpg?v=2026.12.16-batch3b-13" disablepictureinpicture></video>
-    <video id="titleIntroVideo" src="assets/title-intro.mp4?v=2026.12.16-batch3b-13" muted playsinline preload="auto" poster="assets/title-poster.jpg?v=2026.12.16-batch3b-13" disablepictureinpicture></video>
+    <img id="titlePoster" src="assets/title-poster.jpg?v=2026.12.16-fx3-3" alt="" fetchpriority="high" decoding="async" />
+    <video id="titleIdleVideo" muted loop playsinline preload="none" poster="assets/title-poster.jpg?v=2026.12.16-fx3-3" disablepictureinpicture></video>
+    <video id="titleIntroVideo" src="assets/title-intro.mp4?v=2026.12.16-fx3-3" muted playsinline preload="auto" poster="assets/title-poster.jpg?v=2026.12.16-fx3-3" disablepictureinpicture></video>
   </div>
   <div id="titleLoad" role="status" aria-live="polite"><i></i><span id="titleLoadText">影片背景載入中…</span></div>
+  <div id="titleFsHint" class="off" aria-hidden="true">撳畫面全屏觀賞</div>
   <button id="titleEnterBtn" class="titleBtn" type="button" aria-label="進入遊戲">進入遊戲</button>
   <div class="inner">
     <h1>墨香江湖</h1>
@@ -1306,6 +2039,13 @@ input[type=range]{accent-color:#b03a24}
   </div>
 
   <div id="buffBar" class="hidden"></div>
+  <div id="mxAutoBtns">
+    <button id="mxAutoNavBtn" class="mxAutoBtn" type="button" aria-pressed="false"
+      aria-label="自動導航開關">導航<span class="st">關</span></button>
+    <button id="mxAutoBattleBtn" class="mxAutoBtn" type="button" aria-pressed="false"
+      aria-label="自動打怪開關">打怪<span class="st">關</span></button>
+    <span id="mxAutoStatus" role="status" aria-live="polite"></span>
+  </div>
   <div id="tracker" class="hidden"></div>
   <div id="targetFrame" class="hidden">
     <div id="targetName"></div>
@@ -1412,8 +2152,13 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
       </div>
 
       <div class="row">
-        <div><div class="lab">開場動畫</div><div class="desc">首頁影片開場：月亮升起、燈火亮起、墨跡成字，只顯示「進入遊戲」，撳入後待機循環加其餘按鈕；關咗直接顯示待機循環同按鈕</div></div>
+        <div><div class="lab">開場動畫</div><div class="desc">首頁影片開場：月亮升起、燈火亮起、墨跡成字；橫屏後撳畫面全屏先由頭播，只顯示「進入遊戲」，撳入後待機循環加其餘按鈕；關咗直接顯示待機循環同按鈕</div></div>
         <button class="switch" id="swTitleAnim" type="button" role="switch" aria-checked="true" aria-label="開場動畫"><i></i></button>
+      </div>
+
+      <div class="row">
+        <div><div class="lab">頭像動畫</div><div class="desc">江湖人影片頭像（十一位全齊）：人物誌、招募確認、故事章節開頭同好感升級時眨眼微笑，淡山水背景；日常對話維持靜態表情。關咗全部用返靜態表情條，亦唔會下載影片</div></div>
+        <button class="switch" id="swPortraitAnim" type="button" role="switch" aria-checked="true" aria-label="頭像動畫"><i></i></button>
       </div>
 
       <div class="sliderRow">
@@ -1431,7 +2176,7 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
       </div>
 
       <div class="row">
-        <div><div class="lab">自動戰鬥（輔助）</div><div class="desc">只打野外普通怪，先揀任務目標、再揀最近怪，自動普攻加放招；人手鎖定緊完全讓路唔搶目標，打完自動恢復；隨時推搖桿接管</div></div>
+        <div><div class="lab">自動戰鬥（輔助）</div><div class="desc">只打野外普通怪，先揀任務目標、再揀最近怪，自動普攻加放招；HUD 顯示搜敵／追擊／閃避／停低原因，企定會自動重新搜敵；頭目／江湖人讓路，隨時推搖桿接管</div></div>
         <button class="switch" id="swAutoBattle" type="button" role="switch" aria-checked="false" aria-label="自動戰鬥"><i></i></button>
       </div>
 
@@ -1536,16 +2281,21 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
   </svg>全屏</button>
 <div id="toast" class="hidden" role="status"></div>
 
-<script defer src="art/batch1-lanzhou.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="js/01-core.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="js/02-data.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="js/04-combat.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.16-batch3b-13"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.16-batch3b-13"></script>
+<!-- fx3-3：主程式回復正常 script 執行。fx3-2 將主程式塞入
+     text/plain 再注入，真機出現 questMarkPos is not defined
+     載入錯誤；封面同 critical CSS 喺最前、大樣式表喺封面之後，
+     下載／解析期間封面／橫放提示照樣先出，唔使靠注入延遲。 -->
+<script defer src="art/batch1-lanzhou.js?v=2026.12.16-fx3-3"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.16-fx3-3"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.16-fx3-3"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.16-fx3-3"></script>
+<script defer src="js/01-core.js?v=2026.12.16-fx3-3"></script>
+<script defer src="js/02-data.js?v=2026.12.16-fx3-3"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.16-fx3-3"></script>
+<script defer src="js/04-combat.js?v=2026.12.16-fx3-3"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.16-fx3-3"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.16-fx3-3"></script>
+
 
 </body>
 </html>

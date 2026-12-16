@@ -60,6 +60,9 @@
     color:#ffe9a8;font-family:var(--serif);font-size:calc(var(--u)*12px);font-weight:900;
     letter-spacing:calc(var(--u)*3px);box-shadow:0 4px 14px rgba(43,33,24,.5)}
   #fsBtn:active{filter:brightness(1.3)}
+  /* batch3b-19：PWA 全屏（display:fullscreen）永遠唔顯示全屏鍵 */
+  @media (display-mode:fullscreen){#fsBtn{display:none!important}}
+  body.fs #fsBtn{display:none!important}
   #fsBtn svg{width:calc(var(--u)*14px);height:calc(var(--u)*14px);flex-shrink:0}
   #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   #joyZone{position:absolute;top:0;bottom:0;width:46%;z-index:5;touch-action:none;left:0}
@@ -3117,6 +3120,48 @@ border:1.5px solid #8a6a42;background:transparent;color:var(--paper);font-weight
       linear-gradient(180deg,rgba(246,236,210,.10),rgba(43,33,24,.34) 78%);
     border-right:1.5px solid rgba(217,164,65,.45)}
   .mx17Stage svg{flex:1 1 auto;min-height:0;width:100%;display:block}
+  /* batch3b-15 江湖人表情條：圓形水墨框裁格大頭像（四位先行） */
+  .mxExprStage{flex:1 1 auto;min-height:0;width:100%;display:flex;
+    align-items:center;justify-content:center;padding:calc(var(--u)*8px)}
+  .mxExprFace{display:block;border-radius:50%;background-repeat:no-repeat;
+    background-color:#f3ead0;border:2px solid rgba(43,33,24,.85);
+    box-shadow:0 0 0 calc(var(--u)*3px) rgba(250,244,224,.85),
+      0 0 0 calc(var(--u)*5px) rgba(43,33,24,.55),
+      0 calc(var(--u)*6px) calc(var(--u)*16px) rgba(23,18,8,.45)}
+  .mxExprStage .mxExprFace{width:min(92%,calc(var(--u)*200px));aspect-ratio:1}
+  #dialogue.mxDlgShop .mxExprStage .mxExprFace{width:min(92%,calc(var(--u)*248px))}
+  .mxExprMini{width:calc(var(--u)*72px);height:calc(var(--u)*72px);flex:0 0 auto;
+    box-shadow:0 0 0 calc(var(--u)*2px) rgba(250,244,224,.85),
+      0 0 0 calc(var(--u)*3.5px) rgba(43,33,24,.5)}
+  .mxExprCardHead{display:flex;align-items:center;gap:calc(var(--u)*9px)}
+  /* batch3b-19：隊伍／招募／隊友詳情卡圓形表情頭像，資訊唔裁切、高度跟內容 */
+  .mxExprCard{width:calc(var(--u)*58px);height:calc(var(--u)*58px);flex:0 0 auto;
+    box-shadow:0 0 0 calc(var(--u)*2px) rgba(250,244,224,.85),
+      0 0 0 calc(var(--u)*3.5px) rgba(43,33,24,.5)}
+  /* batch3b-20 影片頭像：圓框內墊底平靜表情，影片載入成功先淡入；失敗／關閉維持靜態 */
+  .mxAnimWrap{position:relative;display:block;flex:0 0 auto;border-radius:50%}
+  .mxAnimWrap .mxAnimUnder{position:absolute;inset:0;width:100%;height:100%}
+  .mxAnimVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+    border-radius:50%;opacity:0;transition:opacity .35s ease;pointer-events:none;
+    border:2px solid rgba(43,33,24,.85);box-sizing:border-box;background:#f3ead0}
+  .mxAnimVid.on{opacity:1}
+  .mxAnimStage{width:min(92%,calc(var(--u)*200px));aspect-ratio:1}
+  #dialogue.mxDlgShop .mxAnimStage{width:min(92%,calc(var(--u)*248px))}
+  .mxAnimPeople{width:calc(var(--u)*72px);height:calc(var(--u)*72px)}
+  .mxAnimPopFace{width:calc(var(--u)*64px);height:calc(var(--u)*64px)}
+  #mxAnimPop{position:fixed;left:50%;transform:translateX(-50%);z-index:40;
+    bottom:calc(var(--safeB) + var(--u)*132px);display:flex;align-items:center;
+    gap:calc(var(--u)*10px);padding:calc(var(--u)*8px) calc(var(--u)*16px) calc(var(--u)*8px) calc(var(--u)*8px);
+    background:rgba(247,236,210,.97);color:#2b2118;border:1.5px solid rgba(43,33,24,.85);
+    border-radius:calc(var(--u)*18px);box-shadow:0 calc(var(--u)*8px) calc(var(--u)*22px) rgba(23,18,8,.45);
+    font-family:var(--kai);pointer-events:none;max-width:92vw}
+  #mxAnimPop .t{font-weight:900;font-size:calc(var(--u)*15px);color:#8a5a10}
+  #mxAnimPop .d{font-size:calc(var(--u)*12.5px);line-height:1.5}
+  .mxMateCard{height:auto;align-self:start}
+  .mxMateCard .mxCompTop{align-items:center}
+  .mxMateCard .mxCompMeta{display:block;-webkit-line-clamp:unset;overflow:visible}
+  .mxMateDetailHead{display:flex;align-items:center;gap:calc(var(--u)*10px)}
+  .mxMateDetailHead>div{min-width:0;flex:1 1 auto}
   .mx17Stage .mxDlgHead{flex:0 0 auto;width:100%;flex-direction:column;align-items:center;
     text-align:center;gap:calc(var(--u)*2px);border-bottom:none;
     padding:calc(var(--u)*4px) calc(var(--u)*10px) calc(var(--u)*9px);

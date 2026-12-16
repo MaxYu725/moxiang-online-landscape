@@ -1,445 +1,4 @@
 
-var MONSTER_TYPES = {
-  small: { name: "小呆呆", lv: 2, hp: 62, atk: 8, exp: 18, silverMin: 8, silverMax: 17, aggroRange: 115, speed: 104, element: "wood", behavior: "melee", color: "green", skill: 1 },
-  big: { name: "大呆呆", lv: 4, hp: 210, atk: 17, exp: 60, silverMin: 26, silverMax: 46, aggroRange: 175, speed: 92, element: "earth", behavior: "melee", color: "purple", big: true, skill: 3 },
-  wolf: { name: "野狼", lv: 10, hp: 285, atk: 23, exp: 105, silverMin: 42, silverMax: 78, aggroRange: 245, speed: 168, element: "metal", behavior: "melee", skill: 5 },
-  scorpion: { name: "沙蠍", lv: 7, hp: 240, atk: 20, exp: 95, silverMin: 38, silverMax: 70, aggroRange: 210, speed: 128, element: "earth", behavior: "charger", color: "sand", skill: 4 },
-  bandit: { name: "沙漠刀客", lv: 8, hp: 300, atk: 24, exp: 125, silverMin: 55, silverMax: 95, aggroRange: 265, speed: 118, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, skill: 5 },
-  dunefox: { name: "鳴沙狐", lv: 9, hp: 320, atk: 26, exp: 150, silverMin: 50, silverMax: 90, aggroRange: 240, speed: 172, element: "fire", behavior: "melee", color: "fox", skill: 5 },
-  egret: { name: "月牙白鷺", lv: 10, hp: 340, atk: 27, exp: 165, silverMin: 48, silverMax: 88, aggroRange: 230, speed: 138, element: "water", behavior: "ranged", color: "egret", skill: 6 },
-  reed: { name: "蘆葦精", lv: 11, hp: 460, atk: 29, exp: 190, silverMin: 60, silverMax: 105, aggroRange: 220, speed: 96, element: "wood", behavior: "caster", color: "reed", big: true, skill: 6 },
-  nightbat: { name: "夜蝠", lv: 11, hp: 330, atk: 31, exp: 185, silverMin: 55, silverMax: 100, aggroRange: 285, speed: 185, element: "water", behavior: "charger", color: "bat", skill: 6 },
-  moonwolf: { name: "月影狼", lv: 12, hp: 520, atk: 34, exp: 230, silverMin: 75, silverMax: 125, aggroRange: 270, speed: 178, element: "metal", behavior: "melee", color: "moonwolf", big: true, skill: 7 },
-  snowape: { name: "雪猿", lv: 13, hp: 680, atk: 36, exp: 270, silverMin: 85, silverMax: 140, aggroRange: 235, speed: 122, element: "water", behavior: "melee", color: "ape", big: true, skill: 8 },
-  crow: { name: "寒鴉", lv: 12, hp: 400, atk: 33, exp: 240, silverMin: 70, silverMax: 118, aggroRange: 280, speed: 158, element: "metal", behavior: "ranged", color: "crow", skill: 7 },
-  puppet: { name: "寺僧傀儡", lv: 14, hp: 760, atk: 38, exp: 320, silverMin: 95, silverMax: 155, aggroRange: 255, speed: 102, element: "earth", behavior: "caster", color: "puppet", big: true, skill: 9 },
-  turtle: { name: "溫泉龜", lv: 17, hp: 1250, atk: 40, exp: 430, silverMin: 120, silverMax: 190, aggroRange: 205, speed: 74, element: "water", behavior: "melee", color: "turtle", big: true, skill: 10 },
-  flower: { name: "花妖", lv: 18, hp: 920, atk: 47, exp: 500, silverMin: 135, silverMax: 215, aggroRange: 275, speed: 112, element: "wood", behavior: "caster", color: "flower", big: true, skill: 11 },
-  guard: { name: "華清衛士", lv: 19, hp: 1080, atk: 50, exp: 560, silverMin: 150, silverMax: 240, aggroRange: 265, speed: 138, element: "metal", behavior: "charger", color: "guard", humanoid: true, big: true, skill: 12 },
-  tiger: { name: "華清黃虎", lv: 21, hp: 3400, atk: 62, exp: 1600, silverMin: 900, silverMax: 1300, aggroRange: 340, speed: 158, element: "fire", behavior: "boss", color: "tiger", big: true, skill: 30, boss: true },
-  jianghu: { name: "蒙面江湖人", lv: 16, hp: 980, atk: 44, exp: 420, silverMin: 200, silverMax: 320, aggroRange: 320, speed: 152, element: "metal", behavior: "human", color: "jianghu", humanoid: true, big: true, skill: 10 }
-};
-// 地圖表：route 順序即練功路線。field 地圖共用通用繪製／碰撞／NPC／怪系統。
-var MAP_DEFS = {
-  city: { name: "蘭州城", lv: "安全區", route: 0 },
-  wild: { name: "蘭州郊", lv: "Lv.1–12", route: 1, field: false },
-  yumen: {
-    name: "玉門關", lv: "Lv.6–10", route: 2, field: true,
-    ground: "#e3c184", alt: "#d9b478", path: "#c9a86a", accent: "#a35f1f", tree: "#7a8a3a",
-    safe: { x: 120, y: 560, w: 560, h: 480 }, spawn: { x: 545, y: 800 },
-    sign: ["玉門關", "Lv.6–10 · 沙蠍／刀客"],
-    buildings: [
-      { x: 180, y: 600, w: 300, h: 190, sign: "玉門驛站", roof: "#8c4a2f", roofDark: "#6e3822", wall: "#f0dfba" },
-      { x: 1850, y: 260, w: 340, h: 210, sign: "烽火台", roof: "#6e4a2f", roofDark: "#54371f", wall: "#e3cda0" }
-    ],
-    stalls: [{ x: 520, y: 880, w: 120, h: 62, color: "#c97b2d", label: "兵器" }],
-    trees: [[900, 300, 42], [1300, 1250, 46], [2050, 1150, 44], [700, 1350, 40]],
-    rocks: [{ x: 1050, y: 620, r: 52 }, { x: 1600, y: 980, r: 58 }, { x: 850, y: 1050, r: 44 }, { x: 1950, y: 720, r: 48 }],
-    npcs: [
-      { name: "驛丞老馬", role: "guide", x: 400, y: 850, robe: "#8a5a34", sash: "#f2d16b" },
-      { name: "兵器商胡三", role: "shop", x: 580, y: 990, robe: "#6e4a2f", sash: "#e8e0c8" },
-      { name: "鐵匠胡二", role: "smith", x: 465, y: 1035, robe: "#5d4a3a", sash: "#c0392b" },
-      { name: "馬車夫阿福", role: "carriage", x: 260, y: 980, robe: "#7a4a2f", sash: "#f2d16b" },
-      { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
-    ],
-    spawns: [["scorpion", 950, 450], ["scorpion", 1150, 650], ["scorpion", 1400, 420], ["scorpion", 1250, 1100],
-      ["scorpion", 1700, 1250], ["bandit", 1500, 700], ["bandit", 1850, 950], ["bandit", 1100, 1350],
-      ["bandit", 2050, 520], ["scorpion", 2050, 1350], ["bandit", 900, 850]],
-    shop: { gear: ["bow_basic", "dart_basic", "sword_iron", "spear_iron", "leather", "cloth_shoes"],
-      manuals: ["jinzhong", "tuna", "chuanyun", "qiyue"], stones: ["enh1", "st_str", "st_agi", "luck_jade"] },
-    portals: { west: { to: "wild", x: 2220, y: 800, label: "蘭州郊" }, east: { to: "mingsha", x: 180, y: 800, label: "鳴沙山" } }
-  },
-  mingsha: {
-    name: "鳴沙山 · 月牙泉", lv: "Lv.8–12", route: 3, field: true, dayNight: true,
-    ground: "#ecd29a", alt: "#e2c384", path: "#d9bc7e", accent: "#2e7d74", tree: "#4a8a5a",
-    safe: { x: 120, y: 560, w: 560, h: 480 }, spawn: { x: 545, y: 800 },
-    sign: ["月牙泉", "Lv.8–12 · 晝夜怪唔同"],
-    buildings: [
-      { x: 180, y: 600, w: 300, h: 190, sign: "泉邊茶寮", roof: "#2e7d74", roofDark: "#216158", wall: "#f6ecd2" }
-    ],
-    stalls: [{ x: 520, y: 880, w: 120, h: 62, color: "#2e7d74", label: "藥材" }],
-    trees: [[900, 320, 44], [1500, 300, 42], [2050, 1250, 46], [800, 1300, 42]],
-    rocks: [{ x: 1100, y: 560, r: 50 }, { x: 1750, y: 1050, r: 56 }, { x: 1350, y: 1300, r: 46 }],
-    pond: { x: 1650, y: 620, rx: 300, ry: 165 },
-    npcs: [
-      { name: "守泉人阿月", role: "guide", x: 400, y: 850, robe: "#2e7d74", sash: "#f6ecd2" },
-      { name: "藥材商蘇婆", role: "shop", x: 580, y: 990, robe: "#4a7a3a", sash: "#f2d16b" },
-      { name: "匠人阿泉", role: "smith", x: 465, y: 1035, robe: "#5d4a3a", sash: "#2e7d74" },
-      { name: "馬車夫阿福", role: "carriage", x: 260, y: 980, robe: "#7a4a2f", sash: "#f2d16b" },
-      { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
-    ],
-    spawns: [["dunefox", 950, 480], ["dunefox", 1200, 1150], ["dunefox", 2050, 450], ["egret", 1400, 850],
-      ["egret", 1900, 900], ["reed", 1650, 1050], ["reed", 1150, 1350], ["dunefox", 900, 900]],
-    nightSpawns: [["nightbat", 950, 480], ["nightbat", 1400, 850], ["nightbat", 1900, 900], ["moonwolf", 1650, 1050],
-      ["moonwolf", 1200, 1250], ["nightbat", 2050, 450], ["moonwolf", 900, 900]],
-    shop: { gear: ["bow_horn", "dart_steel", "armor_sand", "wind_shoes"],
-      manuals: ["honglian", "lianzhu", "yinan", "yuemi"], stones: ["enh2", "st_sh", "st_mp", "luck_jade"] },
-    portals: { west: { to: "yumen", x: 2220, y: 800, label: "玉門關" }, east: { to: "taer", x: 180, y: 800, label: "塔爾寺" } }
-  },
-  taer: {
-    name: "塔爾寺", lv: "Lv.11–15", route: 4, field: true,
-    ground: "#cfd8c8", alt: "#bfcbb4", path: "#b8a888", accent: "#8c2b21", tree: "#3a6e4a",
-    safe: { x: 120, y: 560, w: 560, h: 480 }, spawn: { x: 545, y: 800 },
-    sign: ["塔爾寺", "Lv.11–15 · 小心開紅"],
-    buildings: [
-      { x: 160, y: 590, w: 330, h: 205, sign: "塔爾寺山門", roof: "#8c2b21", roofDark: "#6e2118", wall: "#f3e5c3" },
-      { x: 1800, y: 240, w: 360, h: 225, sign: "大金瓦殿", roof: "#c9a441", roofDark: "#a3822e", wall: "#efe0bd" }
-    ],
-    stalls: [{ x: 520, y: 890, w: 120, h: 62, color: "#8c2b21", label: "法器" }],
-    trees: [[900, 300, 48], [1250, 1280, 46], [2050, 1180, 44], [720, 1380, 42], [1600, 420, 40]],
-    rocks: [{ x: 1050, y: 640, r: 50 }, { x: 1550, y: 1000, r: 56 }, { x: 900, y: 1080, r: 44 }],
-    npcs: [
-      { name: "知客僧慧明", role: "guide", x: 400, y: 860, robe: "#c97b2d", sash: "#8c2b21" },
-      { name: "法器商扎西", role: "shop", x: 580, y: 1000, robe: "#7a3b4f", sash: "#f2d16b" },
-      { name: "僧匠洛桑", role: "smith", x: 465, y: 1045, robe: "#8c2b21", sash: "#f2d16b" },
-      { name: "馬車夫阿福", role: "carriage", x: 260, y: 990, robe: "#7a4a2f", sash: "#f2d16b" },
-      { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
-    ],
-    spawns: [["snowape", 980, 470], ["snowape", 1350, 700], ["snowape", 1700, 1250], ["crow", 1200, 1100],
-      ["crow", 1950, 850], ["crow", 900, 880], ["puppet", 1550, 520], ["puppet", 2050, 1300], ["snowape", 2050, 560]],
-    shop: { gear: ["sword_steel", "spear_steel", "fist_iron", "armor_snow", "wind_shoes"],
-      manuals: ["xueyan", "fenglei", "wulong", "chuanshaolin"], stones: ["enh2", "st_crit", "st_elem", "st_vit", "st_mind"] },
-    portals: { west: { to: "mingsha", x: 2220, y: 800, label: "月牙泉" }, east: { to: "huaqing", x: 180, y: 800, label: "華清池" } }
-  },
-  huaqing: {
-    name: "華清池", lv: "Lv.16–22", route: 5, field: true,
-    ground: "#a8c898", alt: "#97ba86", path: "#d9c8a0", accent: "#c9557a", tree: "#d98aa8",
-    safe: { x: 120, y: 560, w: 560, h: 480 }, spawn: { x: 545, y: 800 },
-    sign: ["華清池", "Lv.16–22 · 黃虎出沒"],
-    buildings: [
-      { x: 170, y: 595, w: 320, h: 200, sign: "華清行宮", roof: "#7a3b4f", roofDark: "#5e2c3c", wall: "#f6ecd2" },
-      { x: 1820, y: 250, w: 330, h: 210, sign: "飛霜殿", roof: "#31556e", roofDark: "#23404f", wall: "#efe0bd" }
-    ],
-    stalls: [{ x: 520, y: 885, w: 120, h: 62, color: "#c9557a", label: "溫泉" }],
-    trees: [[920, 320, 46], [1300, 1300, 44], [2080, 1200, 46], [760, 1400, 42], [1650, 420, 40]],
-    rocks: [{ x: 1080, y: 660, r: 48 }, { x: 1500, y: 1020, r: 54 }, { x: 900, y: 1100, r: 42 }],
-    pond: { x: 1650, y: 680, rx: 280, ry: 155 },
-    npcs: [
-      { name: "行宮管事", role: "guide", x: 400, y: 855, robe: "#7a3b4f", sash: "#f6ecd2" },
-      { name: "珍寶商玉娘", role: "shop", x: 580, y: 995, robe: "#c9557a", sash: "#ffffff" },
-      { name: "珍寶匠玉手", role: "smith", x: 465, y: 1040, robe: "#7a3b4f", sash: "#f2d16b" },
-      { name: "馬車夫阿福", role: "carriage", x: 260, y: 985, robe: "#7a4a2f", sash: "#f2d16b" },
-      { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
-    ],
-    spawns: [["turtle", 1000, 500], ["turtle", 1400, 1150], ["flower", 1250, 750], ["flower", 1950, 950],
-      ["flower", 950, 950], ["guard", 1700, 1250], ["guard", 2100, 600], ["turtle", 2050, 1350],
-      ["tiger", 1850, 1050]],
-    shop: { gear: ["blade_gold", "sword_jade", "spear_dragon", "fist_gold", "bow_eagle", "dart_soul", "armor_silk", "shoes_cloud"],
-      manuals: ["pojun", "sanyan", "fengchi", "luohan", "baoyu", "pohun"], stones: ["enh3", "enh2", "st_atk", "st_crit", "st_elem", "luck_jade"] },
-    portals: { west: { to: "taer", x: 2220, y: 800, label: "塔爾寺" }, east: { to: "zhengzhou", x: 180, y: 800, label: "鄭州" } }
-  },
-  arena: { name: "演武場", lv: "考試", route: 99 }
-};
-var ROUTE_ZONES = ["city", "wild", "yumen", "mingsha", "taer", "huaqing"];
-// 蘭州沈掌櫃 M4 貨架：六武器基本款 + 前期秘籍
-var LANZHOU_SHOP = {
-  gear: ["sword_wood", "spear_wood", "fist_cloth", "bow_basic", "dart_basic", "iron_sword", "leather", "cloth_shoes"],
-  manuals: ["cangsong", "hengsao", "yeqiu"],
-  stones: ["enh1", "luck_jade", "st_atk", "st_def", "st_hp"]
-};
-
-// ===== M6 乙內容數據表（五招齊／內功擴充／鄭州黃河秦陵龍門／Lv.20–40 裝備）=====
-// 必須喺 loadSave 之前定義，舊存檔先唔會俾 normalize 當未知物品刪走。
-Object.assign(GEAR_DEFS, {
-  blade_river: { name: "黃河刀", slot: "weapon", wtype: "blade", icon: "河", color: "#2e6e8a", atk: 56, price: 12000, sell: 4200, lv: 22 },
-  blade_qin: { name: "秦陵刀", slot: "weapon", wtype: "blade", icon: "秦", color: "#6e4a2f", atk: 78, price: 24000, sell: 8400, lv: 30 },
-  blade_longmen: { name: "龍門刀", slot: "weapon", wtype: "blade", icon: "龍", color: "#8c2b21", atk: 104, price: 45000, sell: 15800, lv: 38 },
-  sword_river: { name: "渡口劍", slot: "weapon", wtype: "sword", icon: "渡", color: "#3a7ca5", atk: 54, price: 12000, sell: 4200, lv: 22 },
-  sword_qin: { name: "秦陵劍", slot: "weapon", wtype: "sword", icon: "秦", color: "#5a6e7a", atk: 76, price: 24000, sell: 8400, lv: 30 },
-  sword_longmen: { name: "龍門劍", slot: "weapon", wtype: "sword", icon: "龍", color: "#31556e", atk: 102, price: 45000, sell: 15800, lv: 38 },
-  spear_river: { name: "黃河槍", slot: "weapon", wtype: "spear", icon: "河", color: "#7a5a34", atk: 58, price: 12500, sell: 4400, lv: 22 },
-  spear_qin: { name: "秦陵槍", slot: "weapon", wtype: "spear", icon: "秦", color: "#8a7a5a", atk: 80, price: 25000, sell: 8750, lv: 30 },
-  spear_longmen: { name: "龍門槍", slot: "weapon", wtype: "spear", icon: "龍", color: "#a35f1f", atk: 108, price: 47000, sell: 16500, lv: 38 },
-  fist_river: { name: "黃河拳套", slot: "weapon", wtype: "fist", icon: "河", color: "#b06a2e", atk: 52, price: 11500, sell: 4000, lv: 22 },
-  fist_qin: { name: "秦陵拳套", slot: "weapon", wtype: "fist", icon: "秦", color: "#7a5a3a", atk: 74, price: 23500, sell: 8200, lv: 30 },
-  fist_longmen: { name: "龍門拳套", slot: "weapon", wtype: "fist", icon: "龍", color: "#c0392b", atk: 100, price: 44000, sell: 15400, lv: 38 },
-  bow_river: { name: "渡口弓", slot: "weapon", wtype: "bow", icon: "渡", color: "#4a7a5a", atk: 55, price: 12000, sell: 4200, lv: 22 },
-  bow_qin: { name: "秦陵弓", slot: "weapon", wtype: "bow", icon: "秦", color: "#6e5a3a", atk: 77, price: 24500, sell: 8600, lv: 30 },
-  bow_longmen: { name: "龍門弓", slot: "weapon", wtype: "bow", icon: "龍", color: "#38602c", atk: 103, price: 45500, sell: 15900, lv: 38 },
-  dart_river: { name: "渡口鏢囊", slot: "weapon", wtype: "dart", icon: "渡", color: "#5a6e9a", atk: 53, price: 11800, sell: 4100, lv: 22 },
-  dart_qin: { name: "秦陵鏢囊", slot: "weapon", wtype: "dart", icon: "秦", color: "#4a4a6e", atk: 75, price: 23800, sell: 8300, lv: 30 },
-  dart_longmen: { name: "龍門鏢囊", slot: "weapon", wtype: "dart", icon: "龍", color: "#7a3b6e", atk: 101, price: 44500, sell: 15600, lv: 38 },
-  armor_river: { name: "黃河甲", slot: "armor", icon: "河", color: "#2e6e8a", def: 36, hp: 300, shield: 80, price: 11000, sell: 3850, lv: 22 },
-  armor_qin: { name: "秦陵甲", slot: "armor", icon: "秦", color: "#6e5a42", def: 48, hp: 430, shield: 115, price: 22000, sell: 7700, lv: 30 },
-  armor_longmen: { name: "龍門甲", slot: "armor", icon: "龍", color: "#8c4a3a", def: 62, hp: 580, shield: 155, price: 42000, sell: 14700, lv: 38 },
-  shoes_river: { name: "渡口靴", slot: "shoes", icon: "渡", color: "#3a7ca5", speed: 0.16, def: 8, price: 7000, sell: 2450, lv: 24 },
-  shoes_qin: { name: "秦陵靴", slot: "shoes", icon: "秦", color: "#7a6a4a", speed: 0.19, def: 12, price: 14000, sell: 4900, lv: 32 },
-  shoes_longmen: { name: "龍門靴", slot: "shoes", icon: "龍", color: "#a35f1f", speed: 0.22, def: 16, price: 26000, sell: 9100, lv: 38 }
-});
-SET_DEFS.push(
-  { id: "river", name: "黃河渡口套", pieces: ["blade_river", "armor_river", "shoes_river"],
-    bonus2: { hp: 160, shield: 60 }, bonus3: { atk: 16, def: 8 },
-    desc2: "2 件：生命 +160、護體 +60", desc3: "3 件：攻擊 +16、防禦 +8" },
-  { id: "qin", name: "秦陵守陵套", pieces: ["spear_qin", "armor_qin", "shoes_qin"],
-    bonus2: { def: 12, hp: 220 }, bonus3: { atk: 22, crit: 0.04 },
-    desc2: "2 件：防禦 +12、生命 +220", desc3: "3 件：攻擊 +22、會心 +4%" },
-  { id: "longmen", name: "龍門躍鯉套", pieces: ["sword_longmen", "armor_longmen", "shoes_longmen"],
-    bonus2: { mp: 120, speed: 0.05 }, bonus3: { atk: 30, elem: 0.08 },
-    desc2: "2 件：內力 +120、移速 +5%", desc3: "3 件：攻擊 +30、五行攻擊 +8%" }
-);
-MAT_DEFS.wash_name = { name: "洗名丹", icon: "洗", color: "#4a90c2", kind: "special", price: 800, sell: 200,
-  desc: "服用後惡名 -40。紅名俾官府追嗰陣救命用；鄭州知府亦可以俾錢洗名。" };
-PASSIVE_DEFS.push(
-  { id: "crit", name: "會心精進", icon: "心", color: "#c9552e", desc: "每階會心 +1.5%", costs: [60, 110, 180] },
-  { id: "elem", name: "五行精進", icon: "五", color: "#8a7a2e", desc: "每階五行攻擊 +3%", costs: [60, 110, 180] },
-  { id: "vital", name: "體魄精進", icon: "體", color: "#3f7a34", desc: "每階生命上限 +5%", costs: [60, 110, 180] }
-);
-// 五招齊：每武器第四、五招（買書 0 層、考演武、放招練層，考試費逐級升）
-SKILL_DEFS.push(
-  { id: "duanlang", weapon: "blade", tier: 4, name: "斷浪斬", icon: "浪", color: "#2e6e8a", mp: 40, cd: 14, price: 4500, lv: 18, fee: 2500, kind: "aoe", mult: 2.6, range: 195, desc: "刀光斷浪，周圍大群攻。要考演武。" },
-  { id: "kuanglong", weapon: "blade", tier: 5, name: "狂龍斬", icon: "狂", color: "#8c2b21", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "dash", mult: 3.6, hits: 2, range: 350, dot: "bleed", desc: "突進狂斬兩段，附流血。要考演武。" },
-  { id: "liuxing", weapon: "sword", tier: 4, name: "流星趕月", icon: "星", color: "#31556e", mp: 38, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "multi", hits: 6, mult: 1.0, range: 180, desc: "六劍如流星連刺。要考演武。" },
-  { id: "tianwai", weapon: "sword", tier: 5, name: "天外飛仙", icon: "仙", color: "#4a6e9a", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "dash", mult: 3.4, range: 360, desc: "人劍合一，天外一擊。要考演武。" },
-  { id: "dushe", weapon: "spear", tier: 4, name: "毒蛇出洞", icon: "蛇", color: "#38602c", mp: 38, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "stun", mult: 3.0, range: 235, dot: "bleed", desc: "槍尖如蛇，暈眩加流血。要考演武。" },
-  { id: "huima", weapon: "spear", tier: 5, name: "回馬槍", icon: "回", color: "#7a3b2e", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "dash", mult: 4.4, hits: 4, range: 370, desc: "回身四槍，槍槍追魂。要考演武。" },
-  { id: "fenjin", weapon: "fist", tier: 4, name: "分筋錯骨", icon: "分", color: "#a35f1f", mp: 36, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "stun", mult: 2.8, range: 160, slow: 3, desc: "擒拿分筋，暈眩加減速。要考演武。" },
-  { id: "xianglong", weapon: "fist", tier: 5, name: "降龍十八掌", icon: "降", color: "#c97b2d", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "aoe", mult: 2.9, range: 200, knock: 150, desc: "掌風如龍，周圍擊退。要考演武。" },
-  { id: "luori", weapon: "bow", tier: 4, name: "落日弓", icon: "落", color: "#b06a2e", mp: 38, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "volley", hits: 2, mult: 1.9, range: 410, spread: true, desc: "雙箭落日，射向目標一帶。要考演武。" },
-  { id: "yishe", weapon: "bow", tier: 5, name: "羿射九日", icon: "羿", color: "#8a5a18", mp: 54, cd: 19, price: 8000, lv: 26, fee: 5000, kind: "volley", hits: 9, mult: 0.95, range: 430, spread: true, desc: "九箭齊發，箭雨覆蓋。要考演武。" },
-  { id: "mantian", weapon: "dart", tier: 4, name: "漫天花雨", icon: "花", color: "#c9557a", mp: 38, cd: 13, price: 4500, lv: 18, fee: 2500, kind: "volley", hits: 7, mult: 0.9, range: 380, spread: true, element: "fire", dot: "burn", desc: "火鏢如雨，附燃燒。要考演武。" },
-  { id: "kongque", weapon: "dart", tier: 5, name: "孔雀翎", icon: "孔", color: "#2e7d74", mp: 52, cd: 18, price: 8000, lv: 26, fee: 5000, kind: "stun", mult: 3.1, range: 390, desc: "傳說暗器，遠程封穴暈眩。要考演武。" },
-  // 內功擴充：木／土線 + 強階
-  { id: "huichun", weapon: "internal", tier: 3, name: "回春訣", icon: "春", color: "#3f7a34", mp: 36, cd: 30, price: 3600, lv: 16, fee: 1500, kind: "regen", element: "wood", dur: 24, desc: "木功：24 秒強力回復三條，攻擊附木（木克土）。要考演武。" },
-  { id: "houtuo", weapon: "internal", tier: 3, name: "厚土護身", icon: "土", color: "#c98a4a", mp: 36, cd: 28, price: 3600, lv: 16, fee: 1500, kind: "buff", element: "earth", dur: 24, desc: "土功：24 秒防禦大增並補滿護體，攻擊附土（土克水）。要考演武。" },
-  { id: "damo", weapon: "internal", tier: 4, name: "大漠孤煙", icon: "漠", color: "#c0392b", mp: 46, cd: 16, price: 5200, lv: 20, fee: 2500, kind: "aoe", element: "fire", mult: 2.7, range: 205, dot: "burn", desc: "火功強階：孤煙直上，群攻附燃燒。要考演武。" },
-  { id: "canghai", weapon: "internal", tier: 4, name: "滄海潮生", icon: "潮", color: "#2e6e9a", mp: 44, cd: 16, price: 5200, lv: 20, fee: 2500, kind: "slow", element: "water", mult: 2.6, range: 370, slow: 4, desc: "水功強階：潮生凍結，遠程重擊加長減速。要考演武。" }
-);
-Object.assign(MONSTER_TYPES, {
-  riverbandit: { name: "黃河水匪", lv: 21, hp: 1500, atk: 58, exp: 620, silverMin: 180, silverMax: 300, aggroRange: 270, speed: 130, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, big: true, skill: 13 },
-  carp: { name: "黃河鯉精", lv: 22, hp: 1750, atk: 60, exp: 680, silverMin: 170, silverMax: 290, aggroRange: 235, speed: 118, element: "water", behavior: "melee", color: "carp", big: true, skill: 13 },
-  ghost: { name: "黃河四鬼", lv: 24, hp: 2700, atk: 72, exp: 1500, silverMin: 700, silverMax: 1000, aggroRange: 330, speed: 126, element: "water", behavior: "caster", color: "ghost", big: true, skill: 26, boss: true },
-  qinshibing: { name: "秦陵兵俑", lv: 26, hp: 2400, atk: 68, exp: 920, silverMin: 240, silverMax: 390, aggroRange: 250, speed: 104, element: "earth", behavior: "melee", color: "terra", big: true, skill: 16 },
-  qinbat: { name: "秦陵蝠", lv: 27, hp: 1950, atk: 74, exp: 970, silverMin: 230, silverMax: 370, aggroRange: 300, speed: 190, element: "water", behavior: "charger", color: "bat", big: true, skill: 16 },
-  qincaster: { name: "秦陵祭俑", lv: 28, hp: 2200, atk: 78, exp: 1080, silverMin: 270, silverMax: 430, aggroRange: 285, speed: 108, element: "fire", behavior: "caster", color: "puppet", humanoid: true, big: true, skill: 17 },
-  xingtian: { name: "刑天", lv: 30, hp: 9000, atk: 96, exp: 4400, silverMin: 2600, silverMax: 3600, aggroRange: 360, speed: 122, element: "earth", behavior: "boss", color: "xingtian", big: true, skill: 60, boss: true },
-  longmenape: { name: "龍門石猿", lv: 32, hp: 3500, atk: 86, exp: 1350, silverMin: 330, silverMax: 520, aggroRange: 255, speed: 124, element: "earth", behavior: "melee", color: "ape", big: true, skill: 20 },
-  longmenbandit: { name: "龍門刀客", lv: 33, hp: 3100, atk: 92, exp: 1450, silverMin: 380, silverMax: 600, aggroRange: 285, speed: 142, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, big: true, skill: 21 },
-  waterdragon: { name: "龍門蛟", lv: 35, hp: 4400, atk: 98, exp: 1800, silverMin: 450, silverMax: 700, aggroRange: 300, speed: 132, element: "water", behavior: "caster", color: "dragon", big: true, skill: 23 },
-  dwarf: { name: "矮人校尉", lv: 36, hp: 11500, atk: 112, exp: 6200, silverMin: 4200, silverMax: 5600, aggroRange: 370, speed: 150, element: "metal", behavior: "boss", color: "guard", humanoid: true, big: true, skill: 80, boss: true },
-  hero: { name: "江湖人", lv: 20, hp: 1700, atk: 56, exp: 520, silverMin: 300, silverMax: 620, aggroRange: 0, speed: 150, element: "metal", behavior: "human", color: "hero", humanoid: true, big: true, skill: 12 }
-});
-MAP_DEFS.zhengzhou = {
-  name: "鄭州", lv: "安全城 · Lv.18+", route: 6, field: true,
-  ground: "#aebfa0", alt: "#a2b294", path: "#d9c8a0", accent: "#31556e", tree: "#3a6e4a",
-  safe: { x: 100, y: 470, w: 1720, h: 780 }, spawn: { x: 560, y: 820 },
-  sign: ["鄭州", "安全城 · 比武／招募／洗名"],
-  buildings: [
-    { x: 180, y: 520, w: 340, h: 210, sign: "鄭州府衙", roof: "#31556e", roofDark: "#23404f", wall: "#f3e5c3" },
-    { x: 760, y: 500, w: 360, h: 215, sign: "比武場", roof: "#8c2b21", roofDark: "#6e2118", wall: "#efe0bd" },
-    { x: 1340, y: 520, w: 340, h: 210, sign: "招賢館", roof: "#2e7d74", roofDark: "#216158", wall: "#f6ecd2" },
-    { x: 1950, y: 300, w: 330, h: 210, sign: "黃河驛", roof: "#c97b2d", roofDark: "#a35f1f", wall: "#f3e5c3" }
-  ],
-  stalls: [{ x: 560, y: 930, w: 120, h: 62, color: "#31556e", label: "兵器" },
-    { x: 1080, y: 930, w: 120, h: 62, color: "#2e7d74", label: "藥材" }],
-  trees: [[300, 1150, 44], [900, 1180, 46], [1500, 1150, 44], [2100, 1250, 46], [2050, 700, 42]],
-  rocks: [{ x: 2050, y: 1050, r: 48 }],
-  npcs: [
-    { name: "鄭州知府", role: "guide", x: 420, y: 820, robe: "#31556e", sash: "#f2d16b" },
-    { name: "兵器商鄭大", role: "shop", x: 620, y: 1060, robe: "#6e4a2f", sash: "#e8e0c8" },
-    { name: "鐵匠鄭鐵", role: "smith", x: 470, y: 1090, robe: "#5d4a3a", sash: "#c0392b" },
-    { name: "馬車夫阿福", role: "carriage", x: 280, y: 1010, robe: "#7a4a2f", sash: "#f2d16b" },
-    { name: "懸賞榜", role: "bounty", x: 720, y: 700, robe: "#6e4a2f", sash: "#f2d16b" },
-    { name: "比武教頭雷震", role: "duel", x: 940, y: 820, robe: "#8c2b21", sash: "#2b2118" },
-    { name: "招募使小滿", role: "party", x: 1500, y: 820, robe: "#2e7d74", sash: "#f6ecd2" }
-  ],
-  spawns: [["riverbandit", 2080, 900], ["riverbandit", 2180, 1250], ["carp", 2000, 1350]],
-  shop: { gear: ["blade_river", "sword_river", "spear_river", "fist_river", "bow_river", "dart_river", "armor_river", "shoes_river"],
-    manuals: ["duanlang", "liuxing", "dushe", "fenjin", "luori", "mantian", "huichun", "houtuo"],
-    stones: ["enh3", "enh2", "wash_name", "st_atk", "st_crit", "luck_jade"] },
-  portals: { west: { to: "huaqing", x: 2220, y: 800, label: "華清池" }, east: { to: "huanghe", x: 180, y: 800, label: "黃河渡口" } }
-};
-MAP_DEFS.huanghe = {
-  name: "黃河渡口", lv: "Lv.20–25", route: 7, field: true,
-  ground: "#d9c08a", alt: "#cdb078", path: "#b89a62", accent: "#2e6e8a", tree: "#5a7a3a",
-  safe: { x: 120, y: 620, w: 540, h: 460 }, spawn: { x: 545, y: 850 },
-  sign: ["黃河渡口", "Lv.20–25 · 四鬼出沒"],
-  river: { y: 215, h: 250, bridgeX: 1080, bridgeW: 240 },
-  buildings: [
-    { x: 180, y: 650, w: 300, h: 190, sign: "渡口茶棚", roof: "#2e6e8a", roofDark: "#21506a", wall: "#f6ecd2" },
-    { x: 1850, y: 620, w: 330, h: 205, sign: "河神廟", roof: "#8c4a2f", roofDark: "#6e3822", wall: "#efe0bd" }
-  ],
-  stalls: [{ x: 520, y: 930, w: 120, h: 62, color: "#2e6e8a", label: "漁具" }],
-  trees: [[900, 1050, 44], [1450, 1250, 46], [2050, 1250, 44], [750, 1350, 42]],
-  rocks: [{ x: 1050, y: 850, r: 50 }, { x: 1600, y: 1050, r: 56 }, { x: 900, y: 600, r: 44 }],
-  npcs: [
-    { name: "渡口船家老黃", role: "guide", x: 400, y: 900, robe: "#2e6e8a", sash: "#f6ecd2" },
-    { name: "漁具商阿浪", role: "shop", x: 580, y: 1040, robe: "#3a7ca5", sash: "#f2d16b" },
-    { name: "鐵匠老錨", role: "smith", x: 465, y: 1085, robe: "#5d4a3a", sash: "#2e6e8a" },
-    { name: "馬車夫阿福", role: "carriage", x: 260, y: 1030, robe: "#7a4a2f", sash: "#f2d16b" },
-    { name: "懸賞榜", role: "bounty", x: 640, y: 740, robe: "#6e4a2f", sash: "#f2d16b" }
-  ],
-  spawns: [["riverbandit", 950, 700], ["riverbandit", 1350, 950], ["riverbandit", 1750, 1250],
-    ["carp", 1520, 640], ["carp", 1600, 750], ["carp", 2050, 1000], ["riverbandit", 900, 1250],
-    ["ghost", 1850, 900], ["ghost", 2050, 760], ["ghost", 1950, 1150], ["ghost", 1700, 950]],
-  shop: { gear: ["armor_river", "shoes_river", "blade_river", "bow_river"],
-    manuals: ["damo", "canghai", "duanlang", "luori"], stones: ["enh3", "wash_name", "st_elem", "luck_jade"] },
-  portals: { west: { to: "zhengzhou", x: 2220, y: 800, label: "鄭州" }, east: { to: "qinling", x: 180, y: 800, label: "秦陵" } }
-};
-MAP_DEFS.qinling = {
-  name: "秦陵", lv: "Lv.25–32", route: 8, field: true,
-  ground: "#9a948a", alt: "#8a8478", path: "#b8a888", accent: "#6e3822", tree: "#4a5a44",
-  safe: { x: 120, y: 560, w: 540, h: 480 }, spawn: { x: 400, y: 800 },
-  sign: ["秦陵", "Lv.25–32 · 小心機關"],
-  buildings: [
-    { x: 170, y: 600, w: 320, h: 200, sign: "守陵營", roof: "#6e3822", roofDark: "#54301c", wall: "#e9d9b8" },
-    { x: 1820, y: 260, w: 350, h: 220, sign: "地宮門", roof: "#4a4a5a", roofDark: "#34343f", wall: "#d8cbb0" }
-  ],
-  stalls: [{ x: 520, y: 900, w: 120, h: 62, color: "#6e3822", label: "古物" }],
-  trees: [[900, 320, 44], [1300, 1300, 46], [2050, 1200, 44], [760, 1400, 42]],
-  rocks: [{ x: 1080, y: 660, r: 54 }, { x: 1500, y: 1020, r: 58 }, { x: 900, y: 1100, r: 46 }, { x: 1750, y: 700, r: 50 }],
-  traps: [
-    { x: 1150, y: 800, r: 95, dmg: 55 }, { x: 1550, y: 650, r: 95, dmg: 65 },
-    { x: 1400, y: 1150, r: 100, dmg: 65 }, { x: 1900, y: 1000, r: 100, dmg: 75 }
-  ],
-  npcs: [
-    { name: "守陵人老秦", role: "guide", x: 400, y: 860, robe: "#6e3822", sash: "#f2d16b" },
-    { name: "古物商金三", role: "shop", x: 580, y: 1010, robe: "#8a6a2e", sash: "#f6ecd2" },
-    { name: "鐵匠石敢當", role: "smith", x: 465, y: 1055, robe: "#5d4a3a", sash: "#6e3822" },
-    { name: "馬車夫阿福", role: "carriage", x: 260, y: 1000, robe: "#7a4a2f", sash: "#f2d16b" },
-    { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
-  ],
-  spawns: [["qinshibing", 980, 500], ["qinshibing", 1350, 800], ["qinshibing", 1700, 1250],
-    ["qinbat", 1200, 1100], ["qinbat", 1950, 850], ["qincaster", 1550, 520], ["qincaster", 2050, 1300],
-    ["qinshibing", 2050, 560], ["xingtian", 1900, 1050]],
-  shop: { gear: ["blade_qin", "sword_qin", "spear_qin", "fist_qin", "bow_qin", "dart_qin", "armor_qin", "shoes_qin"],
-    manuals: ["kuanglong", "tianwai", "huima", "xianglong", "yishe", "kongque"],
-    stones: ["enh3", "wash_name", "st_atk", "st_crit", "st_elem"] },
-  portals: { west: { to: "huanghe", x: 2220, y: 800, label: "黃河渡口" }, east: { to: "longmen", x: 180, y: 800, label: "龍門" } }
-};
-MAP_DEFS.longmen = {
-  name: "龍門", lv: "Lv.32–40", route: 9, field: true,
-  ground: "#a8b8b0", alt: "#98a89e", path: "#c8b898", accent: "#8c2b21", tree: "#3a6e5a",
-  safe: { x: 120, y: 560, w: 540, h: 480 }, spawn: { x: 400, y: 800 },
-  sign: ["龍門", "Lv.32–40 · 矮人校尉"],
-  buildings: [
-    { x: 170, y: 600, w: 320, h: 200, sign: "龍門客棧", roof: "#8c2b21", roofDark: "#6e2118", wall: "#f6ecd2" },
-    { x: 1800, y: 250, w: 360, h: 225, sign: "奉先寺", roof: "#31556e", roofDark: "#23404f", wall: "#efe0bd" }
-  ],
-  stalls: [{ x: 520, y: 900, w: 120, h: 62, color: "#8c2b21", label: "珍寶" }],
-  trees: [[920, 330, 46], [1300, 1320, 44], [2080, 1220, 46], [760, 1420, 42]],
-  rocks: [{ x: 1080, y: 680, r: 52 }, { x: 1500, y: 1040, r: 56 }, { x: 900, y: 1120, r: 44 }],
-  pond: { x: 1700, y: 680, rx: 270, ry: 150 },
-  npcs: [
-    { name: "石窟守僧", role: "guide", x: 400, y: 860, robe: "#c97b2d", sash: "#8c2b21" },
-    { name: "珍寶商龍娘", role: "shop", x: 580, y: 1010, robe: "#8c2b21", sash: "#f6ecd2" },
-    { name: "鐵匠龍錘", role: "smith", x: 465, y: 1055, robe: "#5d4a3a", sash: "#8c2b21" },
-    { name: "馬車夫阿福", role: "carriage", x: 260, y: 1000, robe: "#7a4a2f", sash: "#f2d16b" },
-    { name: "懸賞榜", role: "bounty", x: 640, y: 700, robe: "#6e4a2f", sash: "#f2d16b" }
-  ],
-  spawns: [["longmenape", 1000, 520], ["longmenape", 1400, 1150], ["longmenbandit", 1250, 780],
-    ["longmenbandit", 1950, 980], ["waterdragon", 1700, 1050], ["waterdragon", 2050, 1350],
-    ["longmenape", 2050, 600], ["dwarf", 1900, 1100]],
-  shop: { gear: ["blade_longmen", "sword_longmen", "spear_longmen", "fist_longmen", "bow_longmen", "dart_longmen", "armor_longmen", "shoes_longmen"],
-    manuals: ["kuanglong", "tianwai", "huima", "xianglong", "yishe", "kongque", "damo", "canghai"],
-    stones: ["enh3", "wash_name", "st_atk", "st_crit", "st_elem", "luck_jade"] },
-  portals: { west: { to: "qinling", x: 2220, y: 800, label: "秦陵" } }
-};
-ROUTE_ZONES.push("zhengzhou", "huanghe", "qinling", "longmen");
-BOUNTY_DEFS.push(
-  { id: "river5", name: "黃河清匪", type: "riverbandit", need: 5, silver: 2600, exp: 2400, skill: 70, lv: "Lv.20+", zone: "huanghe", desc: "喺黃河渡口打倒水匪 5 個" },
-  { id: "carp4", name: "鯉精懸賞", type: "carp", need: 4, silver: 2800, exp: 2600, skill: 74, lv: "Lv.21+", zone: "huanghe", desc: "喺黃河渡口打倒鯉精 4 隻" },
-  { id: "ghost4", name: "黃河四鬼", type: "ghost", need: 4, silver: 6000, exp: 5200, skill: 130, lv: "Lv.23+", zone: "huanghe", desc: "打倒黃河四鬼（四隻頭目）" },
-  { id: "qin6", name: "兵俑鎮陵", type: "qinshibing", need: 6, silver: 4200, exp: 4200, skill: 105, lv: "Lv.25+", zone: "qinling", desc: "喺秦陵打倒兵俑 6 隻（小心機關）" },
-  { id: "xingtian1", name: "刑天懸賞", type: "xingtian", need: 1, silver: 9000, exp: 8000, skill: 180, lv: "Lv.29+", zone: "qinling", desc: "打倒頭目刑天" },
-  { id: "ape5", name: "石猿懸賞", type: "longmenape", need: 5, silver: 6500, exp: 6200, skill: 150, lv: "Lv.32+", zone: "longmen", desc: "喺龍門打倒石猿 5 隻" },
-  { id: "dwarf1", name: "矮人校尉", type: "dwarf", need: 1, silver: 14000, exp: 12000, skill: 260, lv: "Lv.35+", zone: "longmen", desc: "打倒頭目矮人校尉" },
-  { id: "hero2", name: "江湖緝兇", type: "hero", need: 2, silver: 5000, exp: 3600, skill: 110, lv: "Lv.20+", zone: "zhengzhou", desc: "開紅喺野外擊退江湖人 2 個（會加惡名，記得洗名）" }
-);
-
-
-// ===== M7 丙內容數據表（莫高窟／少林／開封／泰山／白馬寺／南戴河，Lv.40–60）=====
-// 必須喺 loadSave 之前定義，舊存檔先唔會俾 normalize 當未知物品刪走。
-Object.assign(GEAR_DEFS, {
-  blade_kaifeng: { name: "開封刀", slot: "weapon", wtype: "blade", icon: "汴", color: "#31556e", atk: 132, price: 72000, sell: 25200, lv: 42 },
-  blade_taishan: { name: "泰山刀", slot: "weapon", wtype: "blade", icon: "泰", color: "#5a6e4a", atk: 168, price: 115000, sell: 40250, lv: 50 },
-  blade_bohai: { name: "渤海刀", slot: "weapon", wtype: "blade", icon: "渤", color: "#2e6e8a", atk: 208, price: 175000, sell: 61250, lv: 57 },
-  sword_kaifeng: { name: "開封劍", slot: "weapon", wtype: "sword", icon: "汴", color: "#3a6e8a", atk: 130, price: 72000, sell: 25200, lv: 42 },
-  sword_taishan: { name: "泰山劍", slot: "weapon", wtype: "sword", icon: "泰", color: "#4a7a5a", atk: 165, price: 115000, sell: 40250, lv: 50 },
-  sword_bohai: { name: "渤海劍", slot: "weapon", wtype: "sword", icon: "渤", color: "#2e7d8a", atk: 205, price: 175000, sell: 61250, lv: 57 },
-  spear_kaifeng: { name: "開封槍", slot: "weapon", wtype: "spear", icon: "汴", color: "#6e5a42", atk: 136, price: 74000, sell: 25900, lv: 42 },
-  spear_taishan: { name: "泰山槍", slot: "weapon", wtype: "spear", icon: "泰", color: "#7a6a42", atk: 172, price: 118000, sell: 41300, lv: 50 },
-  spear_bohai: { name: "渤海槍", slot: "weapon", wtype: "spear", icon: "渤", color: "#3a6e7a", atk: 212, price: 178000, sell: 62300, lv: 57 },
-  fist_kaifeng: { name: "開封拳套", slot: "weapon", wtype: "fist", icon: "汴", color: "#a35f1f", atk: 126, price: 70000, sell: 24500, lv: 42 },
-  fist_taishan: { name: "泰山拳套", slot: "weapon", wtype: "fist", icon: "泰", color: "#8a5a2e", atk: 160, price: 112000, sell: 39200, lv: 50 },
-  fist_bohai: { name: "渤海拳套", slot: "weapon", wtype: "fist", icon: "渤", color: "#c9552e", atk: 200, price: 172000, sell: 60200, lv: 57 },
-  bow_kaifeng: { name: "開封弓", slot: "weapon", wtype: "bow", icon: "汴", color: "#4a6e4a", atk: 129, price: 72000, sell: 25200, lv: 42 },
-  bow_taishan: { name: "泰山弓", slot: "weapon", wtype: "bow", icon: "泰", color: "#38602c", atk: 164, price: 115000, sell: 40250, lv: 50 },
-  bow_bohai: { name: "渤海弓", slot: "weapon", wtype: "bow", icon: "渤", color: "#2e6e5a", atk: 204, price: 175000, sell: 61250, lv: 57 },
-  dart_kaifeng: { name: "開封鏢囊", slot: "weapon", wtype: "dart", icon: "汴", color: "#4a4a6e", atk: 127, price: 71000, sell: 24850, lv: 42 },
-  dart_taishan: { name: "泰山鏢囊", slot: "weapon", wtype: "dart", icon: "泰", color: "#5a4a6e", atk: 162, price: 113000, sell: 39550, lv: 50 },
-  dart_bohai: { name: "渤海鏢囊", slot: "weapon", wtype: "dart", icon: "渤", color: "#3a3a5e", atk: 202, price: 173000, sell: 60550, lv: 57 },
-  armor_kaifeng: { name: "開封府甲", slot: "armor", icon: "汴", color: "#31556e", def: 78, hp: 760, shield: 210, price: 68000, sell: 23800, lv: 42 },
-  armor_taishan: { name: "泰山封禪甲", slot: "armor", icon: "泰", color: "#5a6e4a", def: 96, hp: 980, shield: 270, price: 108000, sell: 37800, lv: 50 },
-  armor_bohai: { name: "渤海潮生甲", slot: "armor", icon: "渤", color: "#2e6e8a", def: 118, hp: 1280, shield: 350, price: 168000, sell: 58800, lv: 57 },
-  shoes_kaifeng: { name: "開封靴", slot: "shoes", icon: "汴", color: "#3a6e8a", speed: 0.25, def: 20, price: 42000, sell: 14700, lv: 42 },
-  shoes_taishan: { name: "泰山靴", slot: "shoes", icon: "泰", color: "#4a7a5a", speed: 0.28, def: 26, price: 68000, sell: 23800, lv: 50 },
-  shoes_bohai: { name: "渤海靴", slot: "shoes", icon: "渤", color: "#2e7d8a", speed: 0.31, def: 32, price: 105000, sell: 36750, lv: 57 }
-});
-SET_DEFS.push(
-  { id: "kaifeng", name: "開封府套", pieces: ["blade_kaifeng", "armor_kaifeng", "shoes_kaifeng"],
-    bonus2: { hp: 320, def: 14 }, bonus3: { atk: 42, crit: 0.05 },
-    desc2: "2 件：生命 +320、防禦 +14", desc3: "3 件：攻擊 +42、會心 +5%" },
-  { id: "taishan", name: "泰山封禪套", pieces: ["sword_taishan", "armor_taishan", "shoes_taishan"],
-    bonus2: { shield: 220, mp: 160 }, bonus3: { atk: 56, elem: 0.1 },
-    desc2: "2 件：護體 +220、內力 +160", desc3: "3 件：攻擊 +56、五行攻擊 +10%" },
-  { id: "bohai", name: "渤海潮生套", pieces: ["spear_bohai", "armor_bohai", "shoes_bohai"],
-    bonus2: { hp: 520, speed: 0.06 }, bonus3: { atk: 76, crit: 0.06, def: 20 },
-    desc2: "2 件：生命 +520、移速 +6%", desc3: "3 件：攻擊 +76、會心 +6%、防禦 +20" }
-);
-Object.assign(MAT_DEFS, {
-  st_atk2: { name: "逆根玉", icon: "逆", color: "#8c2b21", kind: "combine", stat: "atk", val: 14,
-    slots: ["weapon"], price: 2600, sell: 650, desc: "鑲武器：攻擊 +14。組合失敗玉會碎，裝備冇事。" },
-  st_crit2: { name: "快意玉", icon: "快", color: "#c9552e", kind: "combine", stat: "crit", val: 0.045,
-    slots: ["weapon"], price: 3200, sell: 800, desc: "鑲武器：會心 +4.5%。" },
-  st_elem2: { name: "五行寶玉", icon: "五", color: "#8a7a2e", kind: "combine", stat: "elem", val: 0.11,
-    slots: ["weapon"], price: 3600, sell: 900, desc: "鑲武器：五行攻擊 +11%（放五行招時生效）。" },
-  st_def2: { name: "玄玉精", icon: "玄", color: "#34343f", kind: "combine", stat: "def", val: 9,
-    slots: ["armor", "shoes"], price: 2400, sell: 600, desc: "鑲衣甲或鞋：防禦 +9。" },
-  st_hp2: { name: "長壽玉", icon: "壽", color: "#2e6e34", kind: "combine", stat: "hp", val: 150,
-    slots: ["armor"], price: 2600, sell: 650, desc: "鑲衣甲：生命 +150。" },
-  st_sh2: { name: "寒冰玉", icon: "冰", color: "#2e6e9a", kind: "combine", stat: "shield", val: 90,
-    slots: ["armor"], price: 2600, sell: 650, desc: "鑲衣甲：護體 +90。" },
-  heiji_token: { name: "黑姬令", icon: "姬", color: "#17141c", kind: "special", price: 0, sell: 3000,
-    desc: "黑姬使者身上嘅令牌，刻住「化境／極魔」四字。開封天機子見到會講多啲。" }
-});
-["st_atk2", "st_crit2", "st_elem2", "st_def2", "st_hp2", "st_sh2"].forEach(function (id) {
-  if (COMBINE_STONE_IDS.indexOf(id) < 0) COMBINE_STONE_IDS.push(id);
-});
-PASSIVE_DEFS.push(
-  { id: "guard2", name: "金剛不壞", icon: "剛", color: "#8a6a2e", desc: "每階防禦 +6", costs: [220, 380, 620] },
-  { id: "swift", name: "身法精進", icon: "身", color: "#2e7d74", desc: "每階移動速度 +3%", costs: [220, 380, 620] }
-);
-SKILL_DEFS.push(
-  { id: "wuhe", weapon: "internal", tier: 5, name: "五合歸元", icon: "合", color: "#c9a441", mp: 60, cd: 45,
-    price: 20000, lv: 35, fee: 8000, kind: "buff", element: "wuhe", dur: 25,
-    desc: "集齊金木水火土五線內功先買得：25 秒攻擊 +22%、防禦大增、持續回復，攻擊附五行剋一切（+20%）。要考演武。" }
-);
-Object.assign(MONSTER_TYPES, {
-  mogaoyao: { name: "莫高沙妖", lv: 35, hp: 4600, atk: 104, exp: 1900, silverMin: 480, silverMax: 740, aggroRange: 270, speed: 126, element: "earth", behavior: "caster", color: "sand", big: true, skill: 24 },
-  feitian: { name: "壁畫飛天", lv: 36, hp: 4200, atk: 110, exp: 2050, silverMin: 520, silverMax: 800, aggroRange: 300, speed: 168, element: "fire", behavior: "ranged", color: "feitian", big: true, skill: 25 },
-  feitianpuppet: { name: "飛天傀儡", lv: 37, hp: 5600, atk: 112, exp: 2250, silverMin: 560, silverMax: 860, aggroRange: 265, speed: 108, element: "metal", behavior: "melee", color: "bronze", big: true, skill: 26 },
-  heijishizhe: { name: "黑姬使者", lv: 38, hp: 11200, atk: 96, exp: 9500, silverMin: 6500, silverMax: 8500, aggroRange: 370, speed: 142, element: "fire", behavior: "boss", color: "heiji", humanoid: true, robe: "#17141c", big: true, skill: 85, boss: true },
-  muren: { name: "少林木人", lv: 39, hp: 6200, atk: 118, exp: 2400, silverMin: 600, silverMax: 920, aggroRange: 255, speed: 112, element: "wood", behavior: "melee", color: "puppet", big: true, skill: 28 },
-  luohan: { name: "羅漢銅人", lv: 40, hp: 7600, atk: 124, exp: 2650, silverMin: 660, silverMax: 1000, aggroRange: 270, speed: 118, element: "metal", behavior: "charger", color: "bronze", big: true, skill: 30 },
-  shandao_tiger: { name: "山道猛虎", lv: 41, hp: 6800, atk: 132, exp: 2850, silverMin: 700, silverMax: 1060, aggroRange: 305, speed: 172, element: "fire", behavior: "melee", color: "tiger", big: true, skill: 32 },
-  damoying: { name: "達摩影", lv: 42, hp: 18500, atk: 126, exp: 12500, silverMin: 8500, silverMax: 11000, aggroRange: 380, speed: 142, element: "earth", behavior: "boss", color: "damo", humanoid: true, robe: "#c97b2d", big: true, skill: 140, boss: true },
-  bianhe: { name: "汴河水妖", lv: 41, hp: 7000, atk: 128, exp: 2750, silverMin: 680, silverMax: 1040, aggroRange: 285, speed: 124, element: "water", behavior: "caster", color: "ghost", big: true, skill: 31 },
-  yeshi: { name: "夜市刀客", lv: 42, hp: 6400, atk: 136, exp: 2950, silverMin: 760, silverMax: 1150, aggroRange: 290, speed: 152, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, robe: "#4a3a5e", big: true, skill: 33 },
-  shiyuan: { name: "泰山石猿", lv: 45, hp: 9200, atk: 146, exp: 3400, silverMin: 850, silverMax: 1280, aggroRange: 270, speed: 128, element: "earth", behavior: "melee", color: "ape", big: true, skill: 38 },
-  yunhaiying: { name: "雲海鷹", lv: 46, hp: 7800, atk: 152, exp: 3600, silverMin: 880, silverMax: 1330, aggroRange: 320, speed: 186, element: "metal", behavior: "charger", color: "crow", big: true, skill: 40 },
-  fengchan: { name: "封禪祭司", lv: 47, hp: 8600, atk: 158, exp: 3900, silverMin: 960, silverMax: 1450, aggroRange: 300, speed: 116, element: "fire", behavior: "caster", color: "puppet", humanoid: true, robe: "#8c2b21", big: true, skill: 42 },
-  taishanjun: { name: "泰山君", lv: 48, hp: 26000, atk: 152, exp: 18000, silverMin: 12000, silverMax: 15500, aggroRange: 390, speed: 138, element: "earth", behavior: "boss", color: "xingtian", big: true, skill: 190, boss: true },
-  baima_puppet: { name: "白馬傀儡", lv: 49, hp: 10800, atk: 162, exp: 4200, silverMin: 1050, silverMax: 1580, aggroRange: 275, speed: 112, element: "earth", behavior: "melee", color: "bronze", big: true, skill: 45 },
-  zhongloubat: { name: "鐘樓蝠", lv: 50, hp: 9200, atk: 170, exp: 4500, silverMin: 1100, silverMax: 1650, aggroRange: 320, speed: 196, element: "water", behavior: "charger", color: "bat", big: true, skill: 48 },
-  foguang: { name: "佛光花妖", lv: 51, hp: 10200, atk: 176, exp: 4850, silverMin: 1180, silverMax: 1780, aggroRange: 305, speed: 122, element: "wood", behavior: "caster", color: "flower", big: true, skill: 50 },
-  baimashenju: { name: "白馬神駒", lv: 52, hp: 33000, atk: 168, exp: 24000, silverMin: 16000, silverMax: 20500, aggroRange: 400, speed: 178, element: "metal", behavior: "boss", color: "horse", big: true, skill: 240, boss: true },
-  haichaoxie: { name: "海潮蟹", lv: 53, hp: 13200, atk: 188, exp: 5400, silverMin: 1350, silverMax: 2020, aggroRange: 280, speed: 118, element: "water", behavior: "melee", color: "crab", big: true, skill: 56 },
-  yugang: { name: "漁港海盜", lv: 54, hp: 11800, atk: 196, exp: 5750, silverMin: 1480, silverMax: 2220, aggroRange: 300, speed: 156, element: "metal", behavior: "ranged", color: "bandit", humanoid: true, robe: "#2e4a6e", big: true, skill: 60 },
-  zhenzhu: { name: "珍珠蚌精", lv: 55, hp: 14800, atk: 202, exp: 6200, silverMin: 1600, silverMax: 2400, aggroRange: 295, speed: 104, element: "water", behavior: "caster", color: "pearl", big: true, skill: 64 },
-  bohaijiaowang: { name: "渤海蛟王", lv: 57, hp: 46000, atk: 198, exp: 34000, silverMin: 23000, silverMax: 29500, aggroRange: 410, speed: 146, element: "water", behavior: "boss", color: "dragon", big: true, skill: 330, boss: true },
-  heijizhenshen: { name: "黑姬真身", lv: 58, hp: 50000, atk: 205, exp: 42000, silverMin: 30000, silverMax: 38000, aggroRange: 420, speed: 162, element: "fire", behavior: "boss", color: "heiji", humanoid: true, robe: "#17141c", big: true, skill: 400, boss: true },
-  heijiyingjiang: { name: "黑姬影將", lv: 45, hp: 18500, atk: 128, exp: 16000, silverMin: 10000, silverMax: 14000, aggroRange: 420, speed: 150, element: "fire", behavior: "boss", color: "heiji", humanoid: true, robe: "#241a2e", big: true, skill: 140, boss: true }
-});
 function m7FieldMap(cfg) {
   var npcs = [
     { name: cfg.guide, role: "guide", x: 400, y: 860, robe: cfg.guideRobe || "#6e4a2f", sash: "#f2d16b" },
@@ -585,6 +144,83 @@ MAP_DEFS.nandaihe = m7FieldMap({
 });
 MAP_DEFS.longmen.portals.east = { to: "mogao", x: 180, y: 800, label: "莫高窟" };
 ROUTE_ZONES.push("mogao", "shaolin", "kaifeng", "taishan", "baima", "nandaihe");
+// ===== social-4：獨立社交地圖（茶館內景＋同遊景點）=====
+// 全部安全區、無怪、無傳送口、唔入馬車路線；入／出由社交實例保存原地。
+// 地面／景物由社交層自訂繪製（mxS*Scene），呢度只放地圖骨架同碰撞物件。
+Object.assign(MAP_DEFS, {
+  mxtea: { name: "江湖茶館 · 內景", lv: "安全區", route: 99, field: true, mxSocial: "tea",
+    ground: "#a67c52", alt: "#966f45", path: "#a67c52", accent: "#8c2b21", tree: "#4a7a3a",
+    safe: { x: 0, y: 0, w: 1560, h: 1080 }, spawn: { x: 780, y: 900 },
+    buildings: [], stalls: [], trees: [], rocks: [], spawns: [],
+    npcs: [
+      { name: "說書先生", role: null, x: 320, y: 360, robe: "#7a3b4f", sash: "#f2d16b" },
+      { name: "茶館掌櫃", role: null, x: 1260, y: 330, robe: "#4a7a3a", sash: "#f3e5c3" },
+      { name: "棋客老棋", role: null, x: 1180, y: 640, robe: "#31556e", sash: "#e8e0c8" },
+      { name: "茶館小二", role: null, x: 880, y: 520, robe: "#4a7a3a", sash: "#f3e5c3" }
+    ] },
+  mxyueya: { name: "月牙泉畔", lv: "安全區", route: 99, field: true, mxSocial: "yueya",
+    ground: "#ecd29a", alt: "#e2c384", path: "#d9bc7e", accent: "#2e7d74", tree: "#4a8a5a",
+    safe: { x: 0, y: 0, w: 1680, h: 1120 }, spawn: { x: 840, y: 880 },
+    pond: { x: 840, y: 430, rx: 330, ry: 170 },
+    buildings: [{ x: 170, y: 640, w: 290, h: 185, sign: "泉邊茶寮", roof: "#2e7d74", roofDark: "#216158", wall: "#f6ecd2" }],
+    stalls: [], trees: [[250, 300, 42], [1430, 760, 46], [1450, 250, 40]],
+    rocks: [{ x: 1250, y: 745, r: 44 }, { x: 300, y: 985, r: 40 }],
+    npcs: [], spawns: [] },
+  mxfengchan: { name: "泰山封禪台", lv: "安全區", route: 99, field: true, mxSocial: "fengchan",
+    ground: "#b8b0a0", alt: "#a89e8c", path: "#c9bda6", accent: "#8c2b21", tree: "#3a6e4a",
+    safe: { x: 0, y: 0, w: 1680, h: 1120 }, spawn: { x: 840, y: 880 },
+    pond: { x: 1260, y: 790, rx: 185, ry: 100 },
+    buildings: [{ x: 650, y: 170, w: 380, h: 205, sign: "封禪台", roof: "#c9a441", roofDark: "#a3822e", wall: "#efe0bd" }],
+    stalls: [], trees: [[300, 650, 48], [1450, 300, 44], [250, 950, 42]],
+    rocks: [{ x: 420, y: 380, r: 40 }, { x: 1250, y: 380, r: 40 }],
+    npcs: [], spawns: [] },
+  mxwanghai: { name: "南戴河望海樓", lv: "安全區", route: 99, field: true, mxSocial: "wanghai",
+    ground: "#e8d5a0", alt: "#dec48c", path: "#d9bc7e", accent: "#2e6e8a", tree: "#4a8a5a",
+    safe: { x: 0, y: 0, w: 1680, h: 1120 }, spawn: { x: 760, y: 920 },
+    buildings: [{ x: 1170, y: 330, w: 350, h: 225, sign: "望海樓", roof: "#2e6e8a", roofDark: "#215e50", wall: "#f6ecd2" }],
+    stalls: [{ x: 170, y: 880, w: 130, h: 64, color: "#2e6e8a", label: "海產" }],
+    trees: [[250, 650, 44], [1500, 850, 46]],
+    rocks: [{ x: 380, y: 420, r: 42 }, { x: 1420, y: 700, r: 38 }],
+    npcs: [], spawns: [] },
+  mxyeshi: { name: "開封夜市", lv: "安全區", route: 99, field: true, mxSocial: "yeshi",
+    ground: "#4a4258", alt: "#423a50", path: "#5a4a5e", accent: "#e8a33d", tree: "#3a6e4a",
+    safe: { x: 0, y: 0, w: 1680, h: 1120 }, spawn: { x: 840, y: 920 },
+    pond: { x: 1320, y: 500, rx: 175, ry: 95 },
+    buildings: [{ x: 620, y: 160, w: 440, h: 200, sign: "開封夜市", roof: "#8c2b21", roofDark: "#6e2118", wall: "#f3e5c3" }],
+    stalls: [
+      { x: 170, y: 300, w: 140, h: 66, color: "#c97b2d", label: "糖炒栗子" },
+      { x: 1350, y: 300, w: 140, h: 66, color: "#b03a2e", label: "羊肉湯" },
+      { x: 170, y: 820, w: 140, h: 66, color: "#e8a33d", label: "燈籠" },
+      { x: 1350, y: 820, w: 140, h: 66, color: "#c0392b", label: "糖葫蘆" }
+    ],
+    trees: [[300, 540, 40], [1420, 680, 40]], rocks: [],
+    npcs: [], spawns: [] },
+  mxmogao: { name: "莫高窟九層樓", lv: "安全區", route: 99, field: true, mxSocial: "mogao",
+    ground: "#e0c090", alt: "#d3ae78", path: "#c9a86a", accent: "#a35f1f", tree: "#7a8a3a",
+    safe: { x: 0, y: 0, w: 1680, h: 1120 }, spawn: { x: 840, y: 880 },
+    pond: { x: 1280, y: 805, rx: 180, ry: 100 },
+    buildings: [{ x: 690, y: 205, w: 320, h: 265, sign: "九層樓", roof: "#8c4a2f", roofDark: "#6e3822", wall: "#e3cda0" }],
+    stalls: [], trees: [[280, 700, 42], [1450, 350, 40]],
+    rocks: [{ x: 420, y: 445, r: 42 }, { x: 1250, y: 445, r: 42 }],
+    npcs: [], spawns: [] },
+  mxhuanghe: { name: "黃河渡口", lv: "安全區", route: 99, field: true, mxSocial: "huanghe",
+    ground: "#d9c8a0", alt: "#cbb888", path: "#b8a888", accent: "#2e6e8a", tree: "#4a8a5a",
+    safe: { x: 0, y: 0, w: 1680, h: 1120 }, spawn: { x: 840, y: 880 },
+    river: { y: 190, h: 190, bridgeX: 760, bridgeW: 170 },
+    buildings: [{ x: 215, y: 600, w: 310, h: 195, sign: "渡口茶棚", roof: "#c97b2d", roofDark: "#a35f1f", wall: "#f3e5c3" }],
+    stalls: [{ x: 1180, y: 720, w: 130, h: 64, color: "#2e6e8a", label: "漁具" }],
+    trees: [[300, 500, 44], [1450, 650, 44]],
+    rocks: [{ x: 1250, y: 480, r: 42 }],
+    npcs: [], spawns: [] },
+  mxhuaqing: { name: "華清池飛霜殿", lv: "安全區", route: 99, field: true, mxSocial: "huaqing",
+    ground: "#a8c898", alt: "#97ba86", path: "#d9c8a0", accent: "#c9557a", tree: "#d98aa8",
+    safe: { x: 0, y: 0, w: 1680, h: 1120 }, spawn: { x: 840, y: 900 },
+    pond: { x: 840, y: 475, rx: 335, ry: 170 },
+    buildings: [{ x: 620, y: 115, w: 440, h: 205, sign: "飛霜殿", roof: "#31556e", roofDark: "#23404f", wall: "#efe0bd" }],
+    stalls: [], trees: [[260, 700, 44], [1450, 520, 44], [300, 250, 42]],
+    rocks: [{ x: 390, y: 465, r: 40 }],
+    npcs: [], spawns: [] }
+});
 BOUNTY_DEFS.push(
   { id: "mogao5", name: "莫高清妖", type: "mogaoyao", need: 5, silver: 16000, exp: 15000, skill: 300, lv: "Lv.34+", zone: "mogao", desc: "喺莫高窟打倒沙妖 5 隻" },
   { id: "heijishizhe1", name: "黑姬使者", type: "heijishizhe", need: 1, silver: 30000, exp: 28000, skill: 520, lv: "Lv.37+", zone: "mogao", desc: "打倒頭目黑姬使者，攞黑姬令" },
@@ -666,6 +302,39 @@ function makeGear(defId, quality) {
     quality: quality == null ? gearBaseQuality(GEAR_DEFS[defId])
       : Math.max(0, Math.min(3, Math.round(quality))), sockets: [] };
   return ensureSockets(g);
+}
+// batch3b-29：隊友經驗上限根治。舊 gainCompanionExp 喺 Lv.60 仍照加經驗，
+// while 升級條件 lv<60 永遠唔成立，經驗無限累積（230458/2820）。
+// 規則：隊友等級上限跟玩家等級、最高 Lv.60；經驗夠逐級升，唔削走
+// 已賺經驗、唔降級（已高過玩家等級嘅隊友保留等級，經驗照儲，
+// 等玩家追上先再升）。滿級凍結累積（同玩家 gainExp 一致），
+// 顯示永遠唔超上限，Lv.60 顯示「經驗滿級」。
+// batch3b-30：隊友經驗跟玩家新曲線同步。隊友每殺得怪經驗 35%，
+// 需求定玩家曲線 32%，同級刷怪約玩家 91% 擊殺數升一級，略快追趕到玩家等級上限；
+// batch3b-29 normalize（超額逐級升、唔削經驗、滿級凍結）原封保留。
+function companionExpNeed(lv) { return Math.round(expNeed(lv) * 0.32); }
+function companionLevelCap(member, playerLv) {
+  var cap = Math.min(60, Math.max(1, Math.floor(Number(playerLv) || 60)));
+  var cur = Math.max(1, Math.min(60, Math.floor(Number(member && member.lv) || 1)));
+  return Math.max(cur, cap);
+}
+function normalizeCompanionExp(member, playerLv) {
+  if (!member) return member;
+  member.lv = Math.max(1, Math.min(60, Math.floor(Number(member.lv) || 1)));
+  member.exp = Math.max(0, Math.floor(Number(member.exp) || 0));
+  var cap = companionLevelCap(member, playerLv);
+  while (member.lv < cap && member.exp >= companionExpNeed(member.lv)) {
+    member.exp -= companionExpNeed(member.lv);
+    member.lv++;
+  }
+  return member;
+}
+function companionExpText(member) {
+  if (typeof char !== "undefined" && char) normalizeCompanionExp(member, char.level);
+  if (member.lv >= 60) return "經驗滿級";
+  var need = companionExpNeed(member.lv);
+  if (member.exp >= need) return "經驗 " + need + "/" + need + "（已滿，等你升級）";
+  return "經驗 " + member.exp + "/" + need;
 }
 function normalizeChar(c) {
   if (!validChar(c)) return null;
@@ -789,11 +458,19 @@ function normalizeChar(c) {
     // 冇呢個守衛，有隊友嘅舊存檔（99999）匯入後離開再進入會成頁卡死，
     // 新角色隊伍係空、filter 唔會 call 到，所以一直冇事。
     return mem && (typeof companionDef !== "function" || companionDef(mem.id));
-  }).slice(0, 5).map(function (mem) {
+  }).filter(function (mem, idx, arr) {
+    // batch3b-23：名冊上限跟江湖人總數（11位），去重唔刪人。
+    // 舊 slice(0,5) 會喺每次載入／匯入時靜靜雞刪走第6位打後嘅隊友。
+    return arr.findIndex(function (m2) { return m2 && m2.id === mem.id; }) === idx;
+  }).slice(0, (typeof COMPANION_DEFS !== "undefined" && COMPANION_DEFS.length) || 11).map(function (mem) {
     // batch3b-6 三人隊：active=出戰（最多2位），其餘後備，資料唔刪
-    return { id: mem.id, lv: Math.max(1, Math.min(60, Math.floor(Number(mem.lv) || 1))),
+    // batch3b-29：載入即 normalize 經驗（超額逐級升到玩家等級／60，
+    // 唔削經驗、唔降級），舊存檔 230458/2820 唔再出現。
+    var mem29 = { id: mem.id, lv: Math.max(1, Math.min(60, Math.floor(Number(mem.lv) || 1))),
       exp: Math.max(0, Math.floor(Number(mem.exp) || 0)),
       active: mem.active === true ? true : mem.active === false ? false : undefined };
+    return normalizeCompanionExp(mem29,
+      Math.max(1, Math.min(60, Math.floor(Number(c.level) || 1))));
   });
   // 舊存檔冇 active 標記：頭兩位出戰，其餘自動轉後備
   var actN = c.m6.party.filter(function (mem) { return mem.active === true; }).length;
@@ -1028,7 +705,8 @@ function skillState(id) {
   if (!char.skills[id]) char.skills[id] = { manual: false, layer: 0, exp: 0, attempts: 0 };
   return char.skills[id];
 }
-function layerDamageMult(layer) { return 1 + Math.max(0, layer - 1) * 0.12; }
+function layerDamageMult(layer) { return 1 + Math.max(0, Math.min(10, layer || 0)) * 0.035; } // v3：每層 +3.5%，10 層 +35%（取代舊 +12%／層，唔疊加）
+function layerBonusText(layer) { var v = Math.round((layerDamageMult(layer) - 1) * 1000) / 10; return (v % 1 ? v.toFixed(1) : String(v)) + "%"; }
 function formatTime(sec) {
   if (sec == null || !isFinite(sec)) return "未有";
   sec = Math.max(0, Math.round(sec));
@@ -1129,22 +807,64 @@ function mx15GiveGear(c, defId, qUp) {
   c.gear.push(g);
   return g;
 }
-// ---- 平衡：六武器（傷害／攻速微調，射程不變）----
-WEAPON_TYPES.sword.cd = 0.88;
-WEAPON_TYPES.spear.dmg = 1.02;
-WEAPON_TYPES.fist.cd = 0.72; WEAPON_TYPES.fist.dmg = 0.84;
-WEAPON_TYPES.bow.cd = 1.08; WEAPON_TYPES.bow.dmg = 1.02;
-WEAPON_TYPES.dart.dmg = 0.84;
-// ---- 平衡：懸賞後期產出下調（Lv.20–33 銀 ×0.75／技能 ×0.6；Lv.34+ 銀 ×0.55／技能 ×0.4）----
-BOUNTY_DEFS.forEach(function (b) {
-  var lv = parseInt((String(b.lv).match(/\d+/) || ["1"])[0], 10);
-  if (lv >= 34) { b.silver = Math.round(b.silver * 0.55 / 10) * 10; b.skill = Math.round(b.skill * 0.4); }
-  else if (lv >= 20) { b.silver = Math.round(b.silver * 0.75 / 10) * 10; b.skill = Math.round(b.skill * 0.6); }
-});
-// ---- 平衡：後期頭目少血厚、多威脅（Lv.42+ 頭目生命 ×0.9、攻擊 ×1.05）----
+// ---- 六武器數值已由 v3 表（WEAPON_TYPES）一次過定，舊微調覆寫移除，唔疊加 ----
+// ================= batch3b-30：數值節奏專輪（數據層，loadSave 之前）=================
+// 用戶新角色實測：升級太易、錢追唔上、越級輕易殺怪、同級兩三下秒。
+// 模擬基準（刀客配點 5力1體、合等級裝備、普攻三連平均）：
+//   舊：每級同級擊殺 Lv.10 約2.4／20約1.4／30約1.9／40約1.9／50約2.2 隻；
+//       同級擊殺下數 1.6／3.9／3.6／7.9／8.7；承傷佔血池 2.0%／1.6%／0.8%／1.2%／0.8%。
+//   新：每級擊殺 24／35／47／55／65 隻；下數 5.9／8.3／7.0／9.7／10.0；
+//       承傷 5.3%／5.9%／4.6%／5.9%／5.1%。越5級 16–20 下、承傷 10–14%/下；
+//       越10級 28–53 下、承傷 16–34%/下（基本打唔郁）。
+// 鐵律：只改未來產出同怪數值，唔沒收/削弱現有裝備銀兩技能點等級；
+// 攻擊節奏（batch3b-26）、特效、UI、自動規則、江湖人永不自動選擇全部唔郁。
+function mx30Interp(anchors, x) {
+  if (x <= anchors[0][0]) return anchors[0][1];
+  for (var i = 1; i < anchors.length; i++) {
+    if (x <= anchors[i][0]) {
+      var a = anchors[i - 1], b = anchors[i];
+      return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+    }
+  }
+  return anchors[anchors.length - 1][1];
+}
+// 怪血：前期玩家攻擊成長快過怪血（兩三下秒），前期倍率最高，後期收窄。
+var MX30_HP = [[2, 3.0], [5, 3.1], [10, 3.6], [15, 2.7], [20, 2.1], [25, 1.9],
+  [30, 2.0], [35, 1.45], [40, 1.22], [45, 1.18], [50, 1.15], [55, 1.12]];
+var MX30_BOSS_HP = [[21, 1.4], [30, 1.3], [40, 1.22], [50, 1.18], [58, 1.15]];
+// 怪攻：同級承傷拉到血池約 5%/下，企定捱打約 20 下倒下，成群/越級即危險。
+var MX30_ATK = [[2, 1.9], [10, 1.75], [20, 1.9], [30, 1.95], [40, 2.0], [50, 2.0], [55, 1.95]];
+var MX30_BOSS_ATK = [[21, 1.7], [58, 1.75]];
+// 怪銀：配合拉長升級，每級收入夠買藥、學招、基本強化同儲招募費；
+// 舊 Lv.25+/40+ 銀兩下調（×0.8/×0.65）取消，改喺 killMonster 移除。
+var MX30_SILVER = [[2, 2.0], [10, 1.9], [20, 1.7], [30, 1.75], [40, 1.85], [50, 1.9], [55, 1.95]];
 Object.keys(MONSTER_TYPES).forEach(function (id) {
-  var m = MONSTER_TYPES[id];
-  if (m.boss && (m.lv || 0) >= 42) { m.hp = Math.round(m.hp * 0.9); m.atk = Math.round(m.atk * 1.05); }
+  var m = MONSTER_TYPES[id], lv = m.lv || 1;
+  m.hp = Math.round(m.hp * mx30Interp(m.boss ? MX30_BOSS_HP : MX30_HP, lv));
+  m.atk = Math.round(m.atk * mx30Interp(m.boss ? MX30_BOSS_ATK : MX30_ATK, lv));
+  var silMult = m.boss ? 1.6 : mx30Interp(MX30_SILVER, lv);
+  m.silverMin = Math.round(m.silverMin * silMult);
+  m.silverMax = Math.round(m.silverMax * silMult);
+});
+// 懸賞重定：獎勵經驗 = 擊殺經驗總和 ×0.55（連殺怪約純刷怪 1.55 倍效率，
+// 唔再一交連升幾級）；獎勵銀 = 擊殺掉銀總和 ×1.25；技能點按擊殺數收細，
+// 配合每級擊殺量大增，唔會一級谷爆被動。交榜送石/跌裝不變。
+BOUNTY_DEFS.forEach(function (b) {
+  var mt = MONSTER_TYPES[b.type] || {};
+  var lv = parseInt((String(b.lv).match(/\d+/) || ["1"])[0], 10);
+  b.exp = Math.round((mt.exp || 20) * b.need * 0.55 / 10) * 10;
+  var avgSilver = ((mt.silverMin || 10) + (mt.silverMax || 20)) / 2;
+  b.silver = Math.round(avgSilver * b.need * 1.25 / 10) * 10;
+  b.skill = Math.max(4, Math.round(b.need * (1 + lv / 15)));
+});
+// 消耗出口：中高級強化石/組合石/洗玉加價做銀兩目標（初級石同藥價不變，
+// 前期唔卡）；已有石頭數量原封不動。
+[["enh2", 600, 150], ["enh3", 1800, 450], ["luck_jade", 500, 125]].forEach(function (r) {
+  if (MAT_DEFS[r[0]]) { MAT_DEFS[r[0]].price = r[1]; MAT_DEFS[r[0]].sell = r[2]; }
+});
+Object.keys(MAT_DEFS).forEach(function (id) {
+  var m = MAT_DEFS[id];
+  if (m.kind === "combine") { m.price = Math.round(m.price * 2 / 10) * 10; m.sell = Math.round(m.price / 4); }
 });
 // ---- 平衡：強化／組合成功率同費用（+10 唔太易唔太難，後段費用做銀兩出口）----
 ENH_RATES = [100, 95, 90, 85, 75, 65, 55, 45, 35, 25];
@@ -1167,9 +887,46 @@ function mx15NpcContextLine() {
   return "";
 }
 
-// 升級曲線：中期起放緩（Lv.20 約 +15%、Lv.40 約 +36%），唔跌級、唔扣已有經驗
-function expNeed(level) { return Math.round(60 + level * 30 + Math.max(0, level - 20) * (level - 20) * 6 +
-  Math.max(0, level - 12) * Math.max(0, level - 12) * 1.6 + Math.max(0, level - 35) * Math.max(0, level - 35) * 3); }
+// 升級曲線（batch3b-30）：錨點插值，每級同級擊殺約 Lv.1 10隻（小呆呆）→
+// Lv.10 24 → 20 35 → 30 47 → 40 55 → 50 65 → 55 70 隻，連懸賞/主線約
+// 1,800–2,700 隻總擊殺到 Lv.60。唔跌級、唔扣已有經驗；現有角色只係
+// 之後每級要儲多啲經驗，等級/經驗數值本身唔郁，99999 滿級不受影響。
+var MX30_EXP_ANCHORS = [[1, 180], [5, 650], [10, 3600], [15, 9600], [20, 19600],
+  [25, 36800], [30, 51000], [35, 95000], [40, 146000], [45, 216000],
+  [50, 293000], [55, 403000], [59, 468000], [60, 490000]];
+function expNeed(level) {
+  return Math.round(mx30Interp(MX30_EXP_ANCHORS, Math.max(1, Math.min(60, level))) / 10) * 10;
+}
+// 等級壓制：怪高過玩家越多，玩家/隊友打佢越唔入肉（越5級約×0.63、
+// 越10級約×0.40），佢打玩家越痛（越5級約×1.4、越10級約×2.0）。
+// 演武/比武/切磋唔套用（技能考試靠手勢，唔靠等級）。
+function mx30OutMult(monLv) {
+  if (!char || !monLv) return 1;
+  var diff = monLv - char.level;
+  return diff > 0 ? 1 / (1 + diff * 0.09 + diff * diff * 0.006) : 1;
+}
+function mx30InMult(monLv) {
+  if (!char || !monLv) return 1;
+  var diff = monLv - char.level;
+  return diff > 0 ? 1 + diff * 0.06 + diff * diff * 0.004 : 1;
+}
+// 獎勵等級差：越級殺怪經驗略加（最高+25%，但壓制令擊殺慢好多，唔抵刷）；
+// 打低級怪經驗/銀兩衰減（低5級經驗×0.55、低10級×0.1），唔使為錢/經驗
+// 停低刷低級怪，同級區先係正路。
+function mx30ExpMult(monLv) {
+  if (!char || !monLv) return 1;
+  var diff = monLv - char.level;
+  return diff >= 0 ? Math.min(1.25, 1 + diff * 0.025) : Math.max(0.05, 1 + diff * 0.09);
+}
+function mx30SilverMult(monLv) {
+  if (!char || !monLv) return 1;
+  var diff = monLv - char.level;
+  return diff >= 0 ? 1 : Math.max(0.15, 1 + diff * 0.07);
+}
+// 藥回復跟血池走（舊固定 80 點後期只回 2%，食藥冇意義）：
+// 金瘡藥回生命上限 18%（至少 80）、回氣丹回內力上限 25%（至少 70），藥價不變。
+function mx30PotionHeal(d) { return Math.max(POTION_HEAL, Math.round(d.maxHp * 0.18)); }
+function mx30MpPotionRestore(d) { return Math.max(MP_POTION_RESTORE, Math.round(d.maxMp * 0.25)); }
 
 // 存檔載入安全網：任何舊存檔欄位令 normalize 出錯，都唔准成頁卡喺載入畫面。
 // 先入首頁俾玩家匯入存檔碼／還原備份；saveLoadFailed 期間 persist 唔准
@@ -1259,6 +1016,62 @@ function makeMonsters() {
   });
   return list;
 }
+// batch3b-31 索敵半徑：普通／大怪 ×0.70、江湖人 ×0.75、Boss ×0.85；
+// 劇情鎖定（aggroRange 9999：演武／比武／召喚／世界頭目）不變。
+function mx31AggroScale(type, base, raw) {
+  if (!raw || raw >= 9000) return raw || 0;
+  if (base && base.boss) return Math.round(raw * 0.85);
+  if (type === "jianghu" || type === "hero") return Math.round(raw * 0.75);
+  return Math.round(raw * 0.70);
+}
+// ===== batch3b-32：索敵範圍 ≠ 活動範圍 =====
+// 索敵半徑（aggroRange）只決定「幾時發現玩家」；活動範圍無限大，
+// 怪被打／索敵後拖幾遠都照追，唔再用離出生點距離做 leash。
+// 脫戰條件：玩家持續拉開到脫戰距離（索敵半徑×1.9，至少 +260）以外，
+// 或者入咗安全區，連續超過緩衝時間（普通 2.5 秒／Boss・江湖人 3.5 秒）
+// 先脫戰歸位；期間俾玩家打中（仇恨承諾）即重新計，拖打唔會歸位。
+// 歸位唔滿血：普通怪永不自動回血（殘血保留，轉地圖先重置）；
+// Boss／江湖人脫戰 4 秒後先非常緩慢回血（0.25%/秒），戰鬥中唔回。
+function mx32IsBossLike(m) {
+  return !!(m && (m.boss || m.hero || m.type === "jianghu" || m.behavior === "human"));
+}
+function mx32AggroRadius(m) {
+  var r = m ? (m.aggroRange || 0) : 0;
+  if (r >= 9000) return r; // 劇情鎖定（演武／比武／世界頭目）不變
+  if (r > 0) return r;
+  return mx32IsBossLike(m) ? 240 : 150; // 江湖人平時唔索敵，開紅後用呢個做基準
+}
+function mx32DropRange(m) {
+  var r = mx32AggroRadius(m);
+  if (r >= 9000) return Infinity;
+  return Math.max(r * 1.9, r + 260);
+}
+function mx32DropGrace(m) { return mx32IsBossLike(m) ? 3.5 : 2.5; }
+function mx32RegenRate(m) { return mx32IsBossLike(m) ? 0.0025 : 0; }
+function mx32TouchCombat(m, commit) {
+  if (!m) return;
+  m.mx32CommitT = Math.max(m.mx32CommitT || 0, commit || 4);
+  m.mx32LostT = 0; m.mx32OocT = 0;
+}
+function mx32Deaggro(m) {
+  if (!m || m.dead) return;
+  m.aggro = false;
+  m.mxReturn = true; // 行返出生點，唔回血（Boss／江湖人脫戰後先慢慢回）
+  m.mx32LostT = 0; m.mx32CommitT = 0; m.mx32OocT = 0;
+  m.dots = []; m.chargeState = 0; m.mxSwing = null; m.mxCast = null;
+  m.tx = m.homeX; m.ty = m.homeY; m.wait = 0;
+  if (typeof target !== "undefined" && target === m && !manualTarget) clearTarget();
+  addFloater(m.x, m.y - 110, "脫戰回位", "#cfc4ae", 17);
+}
+function mx32ResetMonster(m) {
+  // 轉換地圖先重置：回滿血、返出生點、清仇恨；已死嘅唔復活（重生計時照舊）
+  if (!m || m.dead || m.arena || m.duelist) return;
+  m.hp = m.maxHp; m.x = m.homeX; m.y = m.homeY; m.tx = m.homeX; m.ty = m.homeY;
+  m.aggro = false; m.mxReturn = false; m.dots = []; m.stun = 0; m.slow = 0;
+  m.chargeState = 0; m.mxSwing = null; m.mxCast = null;
+  m.mx32CommitT = 0; m.mx32LostT = 0; m.mx32OocT = 0;
+}
+function mx32ResetZone(list) { (list || []).forEach(mx32ResetMonster); }
 function monster(id, type, x, y, opts) {
   opts = opts || {};
   var base = MONSTER_TYPES[type] || MONSTER_TYPES.small;
@@ -1274,12 +1087,13 @@ function monster(id, type, x, y, opts) {
     hp: hp, maxHp: hp, atk: opts.atk || base.atk,
     exp: opts.exp != null ? opts.exp : base.exp,
     silverMin: opts.silverMin || base.silverMin, silverMax: opts.silverMax || base.silverMax,
-    aggroRange: opts.aggroRange || base.aggroRange, speed: opts.speed || base.speed,
+    aggroRange: mx31AggroScale(type, base, opts.aggroRange || base.aggroRange), speed: opts.speed || base.speed,
     trait: opts.trait || base.trait || null, elite: !!opts.elite,
     patrol: opts.patrol || null, guardX: opts.guardX, guardY: opts.guardY,
     skillPts: opts.skillPts || base.skill || 1,
     restore: opts.restore || 0, arena: !!opts.arena, stun: 0, slow: 0, dots: [],
     aggro: !!opts.aggro, dead: false, respawn: 0, atkCd: 0, flash: 0,
+    mx32CommitT: opts.aggro ? 8 : 0, mx32LostT: 0, mx32OocT: 0,
     chargeT: 0, chargeState: 0, castT: 0,
     phase: id * 1.3, moving: false, facing: "down", wait: id * 0.4, isTarget: false
   };
@@ -1467,7 +1281,7 @@ function renderChat() {
   els.chatBtn.textContent = last + (chatOpen ? " ▾" : " ▸");
   els.chatBox.innerHTML = chatLog.slice(-6).map(function (m) {
     return "<div>" + escapeHtml(m) + "</div>";
-  }).join("") + '<div class="dim">發言功能之後開放</div>';
+  }).join("") + '<div class="dim">世界／幫會／隊伍／私聊頻道，撳預設短句發言</div>';
 }
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, function (c) {
@@ -1601,9 +1415,26 @@ window.addEventListener("storage", function (e) {
 // ---------- fullscreen (M1, proven on device via single file) ----------
 var fsPending = false, fsTitleTried = false;
 function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function isDisplayFullscreen() {
+  // PWA display:fullscreen／iOS standalone 開啟已經全屏，唔使再撳、唔好重播；
+  // Android standalone 未必真全屏，仍可撳入全屏，所以唔計入去。
+  try {
+    return !!((window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches) ||
+      navigator.standalone);
+  } catch (e) { return false; }
+}
+function isImmersiveTitle() { return isFullscreen() || isDisplayFullscreen(); }
+function fsSupported() {
+  var el = document.documentElement;
+  return !!(el.requestFullscreen || el.webkitRequestFullscreen);
+}
 function updateFsBtn() {
-  var fs = isFullscreen();
+  // batch3b-19：全屏鍵只喺未全屏時出現。PWA display:fullscreen／iOS standalone
+  // 冇 document.fullscreenElement，舊版只睇 isFullscreen() 令全屏鍵喺 PWA 一直出現；
+  // 而家跟 isImmersiveTitle()（真全屏或 PWA 全屏）隱藏，退出全屏先再出現。
+  var fs = isImmersiveTitle();
   document.body.classList.toggle("fs", fs);
+  if (typeof updateTitleFsHint === "function") updateTitleFsHint();
   els.fsBtn.classList.toggle("hidden", fs || panelOpen || createOpen || deleteOpen || importOpen || !isLandscape() ||
     (screen === "title" && els.title.classList.contains("gate")));
 }
@@ -1622,8 +1453,8 @@ function fsBlockedToast() {
     ? "全屏俾外層頁面擋住咗。下載單檔 HTML 用 Chrome 開，就會真全屏。"
     : "呢個瀏覽器擋住咗全屏。試吓用 Chrome 開，或者加入主畫面再開。", 4600);
 }
-function goFullscreen() {
-  if (isFullscreen()) { lockLandscape(); updateFsBtn(); return Promise.resolve(true); }
+function goFullscreen(silent) {
+  if (isImmersiveTitle()) { lockLandscape(); updateFsBtn(); return Promise.resolve(true); }
   if (fsPending) return Promise.resolve(false);
   var el = document.documentElement, attempts = [];
   if (el.requestFullscreen) {
@@ -1631,7 +1462,7 @@ function goFullscreen() {
     attempts.push(function () { return el.requestFullscreen(); });
   }
   if (el.webkitRequestFullscreen) attempts.push(function () { return el.webkitRequestFullscreen(); });
-  if (!attempts.length) { fsBlockedToast(); updateFsBtn(); return Promise.resolve(false); }
+  if (!attempts.length) { if (!silent) fsBlockedToast(); updateFsBtn(); return Promise.resolve(false); }
   fsPending = true;
   var chain = Promise.reject(new Error("start"));
   attempts.forEach(function (attempt) {
@@ -1647,16 +1478,33 @@ function goFullscreen() {
   return chain.then(function () {
     fsPending = false; lockLandscape(); updateFsBtn(); layout(); return true;
   }).catch(function () {
-    fsPending = false; updateFsBtn(); fsBlockedToast(); return false;
+    fsPending = false; updateFsBtn(); if (!silent) fsBlockedToast(); return false;
   });
 }
-document.addEventListener("fullscreenchange", function () { updateFsBtn(); layout(); });
-document.addEventListener("webkitfullscreenchange", function () { updateFsBtn(); layout(); });
+function onFullscreenChange() {
+  // 入到全屏先正式由頭播（等緊全屏嗰次撳）；中途退出全屏，提示返嚟，
+  // 再撳會重新全屏＋由頭播，唔會播到一半先入全屏。
+  if (isImmersiveTitle() && typeof titleFsStartPending !== "undefined" &&
+      (titleFsStartPending || (titleAwaitFs && titlePhase === "gate"))) {
+    startTitleIntroFromHead();
+  } else if (!isFullscreen() && typeof titlePhase !== "undefined" && titlePhase === "gate") {
+    titleFsReplayed = false;
+  }
+  updateFsBtn(); layout();
+}
+document.addEventListener("fullscreenchange", onFullscreenChange);
+document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+try {
+  ["(display-mode: fullscreen)", "(display-mode: standalone)"].forEach(function (q) {
+    var mq = window.matchMedia(q);
+    if (mq && mq.addEventListener) mq.addEventListener("change", onFullscreenChange);
+  });
+} catch (e) {}
 els.fsBtn.addEventListener("click", function () { goFullscreen(); });
 els.title.addEventListener("pointerdown", function (e) {
-  if (els.title.classList.contains("gate")) return;
-  if (fsTitleTried || isFullscreen()) return;
   if (e.target && e.target.closest && e.target.closest("button")) return;
+  if (els.title.classList.contains("gate")) { titleFsWatchTap(); return; }
+  if (fsTitleTried || isImmersiveTitle()) return;
   fsTitleTried = true;
   goFullscreen();
 });
@@ -1675,14 +1523,20 @@ function renderTitle() {
     (lastKnownSavedAt ? " · 存檔 " + saveTimeText(lastKnownSavedAt) : "");
 }
 
-// ---------- 影片首頁（batch3b-10）：開場→待機循環，只顯示進入遊戲，撳入先出選單 ----------
-// 撳畫面其他位置唔會跳過／入遊戲；設定關動畫直接去待機循環+按鈕頁；
-// 減少動態就靜態尾格圖+按鈕頁；影片載入失敗 fallback 尾格圖，唔黑屏。
-var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-intro.mp4?v=2026.12.16-batch3b-13";
-var TITLE_IDLE_SRC = "assets/title-idle.mp4?v=2026.12.16-batch3b-13";
+// ---------- 影片首頁（batch3b-10，batch3b-14 三段啟動）----------
+// 首次／瀏覽器：直屏先提示橫放（rotate 層）→ 橫屏未全屏出「撳畫面全屏觀賞」
+// 停喺封面唔播 → 撳畫面任何位置入全屏鎖橫屏，先由頭播開場 → 播完待機循環，
+// 兩段都只顯示「進入遊戲」，撳入先出選單。PWA 已全屏橫屏直接播，唔重播。
+// 全屏俾擋／唔支援就照播開場唔卡死；設定關動畫／減少動態直接去選單頁；
+// 影片載入失敗 fallback 尾格圖，唔黑屏。
+var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-intro.mp4?v=2026.12.16-fx3-3";
+var TITLE_IDLE_SRC = "assets/title-idle.mp4?v=2026.12.16-fx3-3";
 var titlePhase = "pending"; // pending | gate | menu
 var titleVideoMode = "none"; // none | intro | idle | poster
 var titlePosterOnly = false, titleIdleFailed = false, titleIntroTimer = 0;
+var titleAwaitFs = false;      // 橫屏未全屏：停封面等撳一下全屏，先正式播
+var titleFsReplayed = false;   // 今輪已為全屏由頭播過，失敗重撳唔再重播
+var titleFsStartPending = false, titleFsStartTimer = 0;
 function titleIntroVideo() { return $("titleIntroVideo"); }
 function titleIdleVideo() { return $("titleIdleVideo"); }
 function setTitleLoad(text, show) {
@@ -1700,7 +1554,7 @@ function finishMxBoot() {
 }
 (function syncTitlePoster() {
   var bootImg = document.querySelector("#mxBoot img");
-  var poster = bootImg ? bootImg.getAttribute("src") : "assets/title-poster.jpg?v=2026.12.16-batch3b-13";
+  var poster = bootImg ? bootImg.getAttribute("src") : "assets/title-poster.jpg?v=2026.12.16-fx3-3";
   var img = $("titlePoster");
   if (img && !img.getAttribute("src") && poster) img.src = poster;
   [titleIntroVideo(), titleIdleVideo()].forEach(function (v) {
@@ -1711,6 +1565,15 @@ function setTitleGate(on) {
   els.title.classList.toggle("gate", on);
   els.title.classList.toggle("menu", !on);
   document.body.classList.toggle("mx-title-gate", on && screen === "title");
+  updateTitleFsHint();
+}
+function updateTitleFsHint() {
+  var show = screen === "title" && titlePhase === "gate" && !titlePosterOnly &&
+    fsSupported() && !isImmersiveTitle();
+  var hint = $("titleFsHint");
+  if (hint) hint.classList.toggle("off", !show);
+  var bootHint = $("mxBootFsHint");
+  if (bootHint && isImmersiveTitle()) bootHint.classList.remove("on");
 }
 function normalizeTitleSrc(src) {
   // 單檔／分拆打包會將 mp4 內嵌成 data:application/octet-stream，
@@ -1743,7 +1606,7 @@ function playTitleVideo(v) {
   if (p && p.catch) p.catch(function () {
     // autoplay 俾擋（省電／瀏覽器政策）：尾格圖墊底，隔一陣自動再試，
     // 用戶撳畫面任何位置亦會即刻再試（見下面 pointerdown），唔使等撳入選單。
-    if (screen === "title" && !titlePosterOnly) {
+    if (screen === "title" && !titlePosterOnly && !titleAwaitFs && !titleFsStartPending) {
       setTitleLoad(v.readyState >= 2 ? "撳畫面播放動畫" : "影片背景載入中…", true);
     }
     if (titlePlayRetries < 6 && screen === "title" && !titlePosterOnly) {
@@ -1758,6 +1621,7 @@ function pauseTitleVideos() {
   });
 }
 function showTitleIdle() {
+  titleAwaitFs = false;
   var intro = titleIntroVideo(), idle = titleIdleVideo();
   if (titlePosterOnly || titleIdleFailed) {
     titleVideoMode = "poster";
@@ -1783,6 +1647,13 @@ function showTitleIdle() {
 }
 function resumeTitleVideo() {
   if (titlePosterOnly || screen !== "title" || els.title.classList.contains("hidden")) return;
+  if (titleFsStartPending) { updateTitleFsHint(); return; }
+  if (titleAwaitFs) {
+    // 等撳全屏期間唔好偷播；但已入全屏又橫返屏（手動轉）就直接由頭播，唔好卡死。
+    if (isImmersiveTitle() && isLandscape()) startTitleIntroFromHead();
+    else updateTitleFsHint();
+    return;
+  }
   if (titleVideoMode === "intro") {
     var intro = titleIntroVideo();
     if (intro && intro.ended) showTitleIdle(); else playTitleVideo(intro);
@@ -1793,6 +1664,64 @@ function resumeTitleVideo() {
 function staggerTitleMenu() {
   var btns = els.title.querySelectorAll("#titleBtns .titleBtn:not(.hidden)");
   btns.forEach(function (b, i) { b.style.animationDelay = (i * 0.07) + "s"; });
+}
+function startTitleIntroFromHead() {
+  // 正式播開場：由頭播，播完轉待機循環，仍只顯示「進入遊戲」。
+  if (titleFsStartTimer) { clearTimeout(titleFsStartTimer); titleFsStartTimer = 0; }
+  titleFsStartPending = false;
+  if (screen !== "title" || titlePhase !== "gate" || titlePosterOnly) return;
+  if (!isLandscape()) { titleAwaitFs = true; updateTitleFsHint(); return; } // 轉返直屏：等橫返先提示全屏
+  titleAwaitFs = false;
+  titleFsReplayed = true;
+  titlePlayRetries = 0;
+  titleVideoMode = "intro";
+  var intro = titleIntroVideo(), idle = titleIdleVideo();
+  if (idle) { idle.classList.remove("on"); if (!idle.paused) { try { idle.pause(); } catch (e) {} } }
+  // 只預載開場片；待機循環等用戶有意撳進入遊戲（pointerdown/focus/hover）先載。
+  ensureTitleSrc(intro, TITLE_INTRO_SRC);
+  if (intro) {
+    try { intro.currentTime = 0; } catch (e) {}
+    if (intro.readyState >= 3) intro.classList.add("on");
+    else { intro.classList.remove("on"); setTitleLoad("影片背景載入中…", true); }
+    playTitleVideo(intro);
+  }
+  // 保底：開場片卡住／播唔完都轉待機循環，唔好停喺黑屏；真正播起會重計時。
+  if (titleIntroTimer) clearTimeout(titleIntroTimer);
+  titleIntroTimer = setTimeout(function () {
+    if (titleVideoMode === "intro") showTitleIdle();
+  }, 25000);
+  updateTitleFsHint();
+  updateFsBtn();
+}
+function titleFsWatchTap() {
+  // 橫屏開場期間撳畫面任何位置（進入遊戲掣除外）：即刻 requestFullscreen
+  // ＋鎖橫屏，入到全屏先由頭正式播；全屏俾擋就照由頭播，唔卡喺封面。
+  if (screen !== "title" || titlePhase !== "gate" || titlePosterOnly) return;
+  if (titleFsStartPending) { updateTitleFsHint(); return; }
+  if (isImmersiveTitle()) { // PWA 已全屏唔重播；等緊全屏嗰陣入到就由頭播
+    if (titleAwaitFs) startTitleIntroFromHead(); else updateTitleFsHint();
+    return;
+  }
+  window.__mxFsWatch = true;
+  if (!titleAwaitFs && titleFsReplayed) {
+    // 已為全屏由頭播過但入唔到全屏：再撳只重試全屏，唔好由頭播過。
+    goFullscreen(true).then(updateTitleFsHint, updateTitleFsHint);
+    lockLandscape();
+    return;
+  }
+  titleFsStartPending = true;
+  pauseTitleVideos();
+  setTitleLoad("進入全屏中…", true);
+  goFullscreen(true).then(function () {
+    if (titleFsStartPending) startTitleIntroFromHead();
+  }, function () {
+    if (titleFsStartPending) startTitleIntroFromHead();
+  });
+  lockLandscape();
+  // 全屏請求冇回音（瀏覽器擋／iframe）都唔好等：逾時照由頭播，提示保留可再撳。
+  titleFsStartTimer = setTimeout(function () {
+    if (titleFsStartPending) startTitleIntroFromHead();
+  }, 1400);
 }
 function maybeStartTitleIntro() {
   if (screen !== "title") return;
@@ -1824,24 +1753,35 @@ function maybeStartTitleIntro() {
     return;
   }
   titlePhase = "gate";
-  setTitleGate(true);
   titleVideoMode = "intro";
-  // 只預載開場片；待機循環等用戶有意撳進入遊戲（pointerdown/focus/hover）先載。
+  setTitleGate(true);
+  if (isImmersiveTitle() || !fsSupported()) {
+    // PWA 已全屏橫屏：直接正常啟動，開場由頭播，唔使撳、唔重播。
+    // 瀏覽器唔支援全屏 API（iPhone Safari）：照播，唔好卡喺封面等唔到嘅全屏。
+    startTitleIntroFromHead();
+    return;
+  }
+  // 瀏覽器橫屏未全屏：停喺封面＋「撳畫面全屏觀賞」，等撳一下先正式播。
+  // 開場片照背景預載，撳完入全屏即刻由頭播到。
+  titleAwaitFs = true;
+  titleFsReplayed = false;
   var intro = titleIntroVideo();
   ensureTitleSrc(intro, TITLE_INTRO_SRC);
   if (intro) {
-    if (intro.readyState >= 3) intro.classList.add("on");
-    else { intro.classList.remove("on"); setTitleLoad("影片背景載入中…", true); }
-    playTitleVideo(intro);
+    intro.classList.remove("on");
+    if (!intro.paused) { try { intro.pause(); } catch (e) {} }
+    try { intro.currentTime = 0; } catch (e) {}
   }
-  // 保底：開場片卡住／播唔完都轉待機循環，唔好停喺黑屏；真正播起會重計時。
-  titleIntroTimer = setTimeout(function () {
-    if (titleVideoMode === "intro") showTitleIdle();
-  }, 25000);
+  setTitleLoad("", false);
+  updateTitleFsHint();
+  updateFsBtn();
 }
 function enterTitleMenu() {
   if (titlePhase === "menu") { resumeTitleVideo(); return; }
   titlePhase = "menu";
+  titleAwaitFs = false;
+  titleFsStartPending = false;
+  if (titleFsStartTimer) { clearTimeout(titleFsStartTimer); titleFsStartTimer = 0; }
   if (titleIntroTimer) { clearTimeout(titleIntroTimer); titleIntroTimer = 0; }
   setTitleGate(false);
   staggerTitleMenu();
@@ -1852,9 +1792,11 @@ function enterTitleMenu() {
   $("titleEnterBtn").addEventListener(ev, preloadTitleIdle);
 });
 $("titleEnterBtn").addEventListener("click", function () {
+  // 撳進入遊戲照舊入選單（唔重播開場）；順手用呢個手勢入全屏鎖橫屏。
   preloadTitleIdle();
   ensureAudio(); sfx("click");
   enterTitleMenu();
+  if (!isImmersiveTitle()) { goFullscreen(true); lockLandscape(); }
 });
 (function bindTitleVideos() {
   var intro = titleIntroVideo(), idle = titleIdleVideo();
@@ -1867,7 +1809,7 @@ $("titleEnterBtn").addEventListener("click", function () {
         v.removeAttribute("src");
         v.src = src;
         try { v.load(); } catch (e) {}
-        if (titleVideoMode === mode) playTitleVideo(v);
+        if (titleVideoMode === mode && !titleAwaitFs && !titleFsStartPending) playTitleVideo(v);
         return;
       }
     }
@@ -1880,13 +1822,16 @@ $("titleEnterBtn").addEventListener("click", function () {
       if (titleVideoMode !== mode) return;
       v.classList.add("on"); // 載到同真正播起先由 poster 淡入
       setTitleLoad("", false);
+      updateTitleFsHint();
     });
     v.addEventListener("waiting", function () {
+      if (titleAwaitFs || titleFsStartPending) return; // 等全屏期間唔好彈載入提示遮住全屏提示
       if (titleVideoMode === mode && !v.classList.contains("on")) {
         setTitleLoad(mode === "idle" ? "待機畫面載入中…" : "影片背景載入中…", true);
       }
     });
     v.addEventListener("stalled", function () {
+      if (titleAwaitFs || titleFsStartPending) return;
       if (titleVideoMode === mode && !v.classList.contains("on")) {
         setTitleLoad("影片載入較耐，封面可先進入…", true);
       }
@@ -1894,7 +1839,11 @@ $("titleEnterBtn").addEventListener("click", function () {
   });
   if (intro) {
     intro.addEventListener("ended", function () {
-      if (titleVideoMode === "intro") showTitleIdle(); // 播完轉待機循環，仍只顯示進入遊戲
+      if (titleVideoMode === "intro") {
+        titleFsReplayed = false; // 播完未入全屏，再撳畫面可全屏由頭再睇
+        showTitleIdle(); // 播完轉待機循環，仍只顯示進入遊戲
+        updateTitleFsHint();
+      }
     });
     intro.addEventListener("playing", function () {
       titlePlayRetries = 0;
@@ -1906,13 +1855,14 @@ $("titleEnterBtn").addEventListener("click", function () {
       }, Math.max(3000, remain * 1000));
     });
     intro.addEventListener("canplay", function () {
-      if (titleVideoMode === "intro" && intro.paused && !intro.ended) playTitleVideo(intro);
+      if (titleVideoMode === "intro" && intro.paused && !intro.ended &&
+          !titleAwaitFs && !titleFsStartPending) playTitleVideo(intro);
     });
     intro.addEventListener("error", function () {
       intro.classList.remove("on");
       if (titleVideoMode === "intro") {
-        setTitleLoad("開場影片載入失敗，顯示封面", true);
-        retryOnce(intro, "intro", showTitleIdle);
+        if (!titleAwaitFs) setTitleLoad("開場影片載入失敗，顯示封面", true);
+        retryOnce(intro, "intro", function () { if (!titleAwaitFs) showTitleIdle(); });
       }
     });
   }
@@ -1929,8 +1879,8 @@ $("titleEnterBtn").addEventListener("click", function () {
       });
     });
   }
-  // 撳標題畫面任何位置（唔係掣）都再試播：手勢可以解除 autoplay 限制，
-  // 但唔會跳過動畫、唔會入遊戲。
+  // 撳標題畫面任何位置（唔係掣）：全屏流程由上面 titleFsWatchTap 處理；
+  // 呢度只喺已正式播緊時再試播（解除 autoplay 限制），唔跳過、唔入遊戲。
   els.title.addEventListener("pointerdown", function (e) {
     if (e.target && e.target.closest && e.target.closest("button")) return;
     titlePlayRetries = 0;
@@ -2306,6 +2256,7 @@ function applySettings() {
   $("swVibration").setAttribute("aria-checked", String(!!settings.vibration));
   $("swSound").setAttribute("aria-checked", String(!!settings.sound));
   if ($("swTitleAnim")) $("swTitleAnim").setAttribute("aria-checked", String(settings.titleAnim !== false));
+  if ($("swPortraitAnim")) $("swPortraitAnim").setAttribute("aria-checked", String(settings.portraitAnim !== false));
   if ($("swAutoNav")) $("swAutoNav").setAttribute("aria-checked", String(!!settings.autoNav));
   if ($("swAutoBattle")) $("swAutoBattle").setAttribute("aria-checked", String(!!settings.autoBattle));
   $("joySize").value = Math.round(settings.joystickSize * 100);
@@ -2332,7 +2283,13 @@ function applySettings() {
   layout();
 }
 function updateSettings(patch) {
+  var battleWas = !!settings.autoBattle;
   for (var k in patch) settings[k] = patch[k];
+  // social-2：邊度開自動打怪都即刻重置自檢；人手鎖定普通怪交俾自動接手，
+  // 頭目／江湖人仍然讓路（mxAutoBattleEnabled 入面把關）。
+  if (patch && patch.autoBattle != null && !!patch.autoBattle !== battleWas &&
+      typeof mxAutoBattleEnabled === "function")
+    mxAutoBattleEnabled(!!patch.autoBattle);
   applySettings();
   setTimeout(persist, 60);
 }
@@ -2348,6 +2305,7 @@ $("uiScale").addEventListener("input", function (e) { updateSettings({ uiScale: 
 $("joySize").addEventListener("input", function (e) { updateSettings({ joystickSize: Number(e.target.value) / 100 }); });
 $("skillOpacity").addEventListener("input", function (e) { updateSettings({ skillOpacity: Number(e.target.value) / 100 }); });
 if ($("swTitleAnim")) $("swTitleAnim").addEventListener("click", function () { updateSettings({ titleAnim: settings.titleAnim === false }); });
+if ($("swPortraitAnim")) $("swPortraitAnim").addEventListener("click", function () { updateSettings({ portraitAnim: settings.portraitAnim === false }); });
 $("qFull").addEventListener("click", function () { updateSettings({ quality: "full" }); });
 $("qSaver").addEventListener("click", function () { updateSettings({ quality: "saver" }); });
 
@@ -2700,7 +2658,7 @@ function equippedName(slot) {
 }
 function layerProgress(layer, exp) {
   if (layer <= 0) return { pct: 0, text: "0 層 · 未考演武" };
-  if (layer >= 5) return { pct: 100, text: "5 層 · 已滿" };
+  if (layer >= 10) return { pct: 100, text: "10 層 · 已滿" };
   var need = LAYER_EXP_NEED[layer];
   return { pct: Math.min(100, exp / need * 100), text: layer + " 層 · 熟練 " + exp + "/" + need };
 }
@@ -2864,10 +2822,10 @@ html += '<div class="pSec" style="color:var(--dim);font-size:calc(var(--u)*10.5p
     if (bagFilter === "all") {
       html += '<div class="pSec"><div class="pTitle">藥品／秘籍</div></div>';
     html += itemRow("藥", "#b03a2e", "金瘡藥 × " + char.potions,
-      "回復生命 " + POTION_HEAL + "（技能格三／Q；演武場禁用）",
+      "回復生命上限 18%（至少 " + POTION_HEAL + "；技能格三／Q；演武場禁用）",
       '<button class="useBtn" type="button" data-use="potion"' + (char.potions > 0 && zone !== "arena" ? "" : " disabled") + ">服用</button>");
     html += itemRow("氣", "#31556e", "回氣丹 × " + char.potionsMp,
-      "回復內力 " + MP_POTION_RESTORE + "（技能格四／E；演武場禁用）",
+      "回復內力上限 25%（至少 " + MP_POTION_RESTORE + "；技能格四／E；演武場禁用）",
       '<button class="useBtn" type="button" data-use="mpPotion"' + (char.potionsMp > 0 && zone !== "arena" ? "" : " disabled") + ">服用</button>");
     SKILL_DEFS.forEach(function (def) {
       var st = skillState(def.id);
@@ -3283,15 +3241,15 @@ if (m6Talk(npc)) return;
       openDialogue("里正周伯", "大呆呆打咗 " + Math.min(q.kills, 3) + "/3 隻。紫色嗰啲血厚，記得用旋風斬清小怪，怒劈華山暈住大嘅再補刀。",
         [{ label: "繼續去打", fn: closeDialogue }]);
     } else if (q.stage === 9) {
-      openDialogue("里正周伯", "三隻大呆呆都俾你收拾咗，商隊條路通晒。呢度 600 文、回氣丹三支，仲有技能點，攞去升被動啦。",
+      openDialogue("里正周伯", "三隻大呆呆都俾你收拾咗，商隊條路通晒。呢度 900 文、回氣丹三支，仲有技能點，攞去升被動啦。",
         [{ label: "交任務 · 領獎勵", fn: function () {
-            char.silver += 600;
+            char.silver += 900;
             char.potionsMp += 3;
             char.skillPoints += 30;
-            gainExp(200);
+            gainExp(450);
             setStage(10);
             sfx("quest");
-            pushChat("[任務] 第二章完成！得到 600 文、回氣丹 ×3、技能點 30。");
+            pushChat("[任務] 第二章完成！得到 900 文、回氣丹 ×3、技能點 30、經驗 450。");
             renderHud(); renderSkills();
             openDialogue("里正周伯", "之後懸賞榜日日有榜，野狼嶺亦開咗路。演武場仲有挑戰模式，考自己手勢就去搵秦教頭。",
               [{ label: "多謝里正", fn: closeDialogue }]);
@@ -3313,18 +3271,18 @@ if (m6Talk(npc)) return;
       openDialogue("里正周伯", hints[q.stage] || "西行小心啲。", [{ label: "知道啦", fn: closeDialogue }]);
     } else if (q.stage === 19) {
       openDialogue("里正周伯",
-        "好！黃虎除咗，蒙面人退咗，你仲學識開紅同收刀。呢度 2500 文、技能點 80，仲有本《吐納回元》送你——" +
+        "好！黃虎除咗，蒙面人退咗，你仲學識開紅同收刀。呢度 6000 文、技能點 80，仲有本《吐納回元》送你——" +
         "如果已經買咗就折現。惡名記得返城慢慢退，唔好變紅名俾捕快追。",
         [{ label: "交第三章 · 領獎勵", fn: function () {
-            char.silver += 2500;
+            char.silver += 6000;
             char.skillPoints += 80;
             var tuna = skillState("tuna");
             if (!tuna.manual) { tuna.manual = true; pushChat("[任務] 得到《吐納回元》秘籍（0 層，去考演武）。"); }
             else char.silver += 800;
-            gainExp(1200);
+            gainExp(5000);
             setStage(20);
             sfx("quest");
-            pushChat("[任務] 第三章完成！得到 2500 文、技能點 80。");
+            pushChat("[任務] 第三章完成！得到 6000 文、技能點 80、經驗 5000。");
             renderHud(); renderSkills();
             openDialogue("里正周伯", "之後就係你自己嘅江湖：六武器任揀、內功五行、懸賞榜日日有。想再勁啲，去西南鐵匠鋪搵老魯學打造，第四章等緊你。",
               [{ label: "多謝里正", fn: closeDialogue }]);
@@ -3350,3 +3308,1748 @@ if (m6Talk(npc)) return;
     { label: "告辭", fn: closeDialogue }
   ]);
 }
+function talkGuide(npc) {
+  var q = char.quest;
+  if (zone === "yumen") {
+    if (q.stage <= 12) {
+      var freeGear = { blade: "wood_sword", sword: "sword_wood", spear: "spear_wood",
+        fist: "fist_cloth", bow: "bow_basic", dart: "dart_basic" };
+      var opts = WEAPON_ORDER.map(function (wt) {
+        var gearId = freeGear[wt];
+        return { label: "揀" + WEAPON_TYPES[wt].name + "（免費試用）", fn: function () {
+          var oldGear = equippedGear(char, "weapon");
+          var oldName = oldGear ? gearDisplayName(oldGear) : null;
+          if (!char.gear.some(function (g) { return g.def === gearId; })) {
+            var g = makeGear(gearId); char.gear.push(g); char.equipped.weapon = g.uid;
+          } else {
+            var owned = char.gear.filter(function (g) { return g.def === gearId; })[0];
+            char.equipped.weapon = owned.uid;
+          }
+          char.quest.kills = 0;
+          setStage(13);
+          hudCache = ""; persist(); renderHud(); renderSkills();
+          pushChat("[任務] 第三章：已換" + WEAPON_TYPES[wt].name + "，技能頁一自動換招。" +
+            (oldName && oldGear.uid !== char.equipped.weapon
+              ? "舊武器《" + oldName + "》仲喺背包，開選單 → 背包撳「裝備」就換得返。" : "") +
+            "打倒沙蠍／刀客 3 隻。");
+          openDialogue("驛丞老馬",
+            "好，拎住把" + WEAPON_TYPES[wt].name + "。記住：換武器就換招式，技能頁一自動跟住；" +
+            (oldName && oldGear.uid !== char.equipped.weapon
+              ? "你之前把《" + oldName + "》冇唔見，仲喺背包，隨時開選單 → 背包撳「裝備」換返。" : "") +
+            "刀劍槍拳吃力量，弓暗器吃敏捷；用得多熟練升，傷害跟住升。去打 3 隻沙蠍或者刀客試手，安全區出面就係。",
+            [{ label: "去試手", fn: closeDialogue }]);
+        } };
+      });
+      opts.push({ label: "遲啲先", ghost: true, fn: closeDialogue });
+      openDialogue("驛丞老馬",
+        "里正叫你嚟？江湖冇職業，六種武器任揀：刀重、劍衡、槍長、拳快、弓暗器遠程。" +
+        "我送你一把基本武器試吓，六種任揀。換咗都唔會刪你舊武器，舊嗰把會留喺背包隨時換返。之後商店有得買更好嘅，秘籍食咗要考演武先放得出。",
+        opts);
+      return;
+    }
+    openDialogue("驛丞老馬", q.stage === 13
+      ? "沙蠍會衝鋒，見到頭上「!」就閃開；刀客識遠程，埋身打佢。打夠 3 隻就去月牙泉。"
+      : "玉門關風沙大。兵器商胡三有弓、暗器同內功秘籍，懸賞榜喺安全區東邊。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  if (zone === "mingsha") {
+    if (q.stage === 14) {
+      var st = skillState("jinzhong");
+      if (!st.manual) st.manual = true;
+      if (st.layer === 0) st.layer = 1;
+      syncLegacySkills(char);
+      setStage(15);
+      persist(); renderSkills();
+      pushChat("[任務] 阿月傳授《金鐘護體》1 層。撳技能頁切到第二頁，放一次試吓。");
+      openDialogue("守泉人阿月",
+        "月牙泉日頭有白鷺蘆葦精，夜晚換夜蝠月影狼，約三分鐘一輪。我傳你《金鐘護體》：護體上限加四成兼補滿，攻擊附金，金克木。" +
+        "切去技能頁二放一次俾我睇。其他內功——吐納、紅蓮火、雪燕水——商店有秘籍，食咗要考演武。",
+        [{ label: "試放金鐘護體", fn: closeDialogue }]);
+      return;
+    }
+    openDialogue("守泉人阿月", moonNight
+      ? "而家夜晚，夜蝠會衝鋒、月影狼血厚。泉邊安全區休息吓先。"
+      : "日頭蘆葦精識施法，企遠啲打或者暈住佢。藥材商蘇婆有火功秘籍。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  if (zone === "taer") {
+    openDialogue("知客僧慧明", q.stage === 16
+      ? "雪猿力大、傀儡施法、寒鴉遠程。塔爾寺開始有人開紅打江湖人——你未學開紅之前，唔好惹蒙面人。打夠 3 隻就去華清池。"
+      : "塔爾寺清淨地，安全區唔准動手。法器商有水功、金功秘籍。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  if (zone === "huaqing") {
+    openDialogue("行宮管事", q.stage === 17
+      ? "華清黃虎喺東邊溫泉一帶，頭目級：血厚、會衝鋒、殘血發狂。開金鐘、帶夠藥先去。打贏佢，小心有人埋伏。"
+      : q.stage === 18
+        ? "蒙面人未退！開紅先打得佢哋：選單 → 角色 → 開紅掣。打贏返蘭州向里正報喜。"
+        : "華清池溫泉養人，珍寶商玉娘有各武器頂級貨同第三招秘籍。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  openDialogue(npc.def.name, "江湖路遠，小心啲。", [{ label: "告辭", fn: closeDialogue }]);
+}
+function talkYanwu() {
+  var q = char.quest;
+  if (q.stage === 4) {
+    openDialogue("演武使秦教頭",
+      "學識旋風斬啦？好。記住江湖規矩：第一本書可以即買即用，但之後嘅招，食書只係 0 層，要入演武場考試先學得成。去沈掌櫃買《怒劈華山》（1000 文），食咗再嚟搵我登記。",
+      [{ label: "完成主線", fn: function () {
+          char.silver += 100;
+          char.potions += 2;
+          gainExp(60);
+          setStage(5);
+          sfx("quest");
+          pushChat("[任務] 第一條主線完成！");
+          renderHud();
+          openDialogue("演武使秦教頭", "呢 100 文同兩支金瘡藥攞去傍身。儲夠 1000 文就去買書，唔夠就接懸賞、打大呆呆同野狼。",
+            [{ label: "多謝教頭", fn: closeDialogue }]);
+        } }]);
+    return;
+  }
+  if (q.stage < 4) {
+    openDialogue("演武使秦教頭", "想考演武？先跟里正做完主線，買本《旋風斬》學識先。冇招式入場都係白打。",
+      [{ label: "知道啦", fn: closeDialogue }]);
+    return;
+  }
+  var record = "考試 " + char.exam.attempts + " 次" +
+    (char.exam.best ? "，最佳 " + formatTime(char.exam.best) : "") +
+    (char.exam.challengeWins ? "；挑戰勝場 " + char.exam.challengeWins + "，最佳 " + formatTime(char.exam.challengeBest) : "") + "。";
+  var pending = pendingExamSkills();
+  var opts = pending.map(function (def) {
+    var fee = examFeeFor(def.id);
+    var wrongWeapon = def.weapon !== "internal" && currentWeaponType(char) !== def.weapon;
+    return {
+      label: "考《" + def.name + "》" + (def.weapon === "internal" ? "（內功）" : "（" + WEAPON_TYPES[def.weapon].name + "招）") +
+        (fee === 0 ? " · 免費" : " · " + fee + " 文") + (wrongWeapon ? " · 要換" + WEAPON_TYPES[def.weapon].name : ""),
+      fn: function () { startExamForSkill(def.id); }
+    };
+  });
+   trueExamPending().forEach(function (wt) {
+var tdef = skillDef(TRUE_SKILL_OF[wt]);
+opts.push({ label: "考真招《真・" + tdef.name + "》（" + WEAPON_TYPES[wt].name + "）· 5000 文" +
+(currentWeaponType(char)!== wt? " · 要換" + WEAPON_TYPES[wt].name: ""),
+fn: function () { startTrueExam(wt);}});
+});
+opts.push({ label: "演武挑戰 · 免費（獎 500 文）", fn: function () { startExam(true);}});
+  opts.push({ label: "遲啲先", ghost: true, fn: closeDialogue });
+  openDialogue("演武使秦教頭",
+    (pending.length
+      ? "有 " + pending.length + " 本書等緊考：" + pending.map(function (d) { return "《" + d.name + "》"; }).join("、") +
+        "。規矩照舊：限時四波、唔准食藥、黑呆呆回滿。武器招要拎啱武器，內功唔限。"
+      : "冇書等考。買咗秘籍食咗係 0 層，返嚟搵我登記先放得出。想試身手就打挑戰模式。") + record,
+    opts);
+}
+function openBountyBoard(note) {
+  if (char.quest.stage === 7) {
+    setStage(8);
+    char.quest.kills = 0;
+    note = "里正叫你嚟睇榜？榜上三張任揀一張，接咗先計數。主線另外要打大呆呆 3 隻。";
+  }
+  var active = bountyDef(char.bounty.activeId);
+  var opts = [];
+  if (active && char.bounty.progress >= active.need) {
+    opts.push({ label: "交榜「" + active.name + "」· 領 " + active.silver + " 文", fn: handInBounty });
+  }
+  BOUNTY_DEFS.filter(function (b) {
+    return zone === "city" ? !b.zone : b.zone === zone;
+  }).forEach(function (b) {
+    var isActive = active && active.id === b.id;
+    opts.push({
+      label: (isActive ? "進行中 " : "接榜 ") + b.name + " " + b.lv + " · " +
+        (MAP_DEFS[b.zone || "wild"] ? MAP_DEFS[b.zone || "wild"].name : "") + " · " + b.silver + " 文／經驗 " +
+        b.exp + "／技能點 " + b.skill + "（有機會跌頭飾／飾物）",
+      disabled: !!active,
+      fn: function () { acceptBounty(b.id); }
+    });
+  });
+  if (active && char.bounty.progress < active.need) {
+    opts.push({ label: "放棄「" + active.name + "」", ghost: true, fn: function () {
+      char.bounty.activeId = null; char.bounty.progress = 0;
+      persist(); renderTracker();
+      openBountyBoard("已放棄懸賞，進度清零。可以再揀過。");
+    } });
+  }
+  opts.push({ label: "離開", ghost: true, fn: closeDialogue });
+  var text = (note ? note + " " : "") +
+    (active
+      ? "進行中：「" + active.name + "」" + active.desc + "（" + Math.min(char.bounty.progress, active.need) + "/" + active.need +
+        "），獎勵 " + active.silver + " 文、經驗 " + active.exp + "、技能點 " + active.skill + "。" +
+        (char.bounty.progress >= active.need ? "已經打夠，撳交榜領獎。" : "打夠返嚟交榜。")
+      : "呢度嘅榜任揀一張，完成交榜即刻可以再接，榜會刷新。邊個地圖嘅榜就去邊度打。");
+  openDialogue("懸賞榜", text, opts);
+}
+function acceptBounty(id) {
+  var b = bountyDef(id);
+  if (!b || char.bounty.activeId) return;
+  char.bounty.activeId = id;
+  char.bounty.progress = 0;
+  sfx("quest");
+  pushChat("[懸賞] 接咗「" + b.name + "」：" + b.desc + "。");
+  persist(); renderTracker();
+  openBountyBoard("接咗「" + b.name + "」。" + b.desc + "，目標喺" +
+    (MAP_DEFS[b.zone || "wild"] ? MAP_DEFS[b.zone || "wild"].name : "野外") +
+    "。獎勵 " + b.silver + " 文、經驗 " + b.exp + "、技能點 " + b.skill +
+    "，另有機會跌合等級頭飾／飾物。打夠返任何懸賞榜交榜。");
+}
+function handInBounty() {
+  var b = bountyDef(char.bounty.activeId);
+  if (!b || char.bounty.progress < b.need) return;
+  char.silver += b.silver;
+  char.skillPoints += b.skill;
+   var bountyLv = parseInt((b.lv.match(/\d+/) || ["1"])[0], 10);
+var bountyStone = bountyLv >= 18? "enh3": bountyLv >= 11? "enh2": "enh1";
+  addMat(bountyStone, 1);
+  var bountyStone2 = Math.random() < 0.35
+    ? COMBINE_STONE_IDS[Math.floor(Math.random() * COMBINE_STONE_IDS.length)] : null;
+  if (bountyStone2) addMat(bountyStone2, 1);
+  var bountyGear = null;
+  if (Math.random() < (b.need === 1 ? 0.6 : 0.25)) {
+    var bSlot = Math.random() < 0.5 ? "head" : "trinket";
+    bountyGear = mx15GiveGear(char, mx15GearForLevel(bSlot, Math.max(5, bountyLv)), 0) ||
+      mx15GiveGear(char, mx15GearForLevel(bSlot === "head" ? "trinket" : "head", Math.max(5, bountyLv)), 0);
+  }
+  char.bounty.completions[b.id] = (char.bounty.completions[b.id] || 0) + 1;
+  char.bounty.activeId = null;
+  char.bounty.progress = 0;
+  gainExp(b.exp);
+  sfx("coin");
+  pushChat("[懸賞] 「" + b.name + "」完成，得到 " + b.silver + " 文、經驗 " + b.exp + "、技能點 " + b.skill +
+    "、" + MAT_DEFS[bountyStone].name + " ×1" +
+    (bountyStone2 ? "、" + MAT_DEFS[bountyStone2].name + " ×1" : "") +
+    (bountyGear ? "、" + GEAR_DEFS[bountyGear.def].name + "（入背包）" : "") + "。");
+  if (bountyGear) showToast("懸賞獎勵：" + GEAR_DEFS[bountyGear.def].name + " 入咗背包", 3800);
+  persist(); renderHud(); renderTracker();
+  openBountyBoard("交榜完成，獎勵收好。榜已刷新，可以再接。");
+}
+function openShop(note) { openGenericShop("書籍商人沈掌櫃", note); }
+function buyManual() {
+  if (char.learnedWhirl) { openShop("你已經學識旋風斬啦。"); return; }
+  if (char.silver < MANUAL_PRICE) {
+    sfx("hurt");
+    openShop("銀兩唔夠，秘籍要 " + MANUAL_PRICE + " 文，你得 " + char.silver + " 文。唔使急：跟主線打 5 隻小呆呆向里正交任務有 300 文，夠買呢本書；之後打怪同懸賞都有銀兩。");
+    return;
+  }
+  char.silver -= MANUAL_PRICE;
+  var wst = skillState("whirl");
+  wst.manual = true; wst.layer = 1; wst.exp = 0;
+  syncLegacySkills(char);
+  if (char.quest.stage === 3) setStage(4);
+  sfx("level");
+  pushChat("[系統] 學識《旋風斬》1 層！出城撳技能格一就放得出。");
+  showToast("學識旋風斬 1 層！", 3200);
+  persist(); renderHud(); renderSkills();
+  openShop("好眼光！《旋風斬》即刻學識，出城撳右邊「旋」掣就放得出。");
+}
+function buyFuryManual() {
+  if (char.furyManual) { openShop("你已經食咗《怒劈華山》，去考演武啦。"); return; }
+  if (char.silver < FURY_PRICE) {
+    sfx("hurt");
+    openShop("銀兩唔夠，《怒劈華山》要 " + FURY_PRICE + " 文，你得 " + char.silver +
+      " 文。接懸賞、打大呆呆同野狼儲吓先。");
+    return;
+  }
+  char.silver -= FURY_PRICE;
+  var fst = skillState("fury");
+  fst.manual = true; fst.layer = 0; fst.exp = 0;
+  syncLegacySkills(char);
+  sfx("level");
+  pushChat("[系統] 食咗《怒劈華山》秘籍，而家 0 層：記得口訣，但放唔出。要去秦教頭考演武。");
+  showToast("《怒劈華山》0 層 · 去考演武", 3600);
+  persist(); renderHud(); renderSkills(); renderTracker();
+  openShop("書你食咗啦，不過講明：0 層放唔出，撳「怒」掣都只會提你去考試。去振威武館搵秦教頭登記演武。");
+}
+function buyPotion() {
+  if (char.silver < POTION_PRICE) {
+    sfx("hurt");
+    openShop("銀兩唔夠，金瘡藥要 " + POTION_PRICE + " 文。");
+    return;
+  }
+  char.silver -= POTION_PRICE;
+  char.potions++;
+  sfx("coin");
+  persist(); renderHud(); renderSkills();
+  openShop("金瘡藥一支，收好。打怪嗰陣撳技能格三或者 Q。演武場入面唔准食。");
+}
+function buyMpPotion() {
+  if (char.silver < MP_POTION_PRICE) {
+    sfx("hurt");
+    openShop("銀兩唔夠，回氣丹要 " + MP_POTION_PRICE + " 文。");
+    return;
+  }
+  char.silver -= MP_POTION_PRICE;
+  char.potionsMp++;
+  sfx("coin");
+  persist(); renderHud(); renderSkills();
+  openShop("回氣丹一支，收好。內力唔夠撳技能格四或者 E。演武場入面唔准食。");
+}
+function buyGear(defId) {
+  var def = GEAR_DEFS[defId];
+  if (!def || char.gear.some(function (g) { return g.def === defId; })) { openShop("呢件你已經有啦。"); return; }
+  if (char.gear.length >= 30) { openShop("背包裝備滿咗，先賣走啲唔用嘅。"); return; }
+  if (char.silver < def.price) {
+    sfx("hurt");
+    openShop("銀兩唔夠，" + def.name + "要 " + def.price + " 文，你得 " + char.silver + " 文。");
+    return;
+  }
+  var oldGear = equippedGear(char, def.slot);
+  char.silver -= def.price;
+  var g = makeGear(defId);
+  char.gear.push(g);
+  char.equipped[def.slot] = g.uid;
+  sfx("coin");
+  pushChat("[背包] 買咗" + def.name + "並即刻裝備（" + gearDesc(def) + "）。" +
+    (oldGear ? "舊裝備《" + gearDisplayName(oldGear) + "》仲喺背包，隨時換得返。" : ""));
+  hudCache = "";
+  persist(); renderHud(); renderSkills();
+  openShop(def.name + "買好，已經幫你裝備咗。" + gearDesc(def) + "。" +
+    (oldGear ? "舊裝備《" + gearDisplayName(oldGear) + "》仲喺背包，唔會唔見，開背包撳「裝備」就換得返。" : ""));
+}
+function sellAllUnequipped(confirmed) {
+  var sellable = char.gear.filter(function (g) { return char.equipped[GEAR_DEFS[g.def].slot] !== g.uid; });
+  if (!sellable.length) { openShop("冇未裝備裝備可賣。"); return; }
+  var total = sellable.reduce(function (sum, g) { return sum + gearSellValue(g); }, 0);
+  if (!confirmed) {
+    openDialogue("書籍商人沈掌櫃",
+      "真係賣走全部 " + sellable.length + " 件未裝備裝備？包括：" +
+      sellable.slice(0, 8).map(function (g) { return "《" + gearDisplayName(g) + "》"; }).join("、") +
+      (sellable.length > 8 ? " 等" : "") +
+      "。賣咗就冇得換返，合共 +" + total + " 文。",
+      [{ label: "確認賣走 " + sellable.length + " 件 · +" + total + " 文",
+         fn: function () { sellAllUnequipped(true); } },
+       { label: "唔賣，留返換武器", ghost: true, fn: function () { openShop("好，裝備留返喺背包。"); } }]);
+    return;
+  }
+  char.gear = char.gear.filter(function (g) { return char.equipped[GEAR_DEFS[g.def].slot] === g.uid; });
+  char.silver += total;
+  sfx("coin");
+  pushChat("[背包] 賣走 " + sellable.length + " 件未裝備裝備，得到 " + total + " 文。");
+  persist(); renderHud();
+  openShop("收好，賣裝備得 " + total + " 文。");
+}
+
+els.talkBtn.addEventListener("click", function () {
+  if (nearNpc) talkTo(nearNpc);
+});
+els.chatBtn.addEventListener("click", function () {
+  chatOpen = !chatOpen;
+  document.body.classList.toggle("chat-open", chatOpen);
+  els.chatBox.classList.toggle("hidden", !chatOpen);
+  els.chatBtn.setAttribute("aria-expanded", String(chatOpen));
+  els.chatBtn.setAttribute("aria-label", chatOpen ? "收起聊天" : "展開聊天");
+  renderChat();
+});
+
+// ---------- 演武場 ----------
+function startExam(challenge) {
+  if (!char || dead || zone === "arena") return;
+  if (!challenge) { startExamForSkill("fury"); return; }
+  var fee = 0;
+  if (char.silver < fee) {
+    sfx("hurt");
+    openDialogue("演武使秦教頭",
+      "考試費要 " + fee + " 文，你得 " + char.silver + " 文，唔夠。去接懸賞或者打大呆呆儲夠再嚟，唔好賒數。",
+      [{ label: "儲夠再嚟", fn: closeDialogue }]);
+    return;
+  }
+  char.silver -= fee;
+  char.exam.attempts++;
+  closeDialogue();
+  setPanel(false);
+  wildMonsters = monsters;
+  monsters = [];
+  zone = "arena";
+  player.x = 1200; player.y = 1000; player.facing = "up";
+  unstuckPlayer();
+  var d = derived(char);
+  char.hp = d.maxHp; char.shield = d.maxSh; char.mp = d.maxMp;
+  examState = {
+    challenge: !!challenge, skillId: null, wave: 0, totalWaves: 4,
+    timeLeft: challenge ? 120 : 150, elapsed: 0, finished: false, fee: fee
+  };
+  clearTarget(); autoAtk = false; sitting = false;
+  whirlCd = 0; furyCd = 0; portalCd = 2;
+  cam.snapped = false;
+  sfx("gong");
+  pushChat("[演武] " + (challenge ? "挑戰模式" : "考試") + "開始：限時 " +
+    formatTime(examState.timeLeft) + "，四波呆呆，唔准食藥。黑呆呆回滿，其他色回四成。");
+  spawnExamWave(1);
+  persist(); renderAll(); layout();
+}
+function spawnExamWave(wave) {
+  if (!examState) return;
+  examState.wave = wave;
+  var hard = examState.challenge;
+  var id = wave * 100;
+  var specs = [];
+  if (wave === 1) {
+    specs = [
+      ["small", "green", "綠呆呆", 820, 700], ["small", "green", "綠呆呆", 1580, 700],
+      ["small", "green", "綠呆呆", 980, 520], ["small", "green", "綠呆呆", 1420, 520]
+    ];
+  } else if (wave === 2) {
+    specs = [
+      ["small", "purple", "紫呆呆", 760, 640], ["small", "purple", "紫呆呆", 1640, 640],
+      ["small", "purple", "紫呆呆", 1200, 470], ["small", "black", "黑呆呆", 1200, 790]
+    ];
+  } else if (wave === 3) {
+    specs = [
+      ["big", "red", "紅大呆呆", 780, 600], ["big", "red", "紅大呆呆", 1620, 600],
+      ["small", "blue", "藍呆呆", 1020, 800], ["small", "blue", "藍呆呆", 1380, 800],
+      ["small", "black", "黑呆呆", 1200, 470]
+    ];
+  } else {
+    specs = [
+      ["big", "gold", "演武大呆呆", 1200, 580],
+      ["small", "purple", "紫呆呆", 820, 780], ["small", "purple", "紫呆呆", 1580, 780],
+      ["small", "black", "黑呆呆", 1200, 920]
+    ];
+  }
+  monsters = specs.map(function (sp) {
+    var big = sp[0] === "big";
+    var hp = sp[1] === "gold" ? 560 : big ? 300 : sp[1] === "black" ? 150 : sp[1] === "purple" ? 145 : sp[1] === "blue" ? 135 : 95;
+    var atk = sp[1] === "gold" ? 25 : big ? 20 : sp[1] === "purple" ? 13 : 11;
+    if (hard) { hp = Math.round(hp * 1.35); atk = Math.round(atk * 1.22); }
+     var examDef = examState.skillId? skillDef(examState.skillId): null;
+if (examState.trueWeapon) { hp = Math.round(hp * 3.4); atk = Math.round(atk * 2.1);}
+if (examDef) {
+      var tierMult = [0, 0.85, 1.05, 1.3, 1.62, 1.98][examDef.tier] || 1;
+      hp = Math.round(hp * tierMult);
+      atk = Math.round(atk * (0.9 + examDef.tier * 0.12));
+    }
+    return monster(id++, sp[0], sp[3], sp[4], {
+      name: sp[2], color: sp[1], big: big,
+       lv: examState.trueWeapon? 34: sp[1] === "gold"? 10: big? 8: 6,
+      hp: hp, atk: atk, exp: 0, arena: true, aggro: true,
+      restore: sp[1] === "black" ? 1 : 0.4,
+      speed: big ? 98 : 116, aggroRange: 9999
+    });
+  });
+  clearTarget();
+  sfx("gong");
+  showToast("演武第 " + wave + " 波" + (wave === 4 ? " · 演武大呆呆出場" : ""), 2600);
+  pushChat("[演武] 第 " + wave + "/" + examState.totalWaves + " 波開始。");
+  renderTracker(); renderTarget();
+}
+function checkExamWave() {
+  if (!examState || examState.finished || zone !== "arena") return;
+  if (monsters.some(function (m) { return !m.dead; })) { renderTracker(); return; }
+  if (examState.wave >= examState.totalWaves) {
+    finishExam(true, "clear");
+  } else {
+    spawnExamWave(examState.wave + 1);
+  }
+}
+function finishExam(passed, reason) {
+  if (!examState || examState.finished) return;
+  examState.finished = true;
+  examState.passed = !!passed;
+  var challenge = examState.challenge;
+  var elapsed = examState.elapsed;
+  var title, text;
+  autoAtk = false; sitting = false; clearTarget();
+  if (passed) {
+    if (challenge) {
+      char.silver += 500;
+      char.skillPoints += 25;
+      char.exam.challengeWins++;
+      if (!char.exam.challengeBest || elapsed < char.exam.challengeBest) char.exam.challengeBest = Math.round(elapsed);
+      title = "演武挑戰通過";
+      text = "四波全清，用時 " + formatTime(elapsed) + "。獎勵 500 文、技能點 25。" +
+        "最佳挑戰時間 " + formatTime(char.exam.challengeBest) + "。";
+      pushChat("[演武] 挑戰通過，用時 " + formatTime(elapsed) + "，得到 500 文、技能點 25。");
+    } else if (examState.trueWeapon) {
+var twt = examState.trueWeapon;
+var tdef2 = skillDef(TRUE_SKILL_OF[twt]);
+m7().trueSkills[twt] = true;
+m7().trueManuals[twt] = true;
+if (!char.exam.best || elapsed < char.exam.best) char.exam.best = Math.round(elapsed);
+title = "真招學成";
+text = "四波全清，用時 " + formatTime(elapsed) + "。《真・" + tdef2.name + "》學成：同一格，傷害 +45%、距離更遠、段數更多，層數照練。";
+pushChat("[真招] 《真・" + tdef2.name + "》學成！第五招已經係真招，同一格放得出。");
+} else {
+var sid = examState.skillId || "fury";
+      var sdef = skillDef(sid);
+      var st = skillState(sid);
+      st.layer = Math.max(1, st.layer);
+      syncLegacySkills(char);
+      char.exam.passed = true;
+      if (!char.exam.best || elapsed < char.exam.best) char.exam.best = Math.round(elapsed);
+      if (sid === "fury" && char.quest.stage === 5) char.quest.stage = 6;
+      title = "演武通過";
+      text = "四波全清，用時 " + formatTime(elapsed) + "。《" + sdef.name + "》正式學成，升為 1 層。" +
+        sdef.desc.replace(/要考演武。?$/, "") +
+        (sid === "fury" ? " 返去向里正周伯報喜啦。" : " 換啱武器，技能頁就放得出。");
+      pushChat("[演武] 考試通過！《" + sdef.name + "》1 層，用時 " + formatTime(elapsed) + "。");
+    }
+    sfx("level");
+  } else {
+    var reasonText = reason === "timeout" ? "時間到，未清晒四波。" :
+      reason === "death" ? "你喺場入面倒下咗。" :
+      reason === "abandon" ? "你離場棄權。" : "未通過。";
+    title = challenge ? "演武挑戰失敗" : "演武未通過";
+    text = reasonText + "用時 " + formatTime(elapsed) + "，打到第 " + examState.wave + " 波。" +
+      (challenge ? "挑戰唔收費，休息好再嚟。" :
+         examState.fee > 0? "今次考試費 " + examState.fee + " 文已扣。再考要再交 " +
+(examState.trueWeapon? 5000: examState.skillId? examFeeFor(examState.skillId): EXAM_RETRY_FEE) + " 文。":
+          "第一次考試免費。再考要交 " + (examState.skillId ? examFeeFor(examState.skillId) : EXAM_RETRY_FEE) + " 文。") +
+      "記住：黑呆呆回滿，其他色回四成；群攻清群，普攻補刀，唔好浪費內力。";
+    pushChat("[演武] " + title + "：" + reasonText);
+    sfx("die");
+  }
+  var d = derived(char);
+  if (passed || reason !== "death") {
+    char.hp = Math.max(char.hp, d.maxHp * 0.5);
+  } else {
+    char.hp = d.maxHp * 0.5;
+  }
+  char.shield = Math.max(char.shield, d.maxSh * 0.5);
+  char.mp = Math.max(char.mp, d.maxMp * 0.5);
+  $("examResultTitle").textContent = title;
+  $("examResultText").textContent = text;
+  persist(); renderAll(); layout();
+}
+function returnFromExam() {
+  if (wildMonsters) monsters = wildMonsters;
+  zoneMonsters.city = zoneMonsters.city || monsters;
+  wildMonsters = null;
+  examState = null;
+  zone = "city";
+  player.x = ARENA_EXIT.x; player.y = ARENA_EXIT.y; player.facing = "up";
+  unstuckPlayer();
+  dead = false; sitting = false; autoAtk = false;
+  clearTarget();
+  cam.snapped = false; portalCd = 1;
+  persist(); renderAll(); layout();
+  showToast("返到蘭州城 · 振威武館", 2400);
+}
+$("examReturnBtn").addEventListener("click", function () {
+  sfx("click");
+  returnFromExam();
+});
+
+// ---------- combat ----------
+function isJianghuPerson(m) {
+  return !!(m && !m.duelist && (m.hero || m.type === "jianghu" || m.behavior === "human"));
+}
+function canAutoSelect(m) { return !!(m && !m.dead && !isJianghuPerson(m)); }
+var manualTarget = false;
+function clearTarget() {
+  if (target) target.isTarget = false;
+  target = null; manualTarget = false;
+  renderTarget();
+}
+function lockTarget(m, manual) {
+  var keepManual = !!(m && m === target && manualTarget);
+  if (target) target.isTarget = false;
+  target = m; manualTarget = !!manual || keepManual;
+  if (m) m.isTarget = true;
+  renderTarget();
+}
+function nearestMonster(range) {
+  var best = null, bestD = range;
+  monsters.forEach(function (m) {
+    if (!canAutoSelect(m)) return; // 江湖人永不自動選擇，開紅後都要玩家自己點選
+    var d = Math.hypot(m.x - player.x, m.y - player.y);
+    if (d < bestD) { bestD = d; best = m; }
+  });
+  return best;
+}
+// 自動選怪優先：主線任務目標 > 懸賞目標 > 最近怪獸。江湖人永不入選（開紅都一樣，要自己點）。
+function questTargetTypes() {
+  var main = [];
+  if (!char) return { main: main, bounty: [] };
+  var st = char.quest.stage;
+  if (st < 20) {
+    main = { 1: ["small"], 8: ["big"], 13: ["scorpion", "bandit"],
+      16: ["snowape", "puppet", "crow"], 17: ["tiger"] }[st] || [];
+  } else if (typeof m7 === "function" && m7().ch6 >= 1 && m7().ch6 <= 15) {
+    main = { 2: ["mogaoyao", "feitian", "feitianpuppet"], 3: ["heijishizhe"],
+      5: ["muren", "luohan", "shandao_tiger"], 6: ["damoying"],
+      9: ["shiyuan", "yunhaiying", "fengchan"], 10: ["taishanjun"],
+      11: ["baima_puppet", "zhongloubat", "foguang"], 12: ["baimashenju"],
+      13: ["haichaoxie", "yugang", "zhenzhu"], 14: ["heijizhenshen"] }[m7().ch6] || [];
+  } else if (typeof m6 === "function") {
+    main = { 4: ["riverbandit", "carp"], 5: ["ghost"],
+      6: ["qinshibing", "qincaster", "qinbat"], 7: ["xingtian"],
+      8: ["longmenape", "longmenbandit", "waterdragon"], 9: ["dwarf"] }[m6().ch5] || [];
+  }
+  var b = bountyDef(char.bounty.activeId), bounty = [];
+  if (b && char.bounty.progress < b.need && b.type !== "hero" && b.type !== "jianghu")
+    bounty = [b.type];
+  return { main: main, bounty: bounty };
+}
+function questTargetRank(m) {
+  var q = questTargetTypes();
+  if (q.main.indexOf(m.type) >= 0) return 0;
+  if (q.bounty.indexOf(m.type) >= 0) return 1;
+  return 2;
+}
+// 由 (x,y) 揀：任務目標（questRange 內）優先，其次最近（nearRange 內）。
+// opts.ordinaryOnly = 自動戰鬥用，連頭目都唔揀（頭目人手打）。
+function pickAutoTargetFrom(x, y, questRange, nearRange, opts) {
+  opts = opts || {};
+  var best = null, bestRank = 3, bestD = Infinity;
+  monsters.forEach(function (m) {
+    if (!canAutoSelect(m)) return;
+    if (opts.ordinaryOnly && m.boss) return;
+    if (opts.filter && !opts.filter(m)) return;
+    var d = Math.hypot(m.x - x, m.y - y), rank = questTargetRank(m);
+    var limit = rank < 2 ? questRange : nearRange;
+    if (d > limit) return;
+    if (rank < bestRank || (rank === bestRank && d < bestD)) {
+      best = m; bestRank = rank; bestD = d;
+    }
+  });
+  return best;
+}
+function pickAutoTarget(questRange, nearRange, opts) {
+  return pickAutoTargetFrom(player.x, player.y, questRange, nearRange, opts);
+}
+function faceToward(x, y) {
+  var dx = x - player.x, dy = y - player.y;
+  player.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+  return Math.atan2(dy, dx);
+}
+function addFloater(x, y, text, color, size) {
+  if (!settings.damageNumbers) return;
+  floaters.push({ x: x + (Math.random() - 0.5) * 22, y: y, text: text, color: color,
+    life: 0, max: 0.95, size: size || 21 });
+}
+
+// ===== 招式特效 v2（batch3b-24 玩家六武器；batch3b-25 敵方預警＋隊友／合擊＋怪物命中同步）=====
+// 文法六形：bolt 直線彈／zone 掌風圈／circle 圓斬／beam 槍芒／shield 護體／dash 位移。
+// 白芯＋代表色光暈、內透外實、暗色描邊、友方十字記號、敵方紅色鋸齒邊（唔靠顏色分敵我）；
+// 傷害喺命中幀先判定，目標走開可落空；Boss／江湖人／頭目大招先出鋸齒預警（0.6–1 秒）先落傷害。
+// 數值平衡（經驗／金錢／傷害曲線／冷卻／內力）同存檔 key 全部唔郁。
+var MXFX_WEAPON = {
+  blade: { color: "#d63a2e", form: "circle" },  // 刀：硃砂紅 · 圓斬
+  sword: { color: "#35a7e8", form: "bolt" },    // 劍：劍氣藍 · 直線彈
+  spear: { color: "#f0a51c", form: "beam" },    // 槍：槍芒金 · 光束
+  fist:  { color: "#e07b24", form: "zone" },    // 拳：掌風橙 · 圈
+  bow:   { color: "#63b83a", form: "bolt" },    // 弓：獵弓綠 · 直線彈
+  dart:  { color: "#9a6ae0", form: "bolt" }     // 暗器：追魂紫 · 直線彈
+};
+var mxFxQueue = [], mxFxWindups = [], mxFxMissAt = 0;
+function mxFxSaver() { return settings.quality === "saver"; }
+function mxFxCap() { return mxFxSaver() ? 90 : 220; }
+function mxFxParticle(p) {
+  if (particles.length >= mxFxCap()) particles.splice(0, particles.length - mxFxCap() + 1);
+  particles.push(p);
+}
+function mxFxColor(def) {
+  if (def && def.weapon && MXFX_WEAPON[def.weapon]) return MXFX_WEAPON[def.weapon].color;
+  if (def && def.element && ELEMENTS[def.element]) return ELEMENTS[def.element].color;
+  return (def && def.color) || "#f2d16b";
+}
+function mxFxForm(def) {
+  switch (def.kind) {
+    case "aoe": return def.weapon === "fist" ? "zone" : "circle";
+    case "dash": return "dash";
+    case "volley": case "dot": case "slow": return "bolt";
+    case "buff": case "regen": return "shield";
+    case "multi": return def.weapon === "sword" ? "bolt" : "circle";
+    case "stun": return def.weapon === "spear" ? "beam" : (def.range > 220 ? "bolt" : "circle");
+    default: return "circle";
+  }
+}
+function mxFxWindupTime(def) {
+  var base = def.tier <= 1 ? 0.15 : def.tier === 2 ? 0.25 : 0.35;
+  var w = def.weapon && WEAPON_TYPES[def.weapon];
+  return Math.round(base * (w && w.wind ? w.wind : 1) * 1000) / 1000;
+}
+// ===== 攻擊節奏（普攻即時、技能前搖）＋ v3 六武器間隔 =====
+// 玩家普攻撳掣即揮、命中幀（0.09s）結算，唔加前搖；間隔即 v3 確認值逐武器固定。
+// 技能前搖分階（0.15/0.25/0.35）再乘武器前搖倍率。
+var MX_BASIC_BASE = { fist: 0.70, dart: 0.80, sword: 0.85, spear: 0.98, blade: 1.02, bow: 1.05 };
+function mxBasicInterval(wt, agi, comboIdx) {
+  return MX_BASIC_BASE[wt] || 0.85; // v3：間隔即確認值，逐武器固定
+}
+// 敵人普攻間隔（揮斬弧光即時出，0.14s 命中幀，唔加長前搖；大招鋸齒預警不變）
+// batch3b-31 再調慢：普通怪 1.85–2.05s／大怪 1.70–1.90s／狼 1.65–1.85s（約 +30%）
+// 頭目 Boss 1.35–1.50s／江湖人 1.30–1.45s（略慢）；遠程 2.2s／法系 2.7s
+function mxEnemyBasicRange(m) {
+  if (!m) return [1.85, 2.05];
+  if (m.boss) return [1.35, 1.50];
+  if (m.type === "jianghu" || m.type === "hero" || m.hero) return [1.30, 1.45];
+  if (m.type === "wolf") return [1.65, 1.85];
+  if (m.big) return [1.70, 1.90];
+  return [1.85, 2.05];
+}
+function mxEnemyShootInterval(m) {
+  if (m && m.boss) return 1.95;
+  if (m && (m.hero || m.type === "jianghu" || m.type === "hero")) return 2.0;
+  return m && m.behavior === "caster" ? 2.7 : 2.2;
+}
+function mxEnemyBasicInterval(m) {
+  var r = mxEnemyBasicRange(m);
+  return r[0] + Math.random() * (r[1] - r[0]);
+}
+// 隊友普攻同步拉長：1.25–1.55s（每四下招式前搖 0.25s 不變）；醫者近身還手 1.7s
+var MX_MATE_BASIC_RANGE = [1.25, 1.55];
+function mxMateBasicInterval() {
+  return MX_MATE_BASIC_RANGE[0] +
+    Math.random() * (MX_MATE_BASIC_RANGE[1] - MX_MATE_BASIC_RANGE[0]);
+}
+function mxPacingState() {
+  var agi = char ? char.stats.agi : 8;
+  var wt = char ? currentWeaponType(char) : "blade";
+  var r2 = function (n) { return Math.round(n * 100) / 100; };
+  var weapons = {};
+  WEAPON_ORDER.forEach(function (w) {
+    weapons[w] = { base: MX_BASIC_BASE[w], range: WEAPON_TYPES[w].range,
+      dmg: WEAPON_TYPES[w].dmg, wind: WEAPON_TYPES[w].wind,
+      interval: r2(mxBasicInterval(w, agi, 0)),
+      combo: [0, 1, 2].map(function (c) { return r2(mxBasicInterval(w, agi, c)); }),
+      capped: r2(mxBasicInterval(w, 9999, 0)) };
+  });
+  return { version: window.BUILD_VERSION, agi: agi, weapon: wt,
+    playerBasic: weapons[wt], weapons: weapons,
+    atkCd: r2(atkCd), combo: combo,
+    enemyBasic: { normal: mxEnemyBasicRange({}), big: mxEnemyBasicRange({ big: true }),
+      wolf: mxEnemyBasicRange({ type: "wolf" }), boss: mxEnemyBasicRange({ boss: true }),
+      jianghu: mxEnemyBasicRange({ type: "jianghu" }),
+      ranged: 2.2, caster: 2.7, guard: 1.5, swingHitDelay: 0.14 },
+    mateBasic: MX_MATE_BASIC_RANGE.slice(), mateHealPoke: 1.7,
+    skillWindups: [1, 2, 3].map(function (t) { return mxFxWindupTime({ tier: t, weapon: wt }); }),
+    windupByWeapon: (function () { var o = {}; WEAPON_ORDER.forEach(function (w) {
+      o[w] = [1, 2, 3].map(function (t) { return mxFxWindupTime({ tier: t, weapon: w }); }); }); return o; })() };
+}
+function mxFxDelay(t, fn) { mxFxQueue.push({ t: t, fn: fn }); }
+function mxFxStartWindup(def, angle, onRelease, opts) {
+  opts = opts || {};
+  var dur = opts.dur || mxFxWindupTime(def);
+  var ranged = def.weapon === "bow" || def.weapon === "dart" ||
+    def.kind === "volley" || def.kind === "dot" || def.kind === "slow";
+  var step = opts.step != null ? opts.step : (def.kind === "buff" || def.kind === "regen") ? 0 :
+    (ranged ? 10 : 16) + (def.tier >= 3 ? 10 : def.tier === 2 ? 5 : 0);
+  mxFxWindups.push({ t: 0, dur: dur, color: opts.color || mxFxColor(def),
+    form: opts.form || mxFxForm(def), angle: angle, tier: def.tier || 1,
+    step: step, moved: 0, spawn: 0, sid: opts.sid || def.id,
+    follow: opts.follow || null, hostile: !!opts.hostile });
+  mxFxDelay(dur, onRelease);
+}
+function mxFxMiss(x, y) {
+  var nowMs = performance.now();
+  if (nowMs - mxFxMissAt < 260) return;
+  mxFxMissAt = nowMs;
+  addFloater(x, y - 84, "落空", "#cfc4ae", 18);
+}
+function mxFxReleaseAt(x, y, form, color, angle, range, tx, ty, full, hostile) {
+  effects.push({ kind: "v2", form: form, color: color, x: x, y: y,
+    angle: angle, range: range || 120, tx: tx, ty: ty, full: !!full,
+    hostile: !!hostile, life: 0, max: form === "shield" ? 0.55 : 0.4 });
+}
+function mxFxRelease(form, color, angle, range, tx, ty, full) {
+  mxFxReleaseAt(player.x, player.y - 34, form, color, angle, range, tx, ty, full, false);
+}
+function mxFxImpact(m, color, big, opts) {
+  opts = opts || {};
+  effects.push({ kind: "v2", form: "impact", color: opts.fxTrue ? "#f2d16b" : (color || "#ffffff"),
+    x: m.x, y: m.y - 36, angle: 0, range: opts.fxTrue ? 88 : big ? 64 : 44,
+    layer: opts.fxLayer || 0, trueHit: !!opts.fxTrue, life: 0, max: 0.26 });
+  var n = (mxFxSaver() ? 3 : (big ? 10 : 6)) + Math.min(10, opts.fxLayer || 0) +
+    (opts.fxTrue ? (mxFxSaver() ? 6 : 16) : 0);
+  for (var i = 0; i < n; i++) {
+    var a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * (opts.fxTrue ? 260 : 150);
+    mxFxParticle({ x: m.x, y: m.y - 36, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+      life: 0, max: 0.38, kind: "burst",
+      color: opts.fxTrue ? (i % 2 ? "#c0392b" : "#f2d16b") : (color || "#f2d16b") });
+  }
+}
+function mxFxAim(x, y, m, speed) {
+  var dist = Math.hypot(m.x - x, (m.y - 36) - y);
+  var t = dist / Math.max(1, speed);
+  var vx = m.mxVx || 0, vy = m.mxVy || 0;
+  var cap = (m.speed || 120) * 1.25, vm = Math.hypot(vx, vy);
+  if (vm > cap) { vx = vx / vm * cap; vy = vy / vm * cap; }
+  return { x: m.x + vx * t * 0.85, y: (m.y - 36) + vy * t * 0.85 };
+}
+
+// ===== 招式特效 v3（fx3-1）：六武器技能形狀分化，判定形狀＝特效形狀，命中幀同步 =====
+// 劍 劍氣／劍陣圈／穿身；刀 旋風圓斬／重弧／三段旋；槍 直線槍芒／橫掃／衝刺貫穿；
+// 拳 近身爆發（連擊）／掌風圈；弓 三連箭／箭雨兩段／貫穿箭；暗器 五鏢齊發／扇形散射／十二鏢散射。
+// 四、五階係同形強化版。層數光環細微漸變；真技金紅雙環＋全屏閃光＋衝擊波＋大字＋大震屏。
+var MXFX3_SHAPES = {
+  cangsong: { shape: "boltLine", label: "劍氣", hits: 3, width: 64 },
+  yuemi: { shape: "zone", label: "劍陣圈", radius: 165 },
+  sanyan: { shape: "dashThrough", label: "穿身", hits: 5, firstPer: 0.62, extraPer: 0.62 },
+  liuxing: { shape: "boltLine", label: "劍氣連發", hits: 6, width: 64 },
+  tianwai: { shape: "dashThrough", label: "穿身", hits: 1, firstPer: 0.5, extraPer: 0.3 },
+  whirl: { shape: "spin", label: "旋風圓斬" },
+  fury: { shape: "fan", label: "重弧", half: 1.0 },
+  pojun: { shape: "spinDash", label: "三段旋", hits: 3, per: 0.4, radius: 155 },
+  duanlang: { shape: "spin", label: "旋風圓斬" },
+  kuanglong: { shape: "spinDash", label: "三段旋", hits: 3, per: 0.32, radius: 170 },
+  hengsao: { shape: "fan", label: "橫掃", half: 1.25 },
+  wulong: { shape: "fan", label: "橫掃", half: 1.05 },
+  fengchi: { shape: "dashPierce", label: "衝刺貫穿", hits: 3, firstPer: 0.34, extraPer: 0.22 },
+  dushe: { shape: "beamLine", label: "直線槍芒", width: 72 },
+  huima: { shape: "dashPierce", label: "衝刺貫穿", hits: 4, firstPer: 0.34, extraPer: 0.22 },
+  yeqiu: { shape: "combo", label: "近身爆發", hits: 4 },
+  chuanshaolin: { shape: "palmZone", label: "掌風圈", radius: 140, offset: 90 },
+  luohan: { shape: "palmZone", label: "掌風圈", radius: 155, offset: 60 },
+  fenjin: { shape: "combo", label: "六連擊", hits: 6, per: 0.24 },
+  xianglong: { shape: "palmZone", label: "掌風圈", radius: 200, offset: 70 },
+  chuanyun: { shape: "pierceArrow", label: "貫穿箭", hits: 1 },
+  lianzhu: { shape: "tripleArrow", label: "三連箭", hits: 3 },
+  baoyu: { shape: "rain", label: "箭雨兩段", radius: 165, waves: 2, perWave: 1.7 },
+  luori: { shape: "pierceArrow", label: "貫穿箭", hits: 2, spread: 0.09 },
+  yishe: { shape: "rain", label: "箭雨兩段", radius: 185, waves: 2, perWave: 2.4 },
+  qiyue: { shape: "darts", label: "五鏢齊發", hits: 5, per: 0.3, fanHalf: 0.34 },
+  yinan: { shape: "fanDash", label: "扇形散射", hits: 7, per: 0.28, fanHalf: 0.55 },
+  pohun: { shape: "darts", label: "五鏢齊發", hits: 5, per: 0.3, fanHalf: 0.3 },
+  mantian: { shape: "darts", label: "扇形散射", hits: 7, per: 0.55, fanHalf: 0.58 },
+  kongque: { shape: "darts", label: "十二鏢散射", hits: 12, per: 0.26, fanHalf: 0.62 }
+};
+function mxFx3Shape(def) { return def && MXFX3_SHAPES[def.id] || null; }
+function mxFx3AuraLayer() {
+  if (!char || !char.skills) return 0;
+  var wt = currentWeaponType(char), best = 0;
+  SKILL_DEFS.forEach(function (def) {
+    if (def.weapon !== wt) return;
+    var st = char.skills[def.id];
+    if (st && st.layer > best) best = st.layer;
+  });
+  return Math.min(10, best);
+}
+function mxFx3TrueActive() {
+  if (!char || !char.m7 || !char.m7.trueSkills) return false;
+  return !!char.m7.trueSkills[currentWeaponType(char)];
+}
+function mxFx3DrawAura(time) {
+  if (!char || dead) return;
+  var layer = mxFx3AuraLayer(), isTrue = mxFx3TrueActive();
+  if (layer <= 0 && !isTrue) return;
+  var wt = currentWeaponType(char);
+  var col = MXFX_WEAPON[wt] ? MXFX_WEAPON[wt].color : "#f2d16b";
+  ctx.save();
+  ctx.lineCap = "round";
+  if (layer > 0) {
+    // 層數細微：光環隨層數漸亮漸大，唔跳變；10 層加金邊
+    var r = 34 + layer * 1.7;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.16 + layer * 0.035;
+    ctx.lineWidth = 2 + layer * 0.22;
+    ctx.shadowColor = col; ctx.shadowBlur = 4 + layer * 1.1;
+    ctx.beginPath(); ctx.ellipse(player.x, player.y + 3, r, r * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
+    if (layer >= 10) {
+      ctx.strokeStyle = "#f2d16b"; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.8;
+      ctx.shadowColor = "#f2d16b"; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.ellipse(player.x, player.y + 3, r + 5, (r + 5) * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+  }
+  if (isTrue) {
+    // 真技明顯：金紅雙脈衝環＋環繞光點
+    var pu = 1 + Math.sin(time * 5.2) * 0.07;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "#c0392b"; ctx.globalAlpha = 0.9; ctx.lineWidth = 5;
+    ctx.shadowColor = "#c0392b"; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.ellipse(player.x, player.y + 3, 58 * pu, 21 * pu, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "#f2d16b"; ctx.globalAlpha = 0.95; ctx.lineWidth = 3.4;
+    ctx.shadowColor = "#f2d16b"; ctx.shadowBlur = 20;
+    ctx.beginPath(); ctx.ellipse(player.x, player.y + 3, 44 * pu, 16 * pu, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+    for (var i = 0; i < 3; i++) {
+      var a = time * 2.6 + i * Math.PI * 2 / 3;
+      ctx.fillStyle = i % 2 ? "#ff7a5a" : "#f2d16b"; ctx.globalAlpha = 0.95;
+      ctx.beginPath();
+      ctx.arc(player.x + Math.cos(a) * 52, player.y - 30 + Math.sin(a) * 30, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+var mxFx3AuraAcc = 0;
+function mxFx3AuraTick(dt) {
+  var layer = mxFx3AuraLayer();
+  if (layer <= 0 || dead || isSafeHere()) return;
+  mxFx3AuraAcc += dt * layer * (mxFxSaver() ? 0.7 : 1.5); // 粒子逐層微增
+  var col = MXFX_WEAPON[currentWeaponType(char)].color;
+  while (mxFx3AuraAcc >= 1) {
+    mxFx3AuraAcc -= 1;
+    var a = Math.random() * Math.PI * 2, r = 30 + layer * 1.7;
+    mxFxParticle({ x: player.x + Math.cos(a) * r, y: player.y + 2 + Math.sin(a) * r * 0.36,
+      vx: (Math.random() - 0.5) * 14, vy: -26 - Math.random() * 22,
+      life: 0, max: 0.75, kind: "charge", color: col });
+  }
+}
+function mxFx3TrueRelease(def) {
+  effects.push({ kind: "v2", form: "trueflash", color: "#f2d16b",
+    x: player.x, y: player.y - 34, angle: 0, range: 120, life: 0, max: 0.7, trueHit: true });
+  floaters.push({ x: player.x, y: player.y - 152, text: "真・" + def.name,
+    color: "#f2d16b", life: 0, max: 1.5, size: 42 });
+  if (settings.screenShake && typeof mx16Shake !== "undefined")
+    mx16Shake = Math.max(mx16Shake, 12);
+  if (settings.vibration && navigator.vibrate) navigator.vibrate(60);
+  for (var i = 0; i < (mxFxSaver() ? 10 : 26); i++) {
+    var a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 240;
+    mxFxParticle({ x: player.x, y: player.y - 36, vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp - 50, life: 0, max: 0.55, kind: "burst",
+      color: i % 2 ? "#c0392b" : "#f2d16b" });
+  }
+  sfx("gong");
+}
+function mxFx3Fx(form, color, angle, range, x, y, tx, ty, full, half, layer, isTrue) {
+  effects.push({ kind: "v2", form: form, color: color, x: x, y: y, angle: angle,
+    range: range || 120, tx: tx, ty: ty, full: !!full, half: half || null,
+    layer: layer || 0, trueHit: !!isTrue, life: 0,
+    max: form === "rain" ? 0.8 : form === "spin" ? 0.5 : 0.42 });
+}
+function mxFx3CanHit(o, main) {
+  return o && !o.dead && (!isJianghuPerson(o) || (o === main && char.pkMode));
+}
+function mxFx3Cast(c) {
+  var def = c.def, sh = mxFx3Shape(def);
+  if (!sh) return false;
+  var st = c.st, isTrue = c.isTrue, skillRange = c.skillRange;
+  var rawBase = c.d.atk * c.mult;
+  var opts = { element: def.element || activeElement(), dot: def.dot, slow: def.slow,
+    knock: def.knock, fxColor: c.fxColor, fxBig: def.tier >= 3,
+    fxTrue: isTrue, fxLayer: st.layer };
+  var extraHits = isTrue ? 2 : 0; // 真技段數 +2（疊層數傷害）
+  var m = c.m;
+  function eligible(main) {
+    return monsters.filter(function (o) { return mxFx3CanHit(o, main); });
+  }
+  function stunMain(main) {
+    if (def.kind === "stun" && main && !main.dead) {
+      main.stun = Math.max(main.stun || 0, 1.7 + st.layer * 0.18);
+      addFloater(main.x, main.y - 128, "暈眩", "#f2d16b", 23);
+      sfx("stun");
+    }
+  }
+  function hitList(list, raw, main) {
+    if (!list.length) { mxFxMiss(player.x, player.y); return; }
+    list.slice().forEach(function (o) {
+      damageMonster(o, raw * (0.92 + Math.random() * 0.16), false, opts);
+    });
+    if (main && list.indexOf(main) >= 0) stunMain(main);
+  }
+  function circleHits(cx, cy, r, main) {
+    return eligible(main).filter(function (o) {
+      return Math.hypot(o.x - cx, o.y - cy) <= r;
+    });
+  }
+  function lineHits(x, y, angle, len, width, main) {
+    return eligible(main).filter(function (o) {
+      return mxInLine(o.x, o.y, x, y, angle, len, width, 26);
+    });
+  }
+  function fanHits(angle, r, half, main) {
+    return eligible(main).filter(function (o) {
+      return Math.hypot(o.x - player.x, o.y - player.y) <= r &&
+        Math.abs(mxAngDiff(Math.atan2(o.y - player.y, o.x - player.x), angle)) <= half;
+    });
+  }
+  // 自身圓斬：唔使鎖定，附近有怪就放得出
+  if (sh.shape === "spin") {
+    if (!circleHits(player.x, player.y, skillRange, m).length) {
+      showToast("附近冇怪，唔好浪費內力。行埋啲怪先放。"); return true;
+    }
+    var spinAngle = m ? Math.atan2(m.y - player.y, m.x - player.x) : c.atkAngle;
+    c.beginWindup(spinAngle, function () {
+      mxFx3Fx("spin", c.fxColor, spinAngle, skillRange, player.x, player.y - 34,
+        null, null, true, null, st.layer, isTrue);
+      sfx("whirl");
+      if (settings.screenShake && def.tier >= 3 && typeof mx16Shake !== "undefined")
+        mx16Shake = Math.max(mx16Shake, 4);
+      mxFxDelay(0.09, function () {
+        hitList(circleHits(player.x, player.y, skillRange, m), rawBase, m);
+      });
+    });
+    return true;
+  }
+  if (!m) { showToast("附近冇目標，行近啲怪先放" + def.name + "。"); return true; }
+  var dist = Math.hypot(m.x - player.x, m.y - player.y);
+  if (dist > skillRange) {
+    lockTarget(m);
+    showToast("目標太遠，行近啲先打得中。已鎖定" + m.name + "。", 2600);
+    return true;
+  }
+  lockTarget(m);
+  var castAngle = Math.atan2(m.y - player.y, m.x - player.x);
+  faceToward(m.x, m.y);
+  c.beginWindup(castAngle, function () {
+    if (m.dead && sh.shape !== "rain" && sh.shape !== "zone") return;
+    var angle = Math.atan2(m.y - player.y, m.x - player.x);
+    atkAngle = angle; faceToward(m.x, m.y);
+    sfx(def.weapon === "bow" || def.weapon === "dart" ? "swing" : "fury");
+    if (settings.vibration && navigator.vibrate) navigator.vibrate(36);
+    var i, n;
+    if (sh.shape === "boltLine" || sh.shape === "beamLine") {
+      n = (sh.hits || 1) + (sh.shape === "boltLine" ? extraHits : 0);
+      for (i = 0; i < n; i++) (function (idx) {
+        mxFxDelay(idx * 0.1, function () {
+          if (m.dead) return;
+          var a2 = Math.atan2(m.y - player.y, m.x - player.x);
+          mxFx3Fx(sh.shape === "beamLine" ? "beam" : "bolt", c.fxColor, a2,
+            skillRange, player.x, player.y - 34,
+            player.x + Math.cos(a2) * skillRange,
+            player.y - 34 + Math.sin(a2) * skillRange, false, null, st.layer, isTrue);
+          mxFxDelay(0.07, function () {
+            hitList(lineHits(player.x, player.y, a2, skillRange, sh.width || 64, m),
+              rawBase, m);
+          });
+        });
+      })(i);
+    } else if (sh.shape === "fan") {
+      mxFx3Fx("circle", c.fxColor, angle, skillRange, player.x, player.y - 34,
+        null, null, false, sh.half, st.layer, isTrue);
+      if (settings.screenShake && def.tier >= 3 && typeof mx16Shake !== "undefined")
+        mx16Shake = Math.max(mx16Shake, 4);
+      mxFxDelay(0.09, function () {
+        hitList(fanHits(angle, skillRange, sh.half, m), rawBase, m);
+      });
+    } else if (sh.shape === "zone" || sh.shape === "palmZone") {
+      var cx = sh.shape === "zone" ? m.x : player.x + Math.cos(angle) * (sh.offset || 70);
+      var cy = sh.shape === "zone" ? m.y : player.y + Math.sin(angle) * (sh.offset || 70);
+      var zr = sh.radius + (isTrue ? 35 : 0);
+      mxFx3Fx("zone", c.fxColor, angle, zr, cx, cy - 34, null, null, true,
+        null, st.layer, isTrue);
+      mxFxDelay(0.12, function () { hitList(circleHits(cx, cy, zr, m), rawBase, m); });
+    } else if (sh.shape === "combo") {
+      n = sh.hits + extraHits;
+      for (i = 0; i < n; i++) (function (idx) {
+        mxFxDelay(idx * 0.09, function () {
+          if (m.dead) return;
+          var a2 = Math.atan2(m.y - player.y, m.x - player.x);
+          mxFx3Fx("circle", c.fxColor, a2, 104, player.x, player.y - 34,
+            m.x, m.y - 36, false, 1.0, st.layer, isTrue);
+          if (Math.hypot(m.x - player.x, m.y - player.y) <= skillRange + 44) {
+            damageMonster(m, rawBase * (sh.per || 1) * (0.9 + Math.random() * 0.2), false, opts);
+            if (idx === n - 1) stunMain(m);
+          } else mxFxMiss(m.x, m.y);
+        });
+      })(i);
+    } else if (sh.shape === "dashThrough" || sh.shape === "dashPierce") {
+      var fromX = player.x, fromY = player.y;
+      var len = Math.hypot(m.x - player.x, m.y - player.y) || 1;
+      var dashLen = Math.min(skillRange + 76, len + 76);
+      moveWithSlide(player, Math.cos(angle) * dashLen, Math.sin(angle) * dashLen, 12, zone);
+      effects.push({ kind: "v2", form: "dash", color: c.fxColor, x: fromX, y: fromY - 34,
+        angle: angle, range: dashLen, tx: player.x, ty: player.y - 34,
+        layer: st.layer, trueHit: isTrue, life: 0, max: 0.36 });
+      hitList(lineHits(fromX, fromY, angle, dashLen, 82, m),
+        rawBase * (sh.firstPer || 0.62), m);
+      n = Math.max(0, sh.hits - 1) + extraHits;
+      for (i = 0; i < n; i++) (function (idx) {
+        mxFxDelay(0.1 + idx * 0.09, function () {
+          if (m.dead) return;
+          var a2 = Math.atan2(m.y - player.y, m.x - player.x);
+          mxFx3Fx(sh.shape === "dashPierce" ? "beam" : "bolt", c.fxColor, a2,
+            Math.min(skillRange, 220), player.x, player.y - 34, m.x, m.y - 36,
+            false, null, st.layer, isTrue);
+          if (Math.hypot(m.x - player.x, m.y - player.y) <= skillRange + 60)
+            damageMonster(m, rawBase * (sh.extraPer || 0.62) * (0.9 + Math.random() * 0.2), false, opts);
+          else mxFxMiss(m.x, m.y);
+        });
+      })(i);
+      if (settings.screenShake && def.tier >= 3 && typeof mx16Shake !== "undefined")
+        mx16Shake = Math.max(mx16Shake, 5);
+    } else if (sh.shape === "spinDash" || sh.shape === "fanDash") {
+      var dlen = Math.hypot(m.x - player.x, m.y - player.y) || 1;
+      var stop = Math.max(0, dlen - (sh.shape === "fanDash" ? 100 : 62));
+      var fx0 = player.x, fy0 = player.y;
+      moveWithSlide(player, Math.cos(angle) * stop, Math.sin(angle) * stop, 12, zone);
+      effects.push({ kind: "v2", form: "dash", color: c.fxColor, x: fx0, y: fy0 - 34,
+        angle: angle, range: stop, tx: player.x, ty: player.y - 34,
+        layer: st.layer, trueHit: isTrue, life: 0, max: 0.34 });
+      if (sh.shape === "spinDash") {
+        n = sh.hits + extraHits;
+        for (i = 0; i < n; i++) (function (idx) {
+          mxFxDelay(idx * 0.22, function () {
+            var r = sh.radius + idx * 12 + (isTrue ? 20 : 0);
+            mxFx3Fx("spin", c.fxColor, angle, r, player.x, player.y - 34,
+              null, null, true, null, st.layer, isTrue);
+            mxFxDelay(0.08, function () {
+              hitList(circleHits(player.x, player.y, r, m), rawBase * sh.per, m);
+            });
+          });
+        })(i);
+      } else {
+        mxFx3Fx("circle", c.fxColor, angle, skillRange * 0.8, player.x, player.y - 34,
+          null, null, false, sh.fanHalf, st.layer, isTrue);
+        mxFx3Darts(c, sh, m, angle, rawBase, opts, extraHits);
+      }
+    } else if (sh.shape === "darts") {
+      mxFx3Fx("circle", c.fxColor, angle, skillRange * 0.85, player.x, player.y - 34,
+        null, null, false, sh.fanHalf, st.layer, isTrue);
+      mxFx3Darts(c, sh, m, angle, rawBase, opts, extraHits);
+    } else if (sh.shape === "pierceArrow" || sh.shape === "tripleArrow") {
+      n = sh.hits + extraHits;
+      for (i = 0; i < n; i++) (function (idx) {
+        mxFxDelay(idx * 0.13, function () {
+          if (m.dead) return;
+          var speed = 760;
+          var off = sh.shape === "pierceArrow" && n > 1 ?
+            (idx - (n - 1) / 2) * (sh.spread || 0.08) : (idx - (n - 1) / 2) * 0.045;
+          var aim = mxFxAim(player.x, player.y - 36, m, speed);
+          var a2 = Math.atan2(aim.y - (player.y - 36), aim.x - player.x) + off;
+          var reach = sh.shape === "pierceArrow" ? skillRange + 40 :
+            Math.hypot(m.x - player.x, m.y - player.y) + 30;
+          spawnProjectile(player.x, player.y - 36, m,
+            rawBase * (0.92 + Math.random() * 0.16),
+            { element: opts.element, dot: def.dot, slow: def.slow,
+              color: c.fxColor, fxColor: c.fxColor, fxBig: def.tier >= 3,
+              fxTrue: isTrue, fxLayer: st.layer,
+              pierce: sh.shape === "pierceArrow",
+              straight: true, speed: speed,
+              aimX: player.x + Math.cos(a2) * reach,
+              aimY: player.y - 36 + Math.sin(a2) * reach });
+        });
+      })(i);
+    } else if (sh.shape === "rain") {
+      var rcx = m.x, rcy = m.y, rr = sh.radius + (isTrue ? 30 : 0);
+      mxFx3Fx("rain", c.fxColor, angle, rr, rcx, rcy - 34, null, null, true,
+        null, st.layer, isTrue);
+      var waves = sh.waves + (isTrue ? 1 : 0); // 箭雨兩段；真技多一段
+      for (i = 0; i < waves; i++) (function (idx) {
+        mxFxDelay(0.28 + idx * 0.3, function () {
+          var list = eligible(m).filter(function (o) {
+            var dx = (o.x - rcx) / rr, dy = (o.y - rcy) / (rr * 0.62);
+            return dx * dx + dy * dy <= 1;
+          });
+          hitList(list, rawBase * sh.perWave, m);
+        });
+      })(i);
+    }
+  });
+  return true;
+}
+function mxFx3Darts(c, sh, m, angle, rawBase, opts, extraHits) {
+  var def = c.def, n = sh.hits + extraHits;
+  for (var i = 0; i < n; i++) (function (idx) {
+    mxFxDelay(idx * 0.045, function () {
+      if (m.dead) return;
+      var off = n > 1 ? (idx / (n - 1) - 0.5) * 2 * sh.fanHalf : 0;
+      var a2 = angle + off, speed = 800;
+      spawnProjectile(player.x, player.y - 36, m,
+        rawBase * sh.per * (0.92 + Math.random() * 0.16),
+        { element: opts.element, dot: def.dot, slow: def.slow,
+          stun: def.kind === "stun" ? 1.7 + c.st.layer * 0.18 : 0,
+          color: c.fxColor, fxColor: c.fxColor, fxBig: def.tier >= 3,
+          fxTrue: c.isTrue, fxLayer: c.st.layer,
+          straight: true, speed: speed,
+          aimX: player.x + Math.cos(a2) * (c.skillRange + 30),
+          aimY: player.y - 36 + Math.sin(a2) * (c.skillRange + 30) });
+    });
+  })(i);
+}
+window.__mxFx3 = {
+  state: function () {
+    var weapons = {}, shapes = {};
+    WEAPON_ORDER.forEach(function (w) {
+      weapons[w] = { range: WEAPON_TYPES[w].range, interval: mxBasicInterval(w, 0, 0),
+        dmg: WEAPON_TYPES[w].dmg, wind: WEAPON_TYPES[w].wind,
+        windups: [1, 2, 3].map(function (t) { return mxFxWindupTime({ tier: t, weapon: w }); }) };
+    });
+    SKILL_DEFS.forEach(function (def) {
+      var sh = mxFx3Shape(def);
+      if (sh) shapes[def.id] = { weapon: def.weapon, tier: def.tier,
+        shape: sh.shape, label: sh.label };
+    });
+    return { version: window.BUILD_VERSION, weapons: weapons, shapes: shapes,
+      layerMult: [0, 1, 5, 10].map(function (l) { return Math.round(layerDamageMult(l) * 1000) / 1000; }),
+      layerCap: 10, trueMult: 1.45, auraLayer: mxFx3AuraLayer(),
+      trueActive: mxFx3TrueActive() };
+  }
+};
+
+function mxFxTick(dt) {
+  if (!char || screen !== "game") return;
+  // 怪速度追蹤（俾直線彈道少少預判，唔係追蹤）
+  monsters.forEach(function (m) {
+    if (m.mxPx == null) { m.mxPx = m.x; m.mxPy = m.y; m.mxVx = 0; m.mxVy = 0; }
+    else if (dt > 0) {
+      m.mxVx = m.mxVx * 0.6 + ((m.x - m.mxPx) / dt) * 0.4;
+      m.mxVy = m.mxVy * 0.6 + ((m.y - m.mxPy) / dt) * 0.4;
+      m.mxPx = m.x; m.mxPy = m.y;
+    }
+    if (m.mxLeanT > 0) m.mxLeanT -= dt;
+  });
+  if (mxPlayerLeanT > 0) mxPlayerLeanT -= dt;
+  if (dead) { mxTele.length = 0; return; }
+  if (panelOpen || dlgOpen) return; // 前搖／判定喺面板期間暫停，唔會隔住面板打中
+  mxFx3AuraTick(dt);
+  mxTeleTick(dt);
+  mxEnemySkillTick(dt);
+  for (var i = mxFxQueue.length - 1; i >= 0; i--) {
+    mxFxQueue[i].t -= dt;
+    if (mxFxQueue[i].t <= 0) { var job = mxFxQueue.splice(i, 1)[0]; job.fn(); }
+  }
+  for (var wi = mxFxWindups.length - 1; wi >= 0; wi--) {
+    var w = mxFxWindups[wi];
+    w.t += dt;
+    var k = Math.min(1, w.t / w.dur);
+    var want = w.step * (1 - (1 - k) * (1 - k)); // 踏前一步，ease-out（只玩家自己行，隊友／敵人企定蓄力）
+    var delta = want - w.moved;
+    if (delta > 0 && !w.follow) {
+      moveWithSlide(player, Math.cos(w.angle) * delta, Math.sin(w.angle) * delta, 12, zone);
+      w.moved = want;
+    }
+    var wpx = w.follow ? w.follow.x : player.x, wpy = w.follow ? w.follow.y : player.y;
+    w.spawn -= dt;
+    if (w.spawn <= 0 && k < 1) {
+      w.spawn = mxFxSaver() ? 0.055 : 0.028;
+      var a = Math.random() * Math.PI * 2, rad = 58 + Math.random() * 26;
+      var remain = Math.max(0.06, w.dur - w.t);
+      var sp = Math.min(430, rad / remain);
+      mxFxParticle({ x: wpx + Math.cos(a) * rad, y: wpy - 34 + Math.sin(a) * rad * 0.8,
+        vx: -Math.cos(a) * sp, vy: -Math.sin(a) * sp * 0.8,
+        life: 0, max: remain + 0.04, kind: "charge", color: w.color });
+    }
+    if (w.t >= w.dur) mxFxWindups.splice(wi, 1);
+  }
+  if (particles.length > mxFxCap()) particles.splice(0, particles.length - mxFxCap());
+}
+// 輕後仰：命中時成隻怪向後仰一仰（連同 damageMonster 嘅閃白／擊退同步）
+var mxFxOrigDrawMonster = drawMonster;
+drawMonster = function (ctx2, m, time) {
+  if (m.mxLeanT > 0) {
+    var k = Math.sin(Math.min(1, m.mxLeanT / 0.22) * Math.PI);
+    var dirx = Math.cos(m.mxLeanAng || 0);
+    ctx2.save();
+    ctx2.translate(m.x + dirx * 7 * k, m.y);
+    ctx2.rotate(dirx * 0.06 * k);
+    ctx2.translate(-m.x, -m.y);
+    mxFxOrigDrawMonster(ctx2, m, time);
+    ctx2.restore();
+  } else mxFxOrigDrawMonster(ctx2, m, time);
+};
+function mxFxCross(x, y, s, color, alpha) {
+  ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - s, y); ctx.lineTo(x + s, y);
+  ctx.moveTo(x, y - s); ctx.lineTo(x, y + s);
+  ctx.stroke(); ctx.globalAlpha = 1;
+}
+function mxFxSawRing(x, y, r, teeth, depth, color, alpha, lw) {
+  ctx.save();
+  ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = lw; ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (var i = 0; i <= teeth * 2; i++) {
+    var a = i / (teeth * 2) * Math.PI * 2;
+    var rr = i % 2 ? r - depth : r;
+    var px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+  ctx.restore();
+}
+function mxFxDrawWindups() {
+  mxFxWindups.forEach(function (w) {
+    var k = Math.min(1, w.t / w.dur);
+    var r = 82 - 34 * k;
+    var wx = w.follow ? w.follow.x : player.x, wy = w.follow ? w.follow.y : player.y;
+    ctx.save();
+    ctx.translate(wx, wy - 34);
+    ctx.scale(1, 0.72);
+    ctx.strokeStyle = "rgba(43,33,24," + (0.55 + 0.4 * k) + ")"; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = w.color; ctx.globalAlpha = 0.55 + 0.45 * k; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
+    ctx.strokeStyle = "#ffffff"; ctx.globalAlpha = 0.35 + 0.55 * k; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(0, 0, r - 5, 0, Math.PI * 2); ctx.stroke();
+    if (w.tier >= 3) {
+      ctx.strokeStyle = w.color; ctx.globalAlpha = 0.5; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, r + 13, w.t * 5, w.t * 5 + Math.PI * 1.3); ctx.stroke();
+    }
+    ctx.restore();
+    if (w.hostile) mxFxSawRing(wx, wy - 34, r + 9, 18, 11, "#e5484d", 0.55 + 0.45 * k, 3.4);
+    else mxFxCross(wx, wy - 34 - r * 0.72, 6, "#ffffff", 0.5 + 0.5 * k);
+  });
+  mxTeleDraw();
+}
+function mxFxDrawEffect(ef, t) {
+  var a = 1 - t, col = ef.color;
+  var lwMul = 1 + (ef.layer || 0) * 0.014 + (ef.trueHit ? 0.35 : 0); // 層數細微加寬，真技明顯加粗
+  ctx.save();
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  if (ef.form === "circle" || ef.form === "zone") {
+    var ground = ef.form === "zone";
+    var cy = ground ? ef.y + 34 : ef.y;
+    var r = ef.range * (0.72 + 0.34 * t);
+    ctx.translate(ef.x, cy); // 唔壓扁：輪廓＝實際判定範圍
+    if (!ef.full) ctx.rotate(ef.angle);
+    // 內透：半透明填色（精確命中輪廓）
+    ctx.fillStyle = col; ctx.globalAlpha = 0.24 * a;
+    ctx.beginPath();
+    if (ef.full) ctx.arc(0, 0, r, 0, Math.PI * 2);
+    else { ctx.moveTo(0, 0); ctx.arc(0, 0, r, -(ef.half || 1.15), ef.half || 1.15); ctx.closePath(); }
+    ctx.fill();
+    // 外實：暗描邊＋代表色邊＋白芯邊
+    var passes = [[11, "rgba(43,33,24,0.85)", 1], [7, col, 1], [2.4, "#ffffff", 0.95]];
+    for (var pi = 0; pi < passes.length; pi++) {
+      
+      ctx.strokeStyle = passes[pi][1]; ctx.lineWidth = passes[pi][0] * lwMul;
+      ctx.globalAlpha = passes[pi][2] * a;
+      ctx.beginPath();
+      if (ef.full) ctx.arc(0, 0, r, 0, Math.PI * 2);
+      else ctx.arc(0, 0, r, -(ef.half || 1.15) + t * 0.5, (ef.half || 1.15) + t * 0.5);
+      ctx.stroke();
+    }
+    if (ef.trueHit) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "#c0392b"; ctx.globalAlpha = 0.85 * a; ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      if (ef.full) ctx.arc(0, 0, r + 9, 0, Math.PI * 2);
+      else ctx.arc(0, 0, r + 9, -(ef.half || 1.15), ef.half || 1.15);
+      ctx.stroke();
+      ctx.strokeStyle = "#f2d16b"; ctx.globalAlpha = 0.9 * a; ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      if (ef.full) ctx.arc(0, 0, r + 16, 0, Math.PI * 2);
+      else ctx.arc(0, 0, r + 16, -(ef.half || 1.15), ef.half || 1.15);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // 友方十字記號／敵方鋸齒邊（唔靠顏色分敵我）
+    if (ef.hostile) {
+      if (ef.full) mxFxSawRing(ef.x, cy, r, 22, 13, "#e5484d", 0.9 * a, 3.6);
+      else {
+        ctx.save(); ctx.strokeStyle = "#e5484d"; ctx.globalAlpha = 0.9 * a;
+        ctx.lineWidth = 3.4; ctx.lineJoin = "round"; ctx.beginPath();
+        for (var ti = 0; ti <= 24; ti++) {
+          var ta = ef.angle - 1.15 + ti / 24 * 2.3;
+          var tr = ti % 2 ? r - 13 : r;
+          var tpx = ef.x + Math.cos(ta) * tr, tpy = cy + Math.sin(ta) * tr;
+          if (ti === 0) ctx.moveTo(tpx, tpy); else ctx.lineTo(tpx, tpy);
+        }
+        ctx.stroke(); ctx.restore();
+      }
+    } else if (ef.full) {
+      var ry = r;
+      mxFxCross(ef.x - r, cy, 7, "#ffffff", 0.85 * a);
+      mxFxCross(ef.x + r, cy, 7, "#ffffff", 0.85 * a);
+      mxFxCross(ef.x, cy - ry, 7, "#ffffff", 0.85 * a);
+      mxFxCross(ef.x, cy + ry, 7, "#ffffff", 0.85 * a);
+    } else {
+      mxFxCross(ef.x + Math.cos(ef.angle) * r, cy + Math.sin(ef.angle) * r,
+        7, "#ffffff", 0.85 * a);
+    }
+    return;
+  }
+  if (ef.form === "beam" || ef.form === "dash" || ef.form === "bolt") {
+    var ex = ef.tx != null ? ef.tx : ef.x + Math.cos(ef.angle) * ef.range;
+    var ey = ef.ty != null ? ef.ty : ef.y + Math.sin(ef.angle) * ef.range;
+    if (ef.form === "bolt") { ex = ef.x + (ex - ef.x) * 0.82; ey = ef.y + (ey - ef.y) * 0.82; }
+    var wMul = ef.form === "beam" ? 1 : ef.form === "dash" ? 0.8 : 0.5;
+    var lines = [[28 * wMul, "rgba(43,33,24,0.8)", 1], [19 * wMul, col, 1], [7 * wMul, "#ffffff", 0.95]];
+    for (var li = 0; li < lines.length; li++) {
+      
+      ctx.strokeStyle = lines[li][1]; ctx.lineWidth = Math.max(1.6, lines[li][0] * lwMul * (1 - t * 0.55));
+      ctx.globalAlpha = lines[li][2] * a;
+      ctx.beginPath(); ctx.moveTo(ef.x, ef.y); ctx.lineTo(ex, ey); ctx.stroke();
+    }
+    if (ef.form === "dash") { // 殘影
+      ctx.fillStyle = col;
+      for (var gi = 1; gi <= 3; gi++) {
+        ctx.globalAlpha = 0.28 * a;
+        ctx.beginPath();
+        ctx.ellipse(ef.x + (ex - ef.x) * gi / 4, ef.y + 30 + (ey - ef.y) * gi / 4,
+          20, 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+  if (ef.form === "shield") {
+    ctx.translate(ef.x, ef.y + 30);
+    var sr = 52 + 14 * t;
+    ctx.fillStyle = col; ctx.globalAlpha = 0.14 * a;
+    ctx.beginPath(); ctx.ellipse(0, -26, sr, sr * 1.12, 0, Math.PI, Math.PI * 2); ctx.fill();
+    var sp2 = [[8, "rgba(43,33,24,0.7)", 1], [5, col, 0.95], [2, "#ffffff", 0.9]];
+    for (var si = 0; si < sp2.length; si++) {
+      
+      ctx.strokeStyle = sp2[si][1]; ctx.lineWidth = sp2[si][0]; ctx.globalAlpha = sp2[si][2] * a;
+      ctx.beginPath(); ctx.ellipse(0, -26, sr, sr * 1.12, 0, Math.PI * 0.95, Math.PI * 2.05); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, 2, sr, sr * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+    mxFxCross(ef.x, ef.y - 30 - sr * 1.12, 7, "#ffffff", 0.9 * a);
+    return;
+  }
+  if (ef.form === "spin") {
+    var sr2 = ef.range * (0.78 + 0.28 * t), cy2 = ef.y + 34;
+    ctx.translate(ef.x, cy2);
+    ctx.fillStyle = col; ctx.globalAlpha = 0.13 * a;
+    ctx.beginPath(); ctx.arc(0, 0, sr2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(43,33,24,0.8)"; ctx.lineWidth = 8 * lwMul; ctx.globalAlpha = a;
+    ctx.beginPath(); ctx.arc(0, 0, sr2, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalCompositeOperation = "lighter";
+    for (var spi = 0; spi < 3; spi++) {
+      var sa = t * 9 + spi * Math.PI * 2 / 3;
+      ctx.strokeStyle = col; ctx.lineWidth = 11 * lwMul; ctx.globalAlpha = 0.55 * a;
+      ctx.beginPath(); ctx.arc(0, 0, sr2 - 6, sa, sa + 1.9); ctx.stroke();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4 * lwMul; ctx.globalAlpha = 0.9 * a;
+      ctx.beginPath(); ctx.arc(0, 0, sr2 - 6, sa + 0.25, sa + 1.9); ctx.stroke();
+    }
+    if (ef.trueHit) {
+      ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 4.5; ctx.globalAlpha = 0.85 * a;
+      ctx.beginPath(); ctx.arc(0, 0, sr2 + 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#f2d16b"; ctx.lineWidth = 2.6; ctx.globalAlpha = 0.9 * a;
+      ctx.beginPath(); ctx.arc(0, 0, sr2 + 16, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+    mxFxCross(ef.x - sr2, cy2, 7, "#ffffff", 0.85 * a);
+    mxFxCross(ef.x + sr2, cy2, 7, "#ffffff", 0.85 * a);
+    mxFxCross(ef.x, cy2 - sr2, 7, "#ffffff", 0.85 * a);
+    mxFxCross(ef.x, cy2 + sr2, 7, "#ffffff", 0.85 * a);
+    return;
+  }
+  if (ef.form === "rain") {
+    var rr2 = ef.range, rcy2 = ef.y + 34;
+    ctx.translate(ef.x, rcy2);
+    ctx.fillStyle = col; ctx.globalAlpha = 0.16 * a;
+    ctx.beginPath(); ctx.ellipse(0, 0, rr2, rr2 * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(43,33,24,0.8)"; ctx.lineWidth = 7 * lwMul; ctx.globalAlpha = a;
+    ctx.beginPath(); ctx.ellipse(0, 0, rr2, rr2 * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = col; ctx.lineWidth = 3.4 * lwMul; ctx.globalAlpha = 0.9 * a;
+    ctx.beginPath(); ctx.ellipse(0, 0, rr2, rr2 * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+    for (var rai = 0; rai < 22; rai++) {
+      var rx = ((rai * 67) % 200 - 100) / 100 * rr2 * 0.92;
+      var ry = -190 + ((t * 340 + rai * 53) % 300);
+      if (ry > rr2 * 0.62) continue;
+      ctx.strokeStyle = rai % 3 ? "#ffffff" : col;
+      ctx.lineWidth = 3 * lwMul; ctx.globalAlpha = 0.85 * a;
+      ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 13, ry + 38); ctx.stroke();
+    }
+    if (ef.trueHit) {
+      ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 4.5; ctx.globalAlpha = 0.85 * a;
+      ctx.beginPath(); ctx.ellipse(0, 0, rr2 + 10, (rr2 + 10) * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#f2d16b"; ctx.lineWidth = 2.6; ctx.globalAlpha = 0.9 * a;
+      ctx.beginPath(); ctx.ellipse(0, 0, rr2 + 18, (rr2 + 18) * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+    mxFxCross(ef.x, rcy2 - rr2 * 0.62, 7, "#ffffff", 0.85 * a);
+    mxFxCross(ef.x, rcy2 + rr2 * 0.62, 7, "#ffffff", 0.85 * a);
+    return;
+  }
+  if (ef.form === "trueflash") {
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = "#fff3c9"; ctx.globalAlpha = (1 - t) * 0.42;
+    ctx.fillRect(ef.x - 1500, ef.y - 1000, 3000, 2000); // 全屏閃光
+    ctx.globalAlpha = 1;
+    var wr = 60 + t * 420;
+    ctx.strokeStyle = "#f2d16b"; ctx.lineWidth = 8; ctx.globalAlpha = 0.9 * a;
+    ctx.shadowColor = "#c0392b"; ctx.shadowBlur = 26;
+    ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 34, wr, wr * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 5; ctx.globalAlpha = 0.85 * a;
+    ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 34, wr * 0.74, wr * 0.31, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+    return;
+  }
+  // impact：命中衝擊環
+  ctx.translate(ef.x, ef.y);
+  var ir = ef.range * (0.35 + 0.85 * t);
+  var ip = [[8, "rgba(43,33,24,0.8)", 1], [5.5, col, 1], [2.2, "#ffffff", 0.95]];
+  for (var ii = 0; ii < ip.length; ii++) {
+    
+    ctx.strokeStyle = ip[ii][1]; ctx.lineWidth = ip[ii][0]; ctx.globalAlpha = ip[ii][2] * a;
+    ctx.beginPath(); ctx.arc(0, 0, ir, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ===== batch3b-25：敵方鋸齒預警（Boss／江湖人／頭目大招）=====
+// 預警輪廓＝實際判定範圍：circle 圈／fan 扇形／line 直線，0.6–1 秒後先落傷害，行開可閃。
+// 友方十字、敵方鋸齒，唔靠顏色都分到敵我。傷害數值沿用原本大招倍率，唔改平衡。
+var mxTele = [], mxPlayerLeanT = 0, mxPlayerLeanAng = 0;
+function mxAngDiff(a, b) {
+  var d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+function mxInLine(px, py, x, y, angle, len, width, back) {
+  var dx = px - x, dy = py - y;
+  var proj = dx * Math.cos(angle) + dy * Math.sin(angle);
+  var perp = -dx * Math.sin(angle) + dy * Math.cos(angle);
+  return proj >= -(back || 0) && proj <= len && Math.abs(perp) <= width / 2;
+}
+function mxTeleContains(t, px, py) {
+  if (t.shape === "circle") return Math.hypot(px - t.x, py - t.y) <= t.r;
+  if (t.shape === "fan") {
+    return Math.hypot(px - t.x, py - t.y) <= t.r &&
+      Math.abs(mxAngDiff(Math.atan2(py - t.y, px - t.x), t.angle)) <= t.half;
+  }
+  return mxInLine(px, py, t.x, t.y, t.angle, t.len, t.width, 30);
+}
+function mxTeleAdd(t) {
+  t.t = t.dur; t.zone = zone;
+  mxTele.push(t);
+  if (t.src && !t.src.dead) {
+    mxFxStartWindup({ tier: 3, weapon: t.weapon || "blade", kind: "aoe" },
+      t.angle || 0, function () {},
+      { dur: t.dur, follow: t.src, hostile: true, step: 0,
+        color: "#e5484d", form: "circle", sid: "enemy-tele" });
+  }
+  if (t.label) addFloater(t.src ? t.src.x : t.x, (t.src ? t.src.y : t.y) - 128,
+    t.label, "#ffb36b", 21);
+  sfx("gong");
+  return t;
+}
+function mxTeleResolve(t) {
+  var cx = t.shape === "circle" ? t.x :
+    t.x + Math.cos(t.angle) * (t.shape === "line" ? t.len / 2 : t.r * 0.55);
+  var cy = t.shape === "circle" ? t.y :
+    t.y + Math.sin(t.angle) * (t.shape === "line" ? t.len / 2 : t.r * 0.55);
+  if (t.shape === "line") {
+    mxFxReleaseAt(t.x, t.y - 30, "beam", "#e5484d", t.angle, t.len,
+      t.x + Math.cos(t.angle) * t.len, t.y - 30 + Math.sin(t.angle) * t.len, false, true);
+  } else {
+    mxFxReleaseAt(t.shape === "fan" ? t.x : t.x,
+      (t.shape === "fan" ? t.y - 30 : t.y), t.shape === "fan" ? "circle" : "zone",
+      "#e5484d", t.angle || 0, t.r, null, null, t.shape === "circle", true);
+  }
+  var hit = !dead && !isSafeHere() && mxTeleContains(t, player.x, player.y);
+  if (hit) {
+    damagePlayer(t.raw, { fromX: t.src ? t.src.x : cx, fromY: t.src ? t.src.y : cy,
+      lv: t.src ? t.src.lv : null, color: "#e5484d", big: true, knock: 16 });
+    if (t.trait && typeof mx17TraitHit === "function" && t.src) mx17TraitHit(t.src);
+    addFloater(player.x, player.y - 124, (t.hitLabel || "大招命中！"), "#ff7a5a", 24);
+    if (settings.screenShake && typeof mx16Shake !== "undefined")
+      mx16Shake = Math.max(mx16Shake, 9);
+  } else if (!dead && Math.hypot(player.x - cx, player.y - cy) < (t.r || t.len || 200) + 160) {
+    addFloater(cx, cy - 56, "避開咗", "#8fe388", 19);
+  }
+  sfx("hit");
+}
+function mxTeleTick(dt) {
+  for (var i = mxTele.length - 1; i >= 0; i--) {
+    var t = mxTele[i];
+    if (t.zone !== zone || (t.src && t.src.dead)) { mxTele.splice(i, 1); continue; }
+    t.t -= dt;
+    if (t.t <= 0) { mxTele.splice(i, 1); mxTeleResolve(t); }
+  }
+}
+function mxTelePath(t) {
+  ctx.beginPath();
+  if (t.shape === "circle") {
+    var teeth = 26;
+    for (var i = 0; i <= teeth * 2; i++) {
+      var a = i / (teeth * 2) * Math.PI * 2;
+      var rr = i % 2 ? t.r - 15 : t.r;
+      var px = t.x + Math.cos(a) * rr, py = t.y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else if (t.shape === "fan") {
+    ctx.moveTo(t.x, t.y);
+    var steps = 26;
+    for (var j = 0; j <= steps; j++) {
+      var fa = t.angle - t.half + j / steps * t.half * 2;
+      var fr = j % 2 ? t.r - 15 : t.r;
+      ctx.lineTo(t.x + Math.cos(fa) * fr, t.y + Math.sin(fa) * fr);
+    }
+    ctx.closePath();
+  } else {
+    var ux = Math.cos(t.angle), uy = Math.sin(t.angle);
+    var vx = -uy, vy = ux, hw = t.width / 2, seg = 14;
+    for (var k2 = 0; k2 <= seg; k2++) {
+      var along = -30 + (t.len + 30) * k2 / seg;
+      var inset = k2 % 2 ? 13 : 0;
+      var lx = t.x + ux * along + vx * (hw - inset);
+      var ly = t.y + uy * along + vy * (hw - inset);
+      if (k2 === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+    }
+    for (var k3 = seg; k3 >= 0; k3--) {
+      var along2 = -30 + (t.len + 30) * k3 / seg;
+      var inset2 = k3 % 2 ? 13 : 0;
+      ctx.lineTo(t.x + ux * along2 - vx * (hw - inset2),
+        t.y + uy * along2 - vy * (hw - inset2));
+    }
+    ctx.closePath();
+  }
+}
+function mxTeleDrawOne(t) {
+  var k = 1 - Math.max(0, t.t) / t.dur; // 0→1 倒數填充
+  ctx.save();
+  ctx.lineJoin = "round";
+  mxTelePath(t);
+  ctx.fillStyle = "rgba(229,72,77," + (0.16 + 0.22 * k) + ")";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(43,33,24,0.85)"; ctx.lineWidth = 7; ctx.stroke();
+  mxTelePath(t);
+  ctx.strokeStyle = "#e5484d"; ctx.lineWidth = 3.6; ctx.stroke();
+  // 倒數填充：由中心向外填滿，填滿一刻落傷害
+  ctx.save();
+  mxTelePath(t); ctx.clip();
+  ctx.fillStyle = "rgba(255,90,60," + (0.28 * k) + ")";
+  if (t.shape === "circle") {
+    ctx.beginPath(); ctx.arc(t.x, t.y, t.r * k, 0, Math.PI * 2); ctx.fill();
+  } else if (t.shape === "line") {
+    var ux = Math.cos(t.angle), uy = Math.sin(t.angle);
+    ctx.beginPath();
+    ctx.arc(t.x + ux * t.len * k, t.y + uy * t.len * k, t.width * 0.75, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(t.x, t.y, t.r * k, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  ctx.restore();
+}
+function mxTeleDraw() {
+  mxTele.forEach(mxTeleDrawOne);
+  // 衝鋒預警線：蓄力期間畫直線鋸齒，輪廓＝衝鋒判定
+  monsters.forEach(function (m) {
+    if (m.dead || m.chargeState !== 1) return;
+    mxTeleDrawOne({ shape: "line", x: m.x, y: m.y,
+      angle: Math.atan2(m.chargeDy || 0, m.chargeDx || 1),
+      len: 250, width: 110, t: Math.max(0, m.chargeT),
+      dur: m.boss ? 0.95 : 0.55 });
+  });
+  // 試煉塔蓄力重擊：同款鋸齒圈（判定＝圈內）
+  monsters.forEach(function (m) {
+    if (m.dead || !m.mx16Telegraph) return;
+    var tt = m.mx16Telegraph;
+    mxTeleDrawOne({ shape: "circle", x: tt.x, y: tt.y, r: tt.r,
+      t: Math.max(0, tt.t), dur: 0.95 });
+  });
+}
+// Boss／頭目／蒙面江湖人定期大招：形狀輪替（圈→扇→直線），預警 0.7–0.95 秒
+function mxEnemySkillTick(dt) {
+  if (!char || isSafeHere() || zone === "city") return;
+  monsters.forEach(function (m) {
+    if (m.dead || !m.aggro || m.stun > 0 || m.chargeState) return;
+    var isBoss = !!m.boss;
+    var isJianghu = m.type === "jianghu" && !m.hero;
+    if (!isBoss && !isJianghu) return;
+    if (m.mx16Mech && m.mx16Mech.charge) return; // 試煉塔頭目用返佢自己嘅蓄力重擊預警
+    if (m.mxTeleCd == null) m.mxTeleCd = isBoss ? 5.5 : 6.5;
+    m.mxTeleCd -= dt;
+    if (m.mxTeleCd > 0) return;
+    var dist = Math.hypot(player.x - m.x, player.y - m.y);
+    if (dist > 560) { m.mxTeleCd = 0.6; return; }
+    m.mxTeleCd = isBoss ? 9 : 8;
+    m.mxTeleShape = ((m.mxTeleShape || 0) + 1) % 3;
+    var ang = Math.atan2(player.y - m.y, player.x - m.x);
+    var raw = m.atk * 1.5;
+    if (m.mxTeleShape === 0) {
+      mxTeleAdd({ shape: "circle", x: player.x, y: player.y, r: isBoss ? 140 : 120,
+        dur: 0.95, src: m, raw: raw, trait: m.trait,
+        label: (isBoss ? "頭目大招！" : "江湖人絕招！") + " 紅圈行開",
+        hitLabel: "大招命中！" });
+    } else if (m.mxTeleShape === 1) {
+      mxTeleAdd({ shape: "fan", x: m.x, y: m.y, r: isBoss ? 225 : 200,
+        angle: ang, half: 0.68, dur: 0.8, src: m, raw: raw, trait: m.trait,
+        label: "扇形斬！行開", hitLabel: "扇形斬命中！" });
+    } else {
+      mxTeleAdd({ shape: "line", x: m.x, y: m.y, len: isBoss ? 360 : 320,
+        width: 96, angle: ang, dur: 0.7, src: m, raw: raw, trait: m.trait,
+        label: "直線突襲！側閃", hitLabel: "突襲命中！" });
+    }
+  });
+}
+
+function pressAttack() {
+  if (!char || dead || panelOpen || dlgOpen || screen !== "game") return;
+  if (examState && examState.finished) return;
+  ensureAudio();
+  if (isSafeHere()) {
+    showToast(zoneDisplayName(zone) + "唔可以攻擊，行出安全區先打得。", 2600);
+    if (settings.vibration && navigator.vibrate) navigator.vibrate(18);
+    return;
+  }
+  if (target && !target.dead && isJianghuPerson(target) && !char.pkMode) {
+    autoAtk = false;
+    showToast(target.name + "係江湖人，未開紅唔會打佢。要打先開紅，再自己點選佢。", 3400);
+    return;
+  }
+  sitting = false; renderSkills();
+  if (!target || target.dead) {
+    var m = pickAutoTarget(650, 420);
+    if (!m) { showToast("附近冇怪，行近啲再撳普攻（江湖人唔會自動鎖定）"); return; }
+    lockTarget(m);
+  }
+  autoAtk = true;
+  tryAttackHit();
+}
+function tryAttackHit() {
+  if (!target || target.dead || atkCd > 0 || dead) return;
+  var wt = currentWeaponType(char);
+  var wdef = WEAPON_TYPES[wt];
+  var dist = Math.hypot(target.x - player.x, target.y - player.y);
+  if (dist > wdef.range) return;
+  var d = derived(char);
+  var tgt = target, comboNow = combo;
+  atkAngle = faceToward(tgt.x, tgt.y);
+  var ang = atkAngle;
+  atkAnim = 0.24;
+  // 普攻即時：撳掣即揮，唔入前搖隊列；節奏靠間隔＋三連頓挫（batch3b-26）
+  atkCd = mxBasicInterval(wt, char.stats.agi, comboNow);
+  var mult = [1, 1.12, 1.55][comboNow];
+  var fxColor = MXFX_WEAPON[wt].color;
+  // 普攻三連揮斬弧光（跟武器代表色／形）；弧線邊＝判定範圍邊，企出弧外就落空
+  var basicForm = wt === "spear" ? "beam" : wt === "fist" ? "zone" : "circle";
+  mxFxRelease(basicForm, fxColor, ang, wt === "spear" ? wdef.range + 24 : wdef.range + 18,
+    tgt.x, tgt.y - 36, false);
+  sfx("swing");
+  gainWeaponProf(wt, 1);
+  var raw = d.atk * mult * (0.92 + Math.random() * 0.16);
+  var opts = { element: activeElement(), fxColor: fxColor };
+  if (wdef.proj) {
+    // 直線彈道：瞄準放箭一刻嘅位置（少少預判），目標走開會落空
+    var speed = wt === "dart" ? 760 : 680;
+    var aim = mxFxAim(player.x, player.y - 36, tgt, speed);
+    spawnProjectile(player.x, player.y - 36, tgt, raw,
+      { element: opts.element, color: fxColor, fxColor: fxColor, straight: true,
+        aimX: aim.x, aimY: aim.y, speed: speed });
+    if (comboNow === 2) {
+      var others = monsters.filter(function (o) {
+        return o !== tgt && canAutoSelect(o) && Math.hypot(o.x - tgt.x, o.y - tgt.y) < 220;
+      });
+      var tgt2 = others[0] || tgt;
+      mxFxDelay(0.1, function () {
+        if (tgt2.dead) return;
+        var aim2 = mxFxAim(player.x, player.y - 36, tgt2, speed);
+        spawnProjectile(player.x, player.y - 36, tgt2, raw * 0.6,
+          { element: opts.element, color: "#f2d16b", fxColor: fxColor, straight: true,
+            aimX: aim2.x, aimY: aim2.y, speed: speed });
+      });
+    }
+  } else {
+    // 近戰命中同步：弧光揮到中段（0.09s）先判定，嗰陣目標走出範圍／背後就落空
+    mxFxDelay(0.09, function () {
+      if (tgt.dead || dead) return;
+      var dd = Math.hypot(tgt.x - player.x, tgt.y - player.y);
+      var da = Math.atan2(tgt.y - player.y, tgt.x - player.x) - ang;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      if (dd > wdef.range + 30 || Math.abs(da) > 1.3) { mxFxMiss(tgt.x, tgt.y); return; }
+      damageMonster(tgt, raw, comboNow === 2 && (wt === "blade" || wt === "spear"),
+        { element: opts.element, fxColor: fxColor,
+          knock: comboNow === 2 && wt === "fist" ? 70 : 0 });
+      if (comboNow === 2 && wt === "sword" && !tgt.dead) {
+        mxFxDelay(0.09, function () {
+          if (tgt.dead) return;
+          mxFxRelease("bolt", fxColor, Math.atan2(tgt.y - player.y, tgt.x - player.x),
+            120, tgt.x, tgt.y - 36, false);
+          if (Math.hypot(tgt.x - player.x, tgt.y - player.y) <= wdef.range + 44)
+            damageMonster(tgt, raw * 0.55, false, opts);
+          else mxFxMiss(tgt.x, tgt.y);
+        });
+      }
+    });
+  }
+  combo = (combo + 1) % 3;
+  comboTimer = 2.2; // 節奏拉長後俾多啲時間追目標接三連
+}
+function damageMonster(m, raw, aoe, opts) {
+  if (m.dead) return;
+  opts = opts || {};
+  if ((m.type === "jianghu" || m.hero) && !m.duelist && !char.pkMode) {
+    addFloater(m.x, m.y - 110, "要開紅先打得", "#ffb3a8", 20);
+    showToast(m.name + "係白名江湖人，要開紅先打得（選單 → 角色 → 開紅），殺咗加惡名", 3400);
+    return;
+  }
+  var elMult = elementMult(opts.element, m.element);
