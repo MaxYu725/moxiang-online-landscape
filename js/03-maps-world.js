@@ -1,78 +1,4 @@
 
-var lifestealRate = (char.m7 && char.m7.faction === "jimo")? 0.04: 0;
-  var dNow = derived(char);
-  var crit = Math.random() < 0.06 + profLv(char, currentWeaponType(char)) * 0.002 + (dNow.crit || 0);
-  var elemBonus = opts.element ? 1 + (dNow.elemBonus || 0) : 1;
-  var dmg = Math.max(1, Math.round(raw * elMult * elemBonus * (crit ? 1.55 : 1)));
-  // batch3b-30 等級壓制：越級打怪唔入肉（演武/比武/切磋豁免）
-  if (zone !== "arena" && !m.duelist && !m.spar) {
-    var mx30Diff = (m.lv || 0) - (char ? char.level : 0);
-    if (mx30Diff > 0) {
-      dmg = Math.max(1, Math.round(dmg * mx30OutMult(m.lv)));
-      if (mx30Diff >= 5 && (!m.mx30HintAt || Date.now() - m.mx30HintAt > 6000)) {
-        m.mx30HintAt = Date.now();
-        addFloater(m.x, m.y - 150, "等級壓制 · 高你 " + mx30Diff + " 級", "#ffb3a8", 19);
-      }
-    }
-  }
-  // 五行護盾（試煉塔頭目層／江湖 BOSS）：要用剋制屬性打先破得，
-  // 其他屬性同無屬性普攻只剩四分一傷；破盾後有一段脆弱期
-  if (m.mx16Shield > 0) {
-    if (opts.element === m.mx16ShieldEl || opts.element === "wuhe") {
-      m.mx16Shield--;
-      addFloater(m.x, m.y - 140, m.mx16Shield > 0 ? "破盾 " + m.mx16Shield : "護盾破咗！脆弱期",
-        "#8fe388", 22);
-      if (m.mx16Shield <= 0) { m.mx16VulnUntil = Date.now() + 8000; sfx("stun"); }
-    } else {
-      dmg = Math.max(1, Math.round(dmg * 0.25));
-      if (!m.mx16ShieldHintAt || Date.now() - m.mx16ShieldHintAt > 2600) {
-        m.mx16ShieldHintAt = Date.now();
-        addFloater(m.x, m.y - 140, "護盾擋住 · 用" +
-          (ELEMENTS[m.mx16ShieldEl] ? ELEMENTS[m.mx16ShieldEl].name : "") + "剋佢",
-          "#7ac7f2", 20);
-      }
-    }
-  } else if (m.mx16VulnUntil && Date.now() < m.mx16VulnUntil) {
-    dmg = Math.round(dmg * 1.25);
-  }
-   m.hp -= dmg;
-if (lifestealRate > 0 &&!dead) {
-var dSteal = derived(char);
-char.hp = Math.min(dSteal.maxHp, char.hp + dmg * lifestealRate);
-}
-m.flash = 0.18;
-  m.mxLeanT = 0.22;
-  m.mxLeanAng = Math.atan2(m.y - (opts.fromY != null ? opts.fromY : player.y),
-    m.x - (opts.fromX != null ? opts.fromX : player.x));
-  if (opts.fxColor) mxFxImpact(m, opts.fxColor, !!opts.fxBig, opts);
-  m.aggro = true;
-  m.mxReturn = false; // 歸位途中俾人打即返身追（玩家主動再開戰）
-  mx32TouchCombat(m, 4); // 拖打承諾：持續打中就唔會脫戰歸位
-  addFloater(m.x, m.y - (m.big || m.type === "wolf" ? 108 : 82),
-    (crit ? "會心！ " : "") + dmg + (elMult > 1 ? " 相剋" : elMult < 1 ? " 被剋" : ""),
-    crit ? "#ffd94a" : elMult > 1 ? "#ff9a3d" : elMult < 1 ? "#9ab8d8" : "#ffffff",
-    crit ? 29 : elMult !== 1 ? 23 : 21);
-  sfx("hit");
-  if (opts.dot && !m.dots.some(function (dd) { return dd.kind === opts.dot; })) {
-    m.dots.push({ kind: opts.dot, t: 4, tick: 0, dps: Math.max(4, dmg * 0.16) });
-  }
-  if (opts.slow) m.slow = Math.max(m.slow || 0, opts.slow);
-  var dx = m.x - (opts.fromX != null ? opts.fromX : player.x),
-    dy = m.y - (opts.fromY != null ? opts.fromY : player.y), len = Math.hypot(dx, dy) || 1;
-  var kb = 11 + (opts.knock || 0);
-  var kx = m.x + dx / len * kb, ky = m.y + dy / len * kb;
-  if (!collides(kx, ky, 14, zone) && !isSafeHere(zone, kx, ky)) { m.x = kx; m.y = ky; }
-  if (aoe) {
-    monsters.slice().forEach(function (o) {
-      if (o !== m && !o.dead && (!isJianghuPerson(o) || o === target) &&
-          Math.hypot(o.x - m.x, o.y - m.y) < 105) {
-        damageMonster(o, raw * 0.55, false, opts);
-      }
-    });
-  }
-  if (m.hp <= 0) killMonster(m);
-  renderTarget();
-}
 function gainSkillLayerExp(kind) {
   if (!char) return;
   var def = skillDef(kind);
@@ -1136,6 +1062,22 @@ m7Tick(dt);
       var dd = Math.hypot(npc.x - player.x, npc.y - player.y);
       if (dd < nearestDist) { nearestDist = dd; nearest = npc; }
     });
+    // fx3-7：茶館江湖人同正常 NPC 一樣，行到身邊出「交談」掣
+    if (zone === "mxtea" && typeof mxSTeaGathered === "function" &&
+        typeof mxSTeaSeats === "function") {
+      var tg = mxSTeaGathered(), ts = mxSTeaSeats(), teaBest = null, teaSeat = null, teaDist = 150;
+      for (var ti = 0; ti < tg.length && ti < ts.length; ti++) {
+        var td = Math.hypot(ts[ti][0] - player.x, ts[ti][1] - player.y);
+        if (td < teaDist) { teaDist = td; teaBest = tg[ti]; teaSeat = ts[ti]; }
+      }
+      if (teaBest && teaDist < nearestDist + 32) {
+        nearest = (nearNpc && nearNpc.role === "teaComp" && nearNpc.compId === teaBest.id)
+          ? nearNpc
+          : { role: "teaComp", compId: teaBest.id, x: teaSeat[0], y: teaSeat[1],
+              def: { name: teaBest.name } };
+        nearestDist = teaDist;
+      }
+    }
     var notice = noticeInteract();
     if (notice) {
       var nd3 = Math.hypot(notice.x - player.x, notice.y - player.y);
@@ -1223,7 +1165,8 @@ m7Tick(dt);
             if (lzReady()) lzDrawPropPart(ctx, lzProps("city").filter(function (p) { return p.npcBoard; })[0], "");
             else drawBountyBoard(ctx, npc.x, npc.y, now / 1000);
           } else {
-            drawCharacter(ctx, npc.x, npc.y, npc.facing, npc.phase, npc.moving, false,
+            drawPersonNew(npc.x, npc.y, npc.facing, npc.phase, npc.moving,
+              npcLookFor(npc.def.name, npc.def),
               { robe: npc.def.robe, sash: npc.def.sash, skin: "#f2c79b", hair: "#2b2118" });
             drawNameTag(ctx, npc.x, npc.y - 82 - (npc.fixed ? 0 : (npcIdx % 2) * 12), npc.def.name, npc.fixed ? "#f2d16b" : "#ffe9a8", true);
           }
@@ -1258,16 +1201,18 @@ m7Tick(dt);
       drawables.push({
         baseY: a[1],
         draw: function () {
-          drawCharacter(ctx, a[0], a[1], a[1] < 800 ? "down" : "up",
-            now / 420 + ai * 1.7, false, false,
-            { robe: a[2], sash: "#f2d16b", skin: "#f2c79b", hair: "#2b2118" });
+          drawPersonNew(a[0], a[1], a[1] < 800 ? "down" : "up",
+            now / 420 + ai * 1.7, false,
+            npcLookFor("演武觀眾" + ai, { robe: a[2] }),
+            { robe: a[2], sash: "#f2d16b", skin: "#f2c79b", hair: "#2b2118" }, 88);
         }
       });
     });
     drawables.push({
       baseY: 330,
       draw: function () {
-        drawCharacter(ctx, 1200, 330, "down", now / 500, false, false,
+        drawPersonNew(1200, 330, "down", now / 500, false,
+          npcLookFor("演武使秦教頭", { robe: "#8c2b21", role: "yanwu" }),
           { robe: "#8c2b21", sash: "#2b2118", skin: "#f2c79b", hair: "#2b2118" });
         drawNameTag(ctx, 1200, 248, "演武使秦教頭", "#f2d16b", true);
       }
@@ -1305,7 +1250,8 @@ m7Tick(dt);
             if (b2Ready(zone) && b2BoardProp(zone)) b2DrawPart(ctx, b2BoardProp(zone), "");
             else drawBountyBoard(ctx, npc.x, npc.y, now / 1000);
           } else {
-            drawCharacter(ctx, npc.x, npc.y, npc.facing, npc.phase, npc.moving, false,
+            drawPersonNew(npc.x, npc.y, npc.facing, npc.phase, npc.moving,
+              npcLookFor(npc.def.name, npc.def),
               { robe: npc.def.robe, sash: npc.def.sash, skin: "#f2c79b", hair: "#2b2118" });
             drawNameTag(ctx, npc.x, npc.y - 82, npc.def.name, "#f2d16b", true);
           }
@@ -1358,12 +1304,15 @@ m7DrawAura(now / 1000);
         ctx.translate(player.x, player.y);
         ctx.scale(1, 0.8);
         ctx.translate(-player.x, -player.y);
-        drawCharacter(ctx, player.x, player.y, player.facing, player.phase, false, false, style);
+        if (!drawPlayerSprite(player.x, player.y, player.facing, player.phase, false, false))
+          drawCharacter(ctx, player.x, player.y, player.facing, player.phase, false, false, style);
         ctx.restore();
         drawNameTag(ctx, player.x, player.y - 74, char.name + " Lv." + char.level + " · 打坐", "#b8e6a8", true);
       } else {
-        drawCharacter(ctx, player.x, player.y, player.facing, player.phase, player.moving, player.running, style);
-        drawBlade();
+        var _sprite = drawPlayerSprite(player.x, player.y, player.facing, player.phase, player.moving, player.running);
+        if (!_sprite)
+          drawCharacter(ctx, player.x, player.y, player.facing, player.phase, player.moving, player.running, style);
+        if (!_sprite || atkAnim > 0) drawBlade(); // 人物圖已有武器，普攻揮動先畫武器弧
         if (buffs.jinzhong > 0) {
           ctx.strokeStyle = "rgba(242,209,107,0.85)"; ctx.lineWidth = 4;
           ctx.beginPath(); ctx.ellipse(player.x, player.y - 34, 40, 48, 0, 0, Math.PI * 2); ctx.stroke();
@@ -1537,15 +1486,220 @@ var m6mark = m6NpcMark(npc);
   if (npc.role === "guide" && ((zone === "yumen" && st <= 12) || (zone === "mingsha" && st === 14))) return "!";
   if (npc.role === "yanwu" && pendingExamSkills().length) return "!";
   if (npc.role === "quest" && (st === 2 || st === 9)) return "?";
-  if (npc.role === "shop" && (st === 3 || (st === 5 && !char.furyManual))) return "!";
-  if (npc.role === "yanwu" && (st === 4 || (st === 5 && char.furyManual && char.furyLayer === 0))) return "!";
+  if (npc.role === "shop" && (st === 3 || (st === 5 && !secondQuestState().manual))) return "!";
+  if (npc.role === "yanwu" && (st === 4 || (st === 5 && secondQuestState().manual && secondQuestState().layer === 0))) return "!";
   if (npc.role === "bounty" && st === 7) return "!";
   var b = bountyDef(char.bounty.activeId);
   if (npc.role === "bounty" && b && char.bounty.progress >= b.need) return "?";
   return null;
 }
+
+// fx3-16 遊戲人物同步創角角色版本：玩家用六把武器人物圖（換袍色/髮色快取），
+// 行走浮動、左右翻轉、跑步前傾、打坐壓縮；圖未載入完先用舊繪製人物。
+var _heroSpriteCache = {};
+function heroSpriteFrom(key, src, robeHex, hairHex, noRecolor) {
+  var hit = _heroSpriteCache[key];
+  if (hit) return hit.ready ? hit.cv : null;
+  var entry = { ready: false, cv: null };
+  _heroSpriteCache[key] = entry;
+  var img = new Image();
+  img.onload = function () {
+    var cv = document.createElement("canvas");
+    // fx3-18: 地圖人物只畫約96px高，縮細畫布先用，避免大圖食爆WebView GPU令地面唔重畫/拉長拖影
+    cv.width = 130; cv.height = Math.round(130 * img.naturalHeight / img.naturalWidth);
+    var c2 = cv.getContext("2d");
+    c2.drawImage(img, 0, 0, cv.width, cv.height);
+    try {
+      if (noRecolor) throw 0; // fx3-41 江湖人專屬圖唔換色
+      var robe = hexRgb(robeHex || ROBES[char.robe].robe), hair = hexRgb(hairHex || HAIRS[char.hair]);
+      var id = c2.getImageData(0, 0, cv.width, cv.height), d = id.data;
+      for (var i = 0; i < d.length; i += 4) {
+        var r = d[i], g = d[i + 1], b = d[i + 2];
+        if (d[i + 3] < 20) continue;
+        var y = (i / 4 / cv.width) | 0;
+        if (b > r + 18 && b >= g && b > 45) {
+          var k = Math.max(r, g, b) / 110;
+          d[i] = Math.min(255, robe[0] * k); d[i + 1] = Math.min(255, robe[1] * k);
+          d[i + 2] = Math.min(255, robe[2] * k);
+        } else if (y < cv.height * 0.30 && r < 95 && g < 90 && b < 95 &&
+            Math.abs(r - g) < 28 && Math.abs(g - b) < 28) {
+          var k2 = Math.max(r, g, b) / 60;
+          d[i] = Math.min(255, hair[0] * k2 + 12); d[i + 1] = Math.min(255, hair[1] * k2 + 10);
+          d[i + 2] = Math.min(255, hair[2] * k2 + 8);
+        }
+      }
+      c2.putImageData(id, 0, 0);
+    } catch (e) {}
+    entry.cv = cv; entry.ready = true;
+  };
+  img.src = src;
+  return null;
+}
+function heroSprite() {
+  if (!char || typeof HERO_VARIANTS === "undefined") return null;
+  var wt = currentWeaponType(char);
+  return heroSpriteFrom(wt + "|" + char.robe + "|" + char.hair, HERO_VARIANTS[wt] || HERO_BASE_SRC, ROBES[char.robe].robe, HAIRS[char.hair]);
+}
+// fx3-21 六武器四方向行走：方向+格換圖，換色快取同 heroSprite 共用
+function heroWalkSprite(facing, phase, moving) {
+  if (!char || typeof HERO_WALK === "undefined") return null;
+  var wt = currentWeaponType(char), set = HERO_WALK[wt];
+  if (!set) return null;
+  var dir = { down: "front", up: "back", left: "left", right: "right" }[facing] || "front";
+  var frame = moving ? "walk" + (1 + Math.floor(phase / (Math.PI / 2)) % 4) : "idle";
+  var k = dir + "-" + frame;
+  return heroSpriteFrom("herowalk|" + wt + "|" + k + "|" + char.robe + "|" + char.hair, set[k], ROBES[char.robe].robe, HAIRS[char.hair]);
+}
+
+// fx3-27 同步轉新人物形象：NPC／江湖人／隊友／茶館同遊用四方向行走圖，
+// 按身份固定分配武器、袍色、髮色（唔隨機跳），換色快取共用 heroSpriteFrom
+// （細畫布防拖影），圖未載入完 fallback 舊 drawCharacter。
+function mxHashStr(s) {
+  var h = 0; s = String(s || "");
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+  return h;
+}
+function npcLookFor(name, def) {
+  def = def || {};
+  var wt = def.weapon || null;
+  if (!wt && def.role) wt = { quest: "spear", shop: "sword", yanwu: "blade",
+    carriage: "spear", smith: "fist", duel: "blade" }[def.role] || null;
+  if (!wt) {
+    var n = String(name || "");
+    if (/舞劍|劍客|劍仙|書生|柳文|掌櫃|商人/.test(n)) wt = "sword";
+    else if (/長槍|槍客|護法|漁俠|鏢師|貨郎|挑擔|里正|周伯/.test(n)) wt = "spear";
+    else if (/鐵拳|拳師|武僧|玄僧|僧|鐵匠|小二|阿婆/.test(n)) wt = "fist";
+    else if (/弓|小燕|望海/.test(n)) wt = "bow";
+    else if (/暗器|無影|鏢囊|算命|天機/.test(n)) wt = "dart";
+    else if (/刀|捕快|捕頭|教頭|豪客|衛士|校尉/.test(n)) wt = "blade";
+    else wt = ["blade", "sword", "spear", "fist", "bow", "dart"][mxHashStr(n) % 6];
+  }
+  var hair = def.hairCol || def.hair ||
+    (/阿婆|婆婆|周伯|老伯|老馬|老秦|莫老/.test(String(name || "")) ? "#c9c2b4" :
+     /娘|少女|小燕|青衣|素問|舞劍|女俠|畫師|黑姬/.test(String(name || "")) ? "#3a2418" : "#241a12");
+  // fx3-41 江湖人專屬四方向行走圖（11位）：按 id/名對應，懶載入
+  var jh = { atie: "atie", qingyi: "qingyi", changqiang: "changqiangzhao",
+    tiequan: "tiequansao", xiaoyan: "xiaoyan", wuying: "wuying", suwen: "suwen",
+    xuanseng: "xuanseng", huashi: "huashi", butou: "butou",
+    taishanjianke: "taishanjianke" }[def.id] ||
+    { "阿鐵": "atie", "青衣": "qingyi", "長槍趙": "changqiangzhao",
+      "鐵拳嫂": "tiequansao", "小燕": "xiaoyan", "無影": "wuying",
+      "素問": "suwen", "玄僧": "xuanseng", "莫高畫師": "huashi",
+      "開封捕頭": "butou", "泰山劍客": "taishanjianke" }[name] || null;
+  return { name: name, wt: wt, robe: def.robe || "#31556e", hair: hair, jh: jh };
+}
+function drawNpcSprite(x, y, facing, phase, moving, look, hgt) {
+  if (!look || typeof HERO_WALK === "undefined") return false;
+  var set = HERO_WALK[look.wt];
+  if (!set) return false;
+  var dir = { down: "front", up: "back", left: "left", right: "right" }[facing] || "front";
+  var frame = moving ? "walk" + (1 + Math.floor(phase / (Math.PI / 2)) % 4) : "idle";
+  var k = dir + "-" + frame;
+  var cv = look.jh
+    ? heroSpriteFrom("jhwalk|" + look.jh + "|" + k,
+        "assets/hero-" + look.jh + "-" + k + ".webp?v=" + (window.BUILD_VERSION || ""),
+        null, null, true)
+    : heroSpriteFrom("npcwalk|" + look.wt + "|" + k + "|" + look.robe + "|" + look.hair,
+        set[k], look.robe, look.hair);
+  if (!cv) return false;
+  var h = hgt || 92, w = h * cv.width / cv.height;
+  var bob = moving ? 0 : Math.sin(phase * 0.4) * 1.1;
+  ctx.save();
+  ctx.fillStyle = "rgba(50,40,20,0.28)";
+  ctx.beginPath(); ctx.ellipse(x, y + 3, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.drawImage(cv, x - w / 2, y - bob - h + 4, w, h);
+  ctx.restore();
+  return true;
+}
+function drawPersonNew(x, y, facing, phase, moving, look, style, hgt) {
+  if (drawNpcSprite(x, y, facing, phase, moving, look, hgt)) return;
+  drawCharacter(ctx, x, y, facing, phase, moving, false, style);
+}
+function drawPlayerSprite(x, y, facing, phase, moving, running) {
+  try { if (char && typeof weaponSwingImg === "function") weaponSwingImg(currentWeaponType(char)); } catch (e) {} // fx3-25 預載武器圖，普攻第一下都有圖揮
+  // fx3-21：六武器用四方向行走圖（真左右圖，唔翻轉）；未載入完 fallback 正面人物圖
+  var cv = heroWalkSprite(facing, phase, moving);
+  var fourDir = !!cv;
+  if (!cv) cv = heroSprite();
+  if (!cv) return false;
+  var bob = fourDir ? (moving ? 0 : Math.sin(phase * 0.4) * 1.2)
+    : moving ? Math.abs(Math.sin(phase)) * (running ? 5 : 3.5) : Math.sin(phase * 0.4) * 1.2;
+  var h = 96, w = h * cv.width / cv.height;
+  ctx.save();
+  ctx.fillStyle = "rgba(50,40,20,0.28)";
+  ctx.beginPath(); ctx.ellipse(x, y + 3, 19, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(x, y - bob);
+  if (!fourDir && facing === "left") ctx.scale(-1, 1);
+  if (running && moving) ctx.rotate(0.08);
+  // fx3-20 武器級別光暈：lv5-8 淡白灰、lv9-15 藍、lv16+ 金；
+  // 強化 +7 加強、+10 脈衝。細畫布 sprite 加 shadowBlur，唔用大畫布（fx3-18 拖影教訓）
+  var _wg = char ? equippedGear(char, "weapon") : null;
+  var _wdef = _wg ? GEAR_DEFS[_wg.def] : null;
+  var _tier = _wdef ? gearTierOf(_wdef.lv) : 0;
+  var _plus = _wg ? (_wg.plus || 0) : 0;
+  if (_tier > 0 || _plus >= 7) {
+    var _vis = GEAR_TIER_VISUAL[Math.max(1, _tier)];
+    var _pulse = _plus >= 10 ? 0.72 + 0.28 * Math.sin(performance.now() / 260) : 1;
+    var _blur = (_tier === 1 ? 7 : _tier === 2 ? 11 : 15) + (_plus >= 7 ? 6 : 0) + (_plus >= 10 ? 4 : 0);
+    ctx.save();
+    ctx.shadowColor = _vis.color;
+    ctx.shadowBlur = _blur * _pulse;
+    ctx.globalAlpha = (_tier === 1 ? 0.5 : _tier === 2 ? 0.72 : 0.88) * _pulse;
+    ctx.drawImage(cv, -w / 2 - 2, -h + 2, w + 4, h + 4);
+    ctx.drawImage(cv, -w / 2 - 2, -h + 2, w + 4, h + 4);
+    ctx.restore();
+  }
+  ctx.drawImage(cv, -w / 2, -h + 4, w, h);
+  // fx3-20 高級防具（lv13+）衣紋光邊：肩部光點 + 領口/下襬細線，唔遮人物；
+  // lv17+ 金邊，lv13-16 銀藍邊。袍色保留玩家揀色。
+  var _ag = char ? equippedGear(char, "armor") : null;
+  var _adef = _ag ? GEAR_DEFS[_ag.def] : null;
+  if (_adef && (_adef.lv || 1) >= 13) {
+    var _trim = (_adef.lv >= 17) ? "#f2c14e" : "#bcd6ea";
+    ctx.save();
+    ctx.strokeStyle = _trim; ctx.fillStyle = _trim;
+    ctx.globalAlpha = 0.85; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+    ctx.shadowColor = _trim; ctx.shadowBlur = 5;
+    // 肩部光點
+    [-1, 1].forEach(function (s) {
+      ctx.beginPath();
+      ctx.arc(s * w * 0.30, -h * 0.735, 2.4, 0, Math.PI * 2); ctx.fill();
+    });
+    // 領口弧線
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.80, w * 0.17, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+    // 下襬細線
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.26, -h * 0.10);
+    ctx.quadraticCurveTo(0, -h * 0.055, w * 0.26, -h * 0.10); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+  return true;
+}
+
+function drawWeaponSwing(wt) {
+  // fx3-23：武器圖揮動（先槍）。握柄錨點做旋轉中心，跟攻擊方向快出慢收揮弧。
+  var cfg = (typeof WEAPON_SWING !== "undefined") ? WEAPON_SWING[wt] : null;
+  if (!cfg || atkAnim <= 0) return false;
+  var img = weaponSwingImg(wt);
+  if (!img) return false;
+  var t = 1 - Math.max(0, atkAnim) / 0.24; // 0→1
+  var ease = 1 - Math.pow(1 - t, 3); // 快出慢收
+  var ang = atkAngle + cfg.arcFrom + (cfg.arcTo - cfg.arcFrom) * ease;
+  var ox = player.facing === "left" ? -13 : 13;
+  ctx.save();
+  ctx.translate(player.x + ox, player.y - 34);
+  ctx.rotate(ang - cfg.axis);
+  ctx.globalAlpha = t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25 * 0.55;
+  ctx.drawImage(img, -cfg.ax * cfg.size, -cfg.ay * cfg.size, cfg.size, cfg.size);
+  ctx.restore();
+  return true;
+}
 function drawBlade() {
   var wt = char ? currentWeaponType(char) : "blade";
+  if (drawWeaponSwing(wt)) return;
   var swing = atkAnim > 0 ? Math.sin((0.24 - Math.max(0, atkAnim)) / 0.24 * Math.PI) : 0;
   var base = { right: 0.55, left: Math.PI - 0.55, down: 0.95, up: -0.55 }[player.facing];
   var ang = atkAnim > 0 ? atkAngle + (0.9 - swing * 1.8) : base;
@@ -1573,7 +1727,15 @@ function drawBlade() {
     ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI * 2); ctx.fill();
     return;
   }
-  var len = wt === "spear" ? 74 : wt === "dart" ? 26 : wt === "sword" ? 50 : 46;
+  if (wt === "dart") {
+    ctx.strokeStyle = "#5a4a6e"; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(hx, hy);
+    ctx.lineTo(hx + Math.cos(ang) * 15, hy + Math.sin(ang) * 15); ctx.stroke();
+    ctx.fillStyle = "#9a6ae0";
+    ctx.beginPath(); ctx.arc(hx + Math.cos(ang) * 16, hy + Math.sin(ang) * 16, 2.6, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  var len = wt === "spear" ? 74 : wt === "sword" ? 50 : 46;
   var tx = player.x + ox + Math.cos(ang) * (13 + len), ty = player.y + oy + Math.sin(ang) * (13 + len);
   ctx.strokeStyle = "#54371f"; ctx.lineWidth = wt === "spear" ? 4.5 : 5;
   ctx.beginPath(); ctx.moveTo(player.x + ox, player.y + oy); ctx.lineTo(hx, hy); ctx.stroke();
@@ -1747,7 +1909,7 @@ function openCarriage(note) {
 }
 // ---- 通用商店（每個地圖貨架唔同）----
 function manualSourceText(sid) {
-  if (sid === "whirl" || sid === "fury") return "蘭州城書籍商人沈掌櫃";
+  if ((LANZHOU_SHOP.manuals || []).indexOf(sid) >= 0) return "蘭州城書籍商人沈掌櫃";
   if ((LANZHOU_SHOP.manuals || []).indexOf(sid) >= 0) return "蘭州城書籍商人沈掌櫃";
   var found = null;
   Object.keys(MAP_DEFS).forEach(function (z) {
@@ -1769,24 +1931,23 @@ function openGenericShop(npcName, note) {
   if (m6ShopRefused(npcName)) return;
   var shop = shopDefForZone(zone);
   var opts = [];
-  if (zone === "city") {
-    if (!char.learnedWhirl) opts.push({ label: "買《旋風斬》· " + MANUAL_PRICE + " 文（即買即學）", fn: function () { buyManual(); } });
-    if (!char.furyManual) opts.push({ label: "買《怒劈華山》· " + FURY_PRICE + " 文", fn: function () { buyFuryManual(); } });
-    else if (char.furyLayer === 0) opts.push({ label: "《怒劈華山》0 層 · 去考演武", disabled: true, fn: function () {} });
-  }
+  // fx3-17：沈掌櫃齊六武器第一、二招；已學顯示層數唔再賣，第二章任務書統一價
   (shop.manuals || []).forEach(function (sid) {
     var def = skillDef(sid), st = skillState(sid);
     if (!def) return;
     var wname = def.weapon === "internal" ? "內功" : WEAPON_TYPES[def.weapon].name + "招";
+    var questBook = zone === "city" && char.quest.stage <= 5 && def.id === secondSkillDef().id;
+    var price = questBook ? SECOND_QUEST_PRICE : def.price;
     if (st.layer > 0) {
-      opts.push({ label: "《" + def.name + "》" + st.layer + " 層（" + wname + "）", disabled: true, fn: function () {} });
+      opts.push({ label: "《" + def.name + "》已學 " + st.layer + " 層（" + wname + "）", disabled: true, fn: function () {} });
     } else if (st.manual) {
       opts.push({ label: "《" + def.name + "》0 層 · 去蘭州秦教頭考演武", disabled: true, fn: function () {} });
     } else {
       opts.push({
-        label: "買《" + def.name + "》（" + wname + " Lv." + def.lv + "+）· " + def.price + " 文" +
+        label: "買《" + def.name + "》（" + wname + (def.tier === 1 ? " · 第一招" : " Lv." + def.lv + "+") + "）· " + price + " 文" +
+          (questBook ? "（第二章任務書）" : "") +
           (sid === "wuhe" && !wuheEligible() ? "（未齊五行）" : ""),
-        disabled: char.level < def.lv,
+        disabled: def.tier > 1 && char.level < def.lv && !questBook,
         fn: function () { buyManualGeneric(sid, npcName); }
       });
     }
@@ -1798,8 +1959,11 @@ function openGenericShop(npcName, note) {
     if (!def) return;
     var owned = char.gear.some(function (g) { return g.def === defId; });
     var wtag = def.wtype ? "（" + WEAPON_TYPES[def.wtype].name + "）" : "";
+    var sq = QUALITY_DEFS[gearBaseQuality(def)];
     opts.push({
-      label: "買" + def.name + wtag + " Lv." + (def.lv || 1) + " · " + def.price + " 文" + (owned ? "（已有）" : ""),
+      // fx3-20 商店格按品質邊框色，標籤寫明品質同級別
+      borderColor: sq.color, gearTier: gearTierOf(def.lv), gearId: defId,
+      label: "買" + def.name + wtag + " " + sq.name + "裝 Lv." + (def.lv || 1) + " · " + def.price + " 文" + (owned ? "（已有）" : ""),
       disabled: owned || char.level < (def.lv || 1),
       fn: function () { buyGearGeneric(defId, npcName); }
     });
@@ -1822,10 +1986,9 @@ function openGenericShop(npcName, note) {
   });
   opts.push({ label: "離開", ghost: true, fn: closeDialogue });
   openDialogue(npcName,
-    (note ? note + " " : "") + "秘籍食咗係 0 層，要返蘭州振威武館考演武先放得出（旋風斬除外）。" +
+    (note ? note + " " : "") + "秘籍食咗係 0 層，要返蘭州振威武館考演武先放得出（第一招免費學嗰本除外）。" +
     (zone === "city"
-      ? "我度有刀、劍、槍、拳秘籍；弓《穿雲箭》同暗器《七月流火》我度冇，要去" +
-        manualSourceText("chuanyun") + "買。弓同暗器本身我度有得買。"
+      ? "我度齊六種武器第一、二招秘籍，你用邊把武器就買邊本，唔使走去第二度。"
       : "") +
     "換武器就換招式：技能頁一自動跟住而家把武器。你有 " + char.silver + " 文。",
     opts);
@@ -1836,17 +1999,27 @@ if (sid === "wuhe" &&!wuheEligible()) {
 openGenericShop(npcName, "《五合歸元》要集齊金木水火土五線內功先買得。未齊：" + wuheMissingText() + "。");
 return;
 }
-  if (!def || st.manual) { openGenericShop(npcName, "呢本你已經食咗啦。"); return; }
-  if (char.level < def.lv) { openGenericShop(npcName, "等級唔夠，《" + def.name + "》要 Lv." + def.lv + "。"); return; }
-  if (char.silver < def.price) {
+  if (!def || st.manual || st.layer > 0) { openGenericShop(npcName, "呢本你已經學咗啦，唔使再買。"); return; }
+  var questBook = zone === "city" && char.quest.stage <= 5 && def.id === secondSkillDef().id;
+  var price = questBook ? SECOND_QUEST_PRICE : def.price;
+  if (def.tier > 1 && char.level < def.lv && !questBook) { openGenericShop(npcName, "等級唔夠，《" + def.name + "》要 Lv." + def.lv + "。"); return; }
+  if (char.silver < price) {
     sfx("hurt");
-    openGenericShop(npcName, "銀兩唔夠，《" + def.name + "》要 " + def.price + " 文，你得 " + char.silver + " 文。銀兩嚟自主線獎勵、懸賞同打怪，儲夠再嚟。");
+    openGenericShop(npcName, "銀兩唔夠，《" + def.name + "》要 " + price + " 文，你得 " + char.silver + " 文。銀兩嚟自主線獎勵、懸賞同打怪，儲夠再嚟。");
     return;
   }
-  char.silver -= def.price;
-  st.manual = true; st.layer = 0; st.exp = 0;
+  char.silver -= price;
+  st.manual = true; st.exp = 0;
+  st.layer = def.tier === 1 && def.weapon !== "internal" ? 1 : 0; // 第一招即買即學
   syncLegacySkills(char);
   sfx("level");
+  if (st.layer > 0) {
+    pushChat("[系統] 學識《" + def.name + "》1 層！");
+    showToast("學識《" + def.name + "》1 層！", 3200);
+    persist(); renderHud(); renderSkills(); renderTracker();
+    openGenericShop(npcName, "《" + def.name + "》即刻學識，換啱武器就放得出。");
+    return;
+  }
   pushChat("[系統] 食咗《" + def.name + "》秘籍，而家 0 層：放唔出，要去蘭州秦教頭考演武（考試費 " +
     (def.fee === 0 ? "第一次免費" : def.fee + " 文") + "）。");
   showToast("《" + def.name + "》0 層 · 去考演武", 3600);
@@ -2233,8 +2406,9 @@ function updateProjectiles(dt) {
       // 直線彈（bolt）：唔追蹤，飛到先判定；目標走開就落空，擦中其他怪照中
       var stepS = pr.speed * dt;
       pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.travel += stepS;
-      if (!mxFxSaver()) mxFxParticle({ x: pr.x, y: pr.y, vx: 0, vy: 0,
-        life: 0, max: 0.2, kind: "trail", color: pr.color });
+      if (!mxFxSaver() && !(pr.opts && pr.opts.shape === "arrow"))
+        mxFxParticle({ x: pr.x, y: pr.y, vx: 0, vy: 0,
+          life: 0, max: 0.2, kind: "trail", color: pr.color });
       if (pr.hostile) {
         if (!dead && !isSafeHere() &&
             Math.hypot(player.x - pr.x, (player.y - 34) - pr.y) < 38) {
@@ -2321,6 +2495,21 @@ function drawProjectiles() {
     else if (pr.hostile) ang = Math.atan2((player.y - 34) - pr.y, player.x - pr.x);
     else if (pr.target) ang = Math.atan2((pr.target.y - 36) - pr.y, pr.target.x - pr.x);
     else ang = 0;
+    if (pr.opts && pr.opts.shape === "arrow") {
+      ctx.save(); ctx.lineCap = "round";
+      ctx.strokeStyle = "#8a6a42"; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(pr.x - Math.cos(ang) * 26, pr.y - Math.sin(ang) * 26);
+      ctx.lineTo(pr.x, pr.y); ctx.stroke();
+      ctx.fillStyle = "#dfe6ec";
+      ctx.beginPath();
+      ctx.moveTo(pr.x + Math.cos(ang) * 7, pr.y + Math.sin(ang) * 7);
+      ctx.lineTo(pr.x + Math.cos(ang + 2.6) * 7, pr.y + Math.sin(ang + 2.6) * 7);
+      ctx.lineTo(pr.x + Math.cos(ang - 2.6) * 7, pr.y + Math.sin(ang - 2.6) * 7);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+      return;
+    }
     var tail = pr.hostile ? 20 : 34;
     var tx2 = pr.x - Math.cos(ang) * tail, ty2 = pr.y - Math.sin(ang) * tail;
     ctx.save(); ctx.lineCap = "round";
@@ -2472,7 +2661,13 @@ function drawFieldMonster(ctx, m, time) {
   // 人形怪用角色繪製，其餘用通用獸形（顏色／體型跟怪表）
   if (m.humanoid) {
     var robe = m.robe || (m.type === "jianghu" ? "#2b2118" : m.type === "guard" || m.type === "dwarf" ? "#7a3b4f" : "#6e4a2f");
-    drawCharacter(ctx, m.x, m.y, m.facing, m.phase, m.moving, m.moving, { robe: robe, sash: "#c0392b", skin: "#f2c79b", hair: "#17141c" });
+    if (m.hero || m.duelist || m.type === "jianghu" || m.type === "hero" || m.boss) {
+      drawPersonNew(m.x, m.y, m.facing, m.phase, m.moving,
+        npcLookFor(m.name, { weapon: m.weapon, robe: robe }),
+        { robe: robe, sash: "#c0392b", skin: "#f2c79b", hair: "#17141c" }, m.boss ? 104 : 94);
+    } else {
+      drawCharacter(ctx, m.x, m.y, m.facing, m.phase, m.moving, m.moving, { robe: robe, sash: "#c0392b", skin: "#f2c79b", hair: "#17141c" });
+    }
     var topY = m.y - 96 - (m.id % 2) * 12;
     var el = m.element && ELEMENTS[m.element] ? " · " + ELEMENTS[m.element].name : "";
     topY = drawNameTag(ctx, m.x, topY, (m.boss ? "頭目 " : "") + m.name + " Lv." + m.lv + el,
@@ -3638,7 +3833,7 @@ var HERO_SPOTS = {
 function spawnHero(spot, idx, opts) {
   opts = opts || {};
   var name = spot[0], weapon = spot[1], lv = spot[2];
-  var hp = Math.round((650 + lv * 78) * (1 + Math.max(0, lv - 25) * 0.04) * 1.6), atk = Math.round((26 + lv * 2.1) * (1 + Math.max(0, lv - 25) * 0.015) * 1.7); // batch3b-30 跟新怪曲線
+  var hp = Math.round((650 + lv * 78) * (1 + Math.max(0, lv - 25) * 0.04) * 2.4) // fx3-8 江湖人血×1.5 抵銷裝備權重, atk = Math.round((26 + lv * 2.1) * (1 + Math.max(0, lv - 25) * 0.015) * 1.7); // batch3b-30 跟新怪曲線
   var m = monster(5000 + idx, "hero", spot[4], spot[5], {
     name: name, lv: lv, hp: hp, atk: atk, aggroRange: opts.aggro ? 320 : 0,
     aggro: !!opts.aggro, behavior: (weapon === "bow" || weapon === "dart") ? "ranged" : "human",
@@ -3743,7 +3938,7 @@ function startDuel(idx) {
 }
 function spawnDuelRival() {
   var rival = duelState.rival;
-  var hp = Math.round((800 + rival.lv * 105) * (1 + Math.max(0, rival.lv - 35) * 0.06) * 1.5), atk = Math.round((30 + rival.lv * 2.5) * (1 + Math.max(0, rival.lv - 35) * 0.02) * 1.6); // batch3b-30
+  var hp = Math.round((800 + rival.lv * 105) * (1 + Math.max(0, rival.lv - 35) * 0.06) * 2.25) // fx3-8 對手血×1.5, atk = Math.round((30 + rival.lv * 2.5) * (1 + Math.max(0, rival.lv - 35) * 0.02) * 1.6); // batch3b-30
   var m = monster(7000, "hero", 1450, 800, {
     name: rival.name, lv: rival.lv, hp: hp, atk: atk, aggro: true, aggroRange: 9999,
     behavior: (rival.weapon === "bow" || rival.weapon === "dart") ? "ranged" : "human",
@@ -5197,13 +5392,15 @@ function m6Drawables(drawables, time, saver) {
             ctx.translate(rt.x, rt.y);
             ctx.rotate(1.35);
             ctx.translate(-rt.x, -rt.y);
-            drawCharacter(ctx, rt.x, rt.y, "down", 0, false, false,
+            drawPersonNew(rt.x, rt.y, "down", 0, false,
+              npcLookFor(def.name, def),
               { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
             ctx.restore();
             drawNameTag(ctx, rt.x, rt.y - 40, def.name + " 倒下", "#ffb3a8");
             return;
           }
-          drawCharacter(ctx, rt.x, rt.y, rt.facing, rt.phase, rt.moving, rt.moving,
+          drawPersonNew(rt.x, rt.y, rt.facing, rt.phase, rt.moving,
+            npcLookFor(def.name, def),
             { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
           drawNameTag(ctx, rt.x, rt.y - 82, def.name + " Lv." + member.lv, "#b8e6a8");
           var w = 54, pct = Math.max(0, rt.hp / companionMaxHp(member));
@@ -5220,7 +5417,8 @@ function m6Drawables(drawables, time, saver) {
     drawables.push({
       baseY: g.y,
       draw: function () {
-        drawCharacter(ctx, g.x, g.y, g.facing, g.phase, g.moving, g.moving,
+        drawPersonNew(g.x, g.y, g.facing, g.phase, g.moving,
+          npcLookFor("官府捕快", { robe: "#31556e", weapon: "blade" }),
           { robe: "#31556e", sash: "#c0392b", skin: "#f2c79b", hair: "#17141c" });
         drawNameTag(ctx, g.x, g.y - 82, "官府捕快", "#ffb3a8");
       }

@@ -364,6 +364,7 @@ function normalizeChar(c) {
     if (seenGearUid[g.uid]) g.uid = gearUid();
     seenGearUid[g.uid] = true;
   });
+  c.testWeapon = null; // fx3-25 測試武器唔持久化：載入存檔即還原原本武器（舊存檔預設 null）
   if (!c.equipped) c.equipped = {};
   MX15_SLOTS.forEach(function (slot) {
     var found = c.gear.some(function (g) { return g.uid === c.equipped[slot] && GEAR_DEFS[g.def].slot === slot; });
@@ -384,6 +385,11 @@ function normalizeChar(c) {
   c.quest.stage = Math.max(0, Number(c.quest.stage) || 0);
   c.quest.kills = Math.max(0, Number(c.quest.kills) || 0);
   if (c.quest.stage === 5 && c.furyLayer > 0) c.quest.stage = 6;
+  if (c.quest.stage === 5 && c.skills) {
+    var _t2 = null;
+    try { _t2 = secondSkillDef(currentWeaponType(c)); } catch (e) {}
+    if (_t2 && c.skills[_t2.id] && c.skills[_t2.id].layer > 0) c.quest.stage = 6;
+  }
   if (c.zone === "arena") { c.zone = "city"; c.x = ARENA_EXIT.x; c.y = ARENA_EXIT.y; }
   if (!MAP_DEFS[c.zone] || c.zone === "arena") c.zone = "city";
   // M4: 招式表（舊旋風斬／怒劈華山欄位同步入嚟，唔洗檔）
@@ -597,8 +603,24 @@ function loadSave() {
 function validChar(c) {
   return !!(c && typeof c.name === "string" && c.stats && typeof c.level === "number" && c.quest);
 }
-function newChar(name, robeIdx, hairIdx) {
-  var weapon = makeGear("wood_sword"), armor = makeGear("cloth");
+var STARTER_GEAR = { blade: "wood_sword", sword: "sword_wood", spear: "spear_wood",
+  fist: "fist_cloth", bow: "bow_basic", dart: "dart_basic" };
+function starterSkillDef(wt) {
+  wt = wt || (char ? currentWeaponType(char) : "blade");
+  for (var i = 0; i < SKILL_DEFS.length; i++)
+    if (SKILL_DEFS[i].weapon === wt && SKILL_DEFS[i].tier === 1) return SKILL_DEFS[i];
+  return skillDef("whirl");
+}
+function secondSkillDef(wt) {
+  wt = wt || (char ? currentWeaponType(char) : "blade");
+  for (var i = 0; i < SKILL_DEFS.length; i++)
+    if (SKILL_DEFS[i].weapon === wt && SKILL_DEFS[i].tier === 2) return SKILL_DEFS[i];
+  return skillDef("fury");
+}
+var SECOND_QUEST_PRICE = 1000; // 第二章任務書統一價，六武器一致
+function secondQuestState() { return skillState(secondSkillDef().id); }
+function newChar(name, robeIdx, hairIdx, weaponType) {
+  var weapon = makeGear(STARTER_GEAR[weaponType] || "wood_sword"), armor = makeGear("cloth");
   var c = {
     name: name, robe: robeIdx, hair: hairIdx, level: 1, exp: 0, points: 0,
     stats: { str: 8, agi: 8, vit: 8, mind: 8 },
@@ -615,7 +637,7 @@ function newChar(name, robeIdx, hairIdx) {
     visited: ["city"], ch3: {}, deathLoss: 0,
     mats: {}, luck: { val: 0, failStreak: 0 }, craft: {}, craftQuest: { stage: 0, base: 0 },
     m6: { party: [], formation: "snake", order: "follow", duel: { rank: 0, wins: 0, losses: 0, streak: 0 }, ch5: 0, ch5Kills: 0, pkKills: 0 }, skillSlots: {}, m7: {}, mx15: { giftClaimed: true },
-    zone: "city", x: SPAWN.x, y: SPAWN.y, facing: "up"
+    startWeapon: weaponType || "blade", zone: "city", x: SPAWN.x, y: SPAWN.y, facing: "up"
   };
   c = normalizeChar(c);
   var d = derived(c);
@@ -623,6 +645,10 @@ function newChar(name, robeIdx, hairIdx) {
   return c;
 }
 function equippedGear(c, slot) {
+  if (slot === "weapon" && c && c.testWeapon && typeof testWeaponGear === "function") {
+    var tg = testWeaponGear(c);
+    if (tg) return tg;
+  }
   if (!c || !c.equipped || !Array.isArray(c.gear)) return null;
   var uid = c.equipped[slot];
   for (var i = 0; i < c.gear.length; i++) if (c.gear[i].uid === uid) return c.gear[i];
@@ -681,7 +707,9 @@ maxHp: Math.round((80 + eff.vit * 12 + c.level * 8 + g.hp) * (1 + (passives.vita
 maxMp: Math.round(40 + eff.mind * 10 + g.mp),
 maxSh: Math.round((30 + eff.mind * 8 + g.shield) * (1 + (passives.shield || 0) * 0.08) * buffMult * (1 + (fb.shield || 0)) *
 (m7d.faction === "huajing"? 1.12: 1)),
-atk: (8 + mainStat * 1.7 + c.level * 1.2 + g.atk) * wdef.dmg *
+atk: (8 + mainStat * 1.7 + c.level * 1.2 + g.atk * 3.0) * wdef.dmg * 1.12 * // fx3-8：裝備攻擊權重×3，買裝/強化跳升明顯，裸裝不受惠
+ // fx3-6：用戶實測滿級/新角都稍弱，基礎攻擊 +12%
+
 (1 + (passives.blade || 0) * 0.04) * (1 + (profLv(c, wt) - 1) * 0.015) *
 (1 + Math.min(0.1, (c.killQi || 0) * 0.0004)) * (1 + (fb.atk || 0)) *
 (m7d.faction === "jimo"? 1.12: 1) * (wuheOn? 1.22: 1) * (1 + (guildLv - 1) * 0.01),
@@ -829,9 +857,11 @@ function mx30Interp(anchors, x) {
   return anchors[anchors.length - 1][1];
 }
 // 怪血：前期玩家攻擊成長快過怪血（兩三下秒），前期倍率最高，後期收窄。
-var MX30_HP = [[2, 3.0], [5, 3.1], [10, 3.6], [15, 2.7], [20, 2.1], [25, 1.9],
-  [30, 2.0], [35, 1.45], [40, 1.22], [45, 1.18], [50, 1.15], [55, 1.12]];
-var MX30_BOSS_HP = [[21, 1.4], [30, 1.3], [40, 1.22], [50, 1.18], [58, 1.15]];
+// fx3-8 數值目標表：普通怪血後段收返（Lv.55 約16576→8600），怪攻不變；
+// Boss 血×1.5 抵銷玩家裝備權重上升，維持長戰鬥唔俾秒。
+var MX30_HP = [[2, 3.0], [5, 3.1], [10, 3.4], [15, 2.5], [20, 1.9], [25, 1.65],
+  [30, 1.55], [35, 1.15], [40, 0.95], [45, 0.85], [50, 0.72], [55, 0.58]];
+var MX30_BOSS_HP = [[21, 2.1], [30, 1.95], [40, 1.83], [50, 1.77], [58, 1.73]];
 // 怪攻：同級承傷拉到血池約 5%/下，企定捱打約 20 下倒下，成群/越級即危險。
 var MX30_ATK = [[2, 1.9], [10, 1.75], [20, 1.9], [30, 1.95], [40, 2.0], [50, 2.0], [55, 1.95]];
 var MX30_BOSS_ATK = [[21, 1.7], [58, 1.75]];
@@ -977,7 +1007,7 @@ var saveRecoveredFromBackup = !!loaded.fromBackup;
 var saveFailWarned = false;
 var wakeLock = null;
 var createOpen = false, deleteOpen = false, createWarned = false, importOpen = false;
-var selRobe = 0, selHair = 0;
+var selRobe = 1, selHair = 0, selWeapon = "blade"; // fx3-9 預設江湖藍跟底圖原色
 var dlgOpen = false;
 var dead = false, sitting = false;
 var target = null, autoAtk = false;
@@ -1519,7 +1549,8 @@ function renderTitle() {
   info.classList.toggle("hidden", !has);
   if (has) info.textContent = char.name + " · Lv." + char.level + " · " +
     (MAP_DEFS[char.zone] ? MAP_DEFS[char.zone].name : "蘭州城") +
-    (char.furyLayer > 0 ? " · 怒劈華山 " + char.furyLayer + " 層" : char.furyManual ? " · 怒劈華山 0 層" : "") +
+    (secondQuestState().layer > 0 ? " · " + secondSkillDef().name + " " + secondQuestState().layer + " 層"
+      : secondQuestState().manual ? " · " + secondSkillDef().name + " 0 層" : "") +
     (lastKnownSavedAt ? " · 存檔 " + saveTimeText(lastKnownSavedAt) : "");
 }
 
@@ -1529,8 +1560,8 @@ function renderTitle() {
 // 兩段都只顯示「進入遊戲」，撳入先出選單。PWA 已全屏橫屏直接播，唔重播。
 // 全屏俾擋／唔支援就照播開場唔卡死；設定關動畫／減少動態直接去選單頁；
 // 影片載入失敗 fallback 尾格圖，唔黑屏。
-var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-intro.mp4?v=2026.12.16-fx3-3";
-var TITLE_IDLE_SRC = "assets/title-idle.mp4?v=2026.12.16-fx3-3";
+var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-intro.mp4?v=2026.12.17-fx3-41";
+var TITLE_IDLE_SRC = "assets/title-idle.mp4?v=2026.12.17-fx3-41";
 var titlePhase = "pending"; // pending | gate | menu
 var titleVideoMode = "none"; // none | intro | idle | poster
 var titlePosterOnly = false, titleIdleFailed = false, titleIntroTimer = 0;
@@ -1554,7 +1585,7 @@ function finishMxBoot() {
 }
 (function syncTitlePoster() {
   var bootImg = document.querySelector("#mxBoot img");
-  var poster = bootImg ? bootImg.getAttribute("src") : "assets/title-poster.jpg?v=2026.12.16-fx3-3";
+  var poster = bootImg ? bootImg.getAttribute("src") : "assets/title-poster.jpg?v=2026.12.17-fx3-41";
   var img = $("titlePoster");
   if (img && !img.getAttribute("src") && poster) img.src = poster;
   [titleIntroVideo(), titleIdleVideo()].forEach(function (v) {
@@ -1911,15 +1942,103 @@ function buildSwatches() {
     b.addEventListener("click", function () { selHair = i; buildSwatches(); sfx("click"); });
     hairBox.appendChild(b);
   });
-  $("pvAvatar").style.background =
-    "linear-gradient(180deg,#f6cf9f 0 58%," + ROBES[selRobe].robe + " 60% 100%)";
-  $("pvHair").style.background = HAIRS[selHair];
+  recolorCreateHero();
+}
+// fx3-9 角色預覽換色：底圖衣袍藍色像素色相偏移去所揀袍色，頭髮深色像素染所揀髮色，
+// 膚色/腰帶/靴唔郁。底圖未載入完就等 onload 再畫。
+function hexRgb(hex) {
+  var n = parseInt(hex.slice(1), 16);
+  return [n >> 16 & 255, n >> 8 & 255, n & 255];
+}
+function recolorCreateHero() {
+  var img = $("createHeroImg"), cv = $("createHeroCv");
+  if (!img || !cv) return;
+  if (!img.complete || !img.naturalWidth) { img.onload = recolorCreateHero; return; }
+  var ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  var robe = hexRgb(ROBES[selRobe].robe), hair = hexRgb(HAIRS[selHair]);
+  var base = [49, 85, 110]; // 底圖袍色約江湖藍
+  var id;
+  try { id = ctx.getImageData(0, 0, cv.width, cv.height); } catch (e) { return; }
+  var d = id.data;
+  for (var i = 0; i < d.length; i += 4) {
+    var r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+    if (a < 20) continue;
+    var y = (i / 4 / cv.width) | 0;
+    if (b > r + 18 && b >= g && b > 45) { // 藍袍像素：按明暗比例換色，保留陰影
+      var k = Math.max(r, g, b) / 110;
+      d[i] = Math.min(255, robe[0] * k); d[i + 1] = Math.min(255, robe[1] * k);
+      d[i + 2] = Math.min(255, robe[2] * k);
+    } else if (y < cv.height * 0.30 && r < 95 && g < 90 && b < 95 &&
+        Math.abs(r - g) < 28 && Math.abs(g - b) < 28) { // 頭髮深色像素染色
+      var k2 = Math.max(r, g, b) / 60;
+      d[i] = Math.min(255, hair[0] * k2 + 12); d[i + 1] = Math.min(255, hair[1] * k2 + 10);
+      d[i + 2] = Math.min(255, hair[2] * k2 + 8);
+    }
+  }
+  ctx.putImageData(id, 0, 0);
+}
+var HERO_BASE_SRC = "assets/create-hero-male.webp?v=2026.12.17-fx3-41";
+var HERO_VARIANTS = { blade: "assets/create-hero-blade.webp?v=2026.12.17-fx3-41", sword: "assets/create-hero-sword.webp?v=2026.12.17-fx3-41", spear: "assets/create-hero-spear.webp?v=2026.12.17-fx3-41", fist: "assets/create-hero-fist.webp?v=2026.12.17-fx3-41", bow: "assets/create-hero-bow.webp?v=2026.12.17-fx3-41", dart: "assets/create-hero-dart.webp?v=2026.12.17-fx3-41" }; // 六把武器連握手生成版齊全
+var HERO_WALK = { blade: {"front-idle": "assets/hero-blade-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-blade-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-blade-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-blade-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-blade-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-blade-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-blade-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-blade-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-blade-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-blade-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-blade-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-blade-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-blade-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-blade-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-blade-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-blade-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-blade-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-blade-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-blade-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-blade-right-walk4.webp?v=2026.12.17-fx3-41"}, sword: {"front-idle": "assets/hero-sword-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-sword-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-sword-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-sword-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-sword-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-sword-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-sword-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-sword-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-sword-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-sword-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-sword-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-sword-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-sword-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-sword-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-sword-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-sword-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-sword-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-sword-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-sword-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-sword-right-walk4.webp?v=2026.12.17-fx3-41"}, spear: {"front-idle": "assets/hero-spear-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-spear-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-spear-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-spear-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-spear-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-spear-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-spear-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-spear-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-spear-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-spear-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-spear-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-spear-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-spear-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-spear-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-spear-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-spear-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-spear-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-spear-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-spear-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-spear-right-walk4.webp?v=2026.12.17-fx3-41"}, fist: {"front-idle": "assets/hero-fist-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-fist-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-fist-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-fist-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-fist-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-fist-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-fist-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-fist-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-fist-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-fist-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-fist-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-fist-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-fist-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-fist-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-fist-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-fist-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-fist-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-fist-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-fist-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-fist-right-walk4.webp?v=2026.12.17-fx3-41"}, bow: {"front-idle": "assets/hero-bow-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-bow-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-bow-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-bow-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-bow-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-bow-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-bow-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-bow-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-bow-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-bow-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-bow-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-bow-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-bow-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-bow-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-bow-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-bow-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-bow-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-bow-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-bow-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-bow-right-walk4.webp?v=2026.12.17-fx3-41"}, dart: {"front-idle": "assets/hero-dart-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-dart-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-dart-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-dart-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-dart-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-dart-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-dart-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-dart-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-dart-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-dart-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-dart-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-dart-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-dart-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-dart-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-dart-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-dart-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-dart-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-dart-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-dart-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-dart-right-walk4.webp?v=2026.12.17-fx3-41"} }; // fx3-21 六武器四方向行走
+var GEAR_ICON = { armor_kaifeng: "assets/gear-armor_kaifeng.webp?v=2026.12.17-fx3-41", blade_kaifeng: "assets/gear-blade_kaifeng.webp?v=2026.12.17-fx3-41", bow_kaifeng: "assets/gear-bow_kaifeng.webp?v=2026.12.17-fx3-41", dart_kaifeng: "assets/gear-dart_kaifeng.webp?v=2026.12.17-fx3-41", fist_kaifeng: "assets/gear-fist_kaifeng.webp?v=2026.12.17-fx3-41", head_kaifeng: "assets/gear-head_kaifeng.webp?v=2026.12.17-fx3-41", shoes_kaifeng: "assets/gear-shoes_kaifeng.webp?v=2026.12.17-fx3-41", spear_kaifeng: "assets/gear-spear_kaifeng.webp?v=2026.12.17-fx3-41", trinket_kaifeng: "assets/gear-trinket_kaifeng.webp?v=2026.12.17-fx3-41", sword_kaifeng: "assets/gear-sword_kaifeng.webp?v=2026.12.17-fx3-41", armor_bohai: "assets/gear-armor_bohai.webp?v=2026.12.17-fx3-41", blade_bohai: "assets/gear-blade_bohai.webp?v=2026.12.17-fx3-41", bow_bohai: "assets/gear-bow_bohai.webp?v=2026.12.17-fx3-41", dart_bohai: "assets/gear-dart_bohai.webp?v=2026.12.17-fx3-41", fist_bohai: "assets/gear-fist_bohai.webp?v=2026.12.17-fx3-41", head_bohai: "assets/gear-head_bohai.webp?v=2026.12.17-fx3-41", shoes_bohai: "assets/gear-shoes_bohai.webp?v=2026.12.17-fx3-41", spear_bohai: "assets/gear-spear_bohai.webp?v=2026.12.17-fx3-41", sword_bohai: "assets/gear-sword_bohai.webp?v=2026.12.17-fx3-41", trinket_bohai: "assets/gear-trinket_bohai.webp?v=2026.12.17-fx3-41", armor_longmen: "assets/gear-armor_longmen.webp?v=2026.12.17-fx3-41", armor_qin: "assets/gear-armor_qin.webp?v=2026.12.17-fx3-41", armor_river: "assets/gear-armor_river.webp?v=2026.12.17-fx3-41", armor_taishan: "assets/gear-armor_taishan.webp?v=2026.12.17-fx3-41", blade_longmen: "assets/gear-blade_longmen.webp?v=2026.12.17-fx3-41", blade_qin: "assets/gear-blade_qin.webp?v=2026.12.17-fx3-41", blade_river: "assets/gear-blade_river.webp?v=2026.12.17-fx3-41", blade_taishan: "assets/gear-blade_taishan.webp?v=2026.12.17-fx3-41", bow_longmen: "assets/gear-bow_longmen.webp?v=2026.12.17-fx3-41", bow_qin: "assets/gear-bow_qin.webp?v=2026.12.17-fx3-41", bow_river: "assets/gear-bow_river.webp?v=2026.12.17-fx3-41", bow_taishan: "assets/gear-bow_taishan.webp?v=2026.12.17-fx3-41", dart_longmen: "assets/gear-dart_longmen.webp?v=2026.12.17-fx3-41", dart_qin: "assets/gear-dart_qin.webp?v=2026.12.17-fx3-41", dart_river: "assets/gear-dart_river.webp?v=2026.12.17-fx3-41", dart_taishan: "assets/gear-dart_taishan.webp?v=2026.12.17-fx3-41", fist_longmen: "assets/gear-fist_longmen.webp?v=2026.12.17-fx3-41", fist_qin: "assets/gear-fist_qin.webp?v=2026.12.17-fx3-41", fist_river: "assets/gear-fist_river.webp?v=2026.12.17-fx3-41", fist_taishan: "assets/gear-fist_taishan.webp?v=2026.12.17-fx3-41", head_cloth: "assets/gear-head_cloth.webp?v=2026.12.17-fx3-41", head_douli: "assets/gear-head_douli.webp?v=2026.12.17-fx3-41", head_jadezan: "assets/gear-head_jadezan.webp?v=2026.12.17-fx3-41", head_longmen: "assets/gear-head_longmen.webp?v=2026.12.17-fx3-41", head_qin: "assets/gear-head_qin.webp?v=2026.12.17-fx3-41", head_river: "assets/gear-head_river.webp?v=2026.12.17-fx3-41", head_snow: "assets/gear-head_snow.webp?v=2026.12.17-fx3-41", head_taishan: "assets/gear-head_taishan.webp?v=2026.12.17-fx3-41", shoes_longmen: "assets/gear-shoes_longmen.webp?v=2026.12.17-fx3-41", shoes_qin: "assets/gear-shoes_qin.webp?v=2026.12.17-fx3-41", shoes_river: "assets/gear-shoes_river.webp?v=2026.12.17-fx3-41", shoes_taishan: "assets/gear-shoes_taishan.webp?v=2026.12.17-fx3-41", spear_longmen: "assets/gear-spear_longmen.webp?v=2026.12.17-fx3-41", spear_qin: "assets/gear-spear_qin.webp?v=2026.12.17-fx3-41", spear_river: "assets/gear-spear_river.webp?v=2026.12.17-fx3-41", spear_taishan: "assets/gear-spear_taishan.webp?v=2026.12.17-fx3-41", sword_longmen: "assets/gear-sword_longmen.webp?v=2026.12.17-fx3-41", sword_qin: "assets/gear-sword_qin.webp?v=2026.12.17-fx3-41", sword_river: "assets/gear-sword_river.webp?v=2026.12.17-fx3-41", sword_taishan: "assets/gear-sword_taishan.webp?v=2026.12.17-fx3-41", trinket_bell: "assets/gear-trinket_bell.webp?v=2026.12.17-fx3-41", trinket_jade: "assets/gear-trinket_jade.webp?v=2026.12.17-fx3-41", trinket_longmen: "assets/gear-trinket_longmen.webp?v=2026.12.17-fx3-41", trinket_qin: "assets/gear-trinket_qin.webp?v=2026.12.17-fx3-41", trinket_river: "assets/gear-trinket_river.webp?v=2026.12.17-fx3-41", trinket_sachet: "assets/gear-trinket_sachet.webp?v=2026.12.17-fx3-41", trinket_taishan: "assets/gear-trinket_taishan.webp?v=2026.12.17-fx3-41", trinket_wood: "assets/gear-trinket_wood.webp?v=2026.12.17-fx3-41", armor_sand: "assets/gear-armor_sand.webp?v=2026.12.17-fx3-41", armor_silk: "assets/gear-armor_silk.webp?v=2026.12.17-fx3-41", armor_snow: "assets/gear-armor_snow.webp?v=2026.12.17-fx3-41", blade_gold: "assets/gear-blade_gold.webp?v=2026.12.17-fx3-41", bow_basic: "assets/gear-bow_basic.webp?v=2026.12.17-fx3-41", bow_eagle: "assets/gear-bow_eagle.webp?v=2026.12.17-fx3-41", bow_horn: "assets/gear-bow_horn.webp?v=2026.12.17-fx3-41", chain: "assets/gear-chain.webp?v=2026.12.17-fx3-41", cloth: "assets/gear-cloth.webp?v=2026.12.17-fx3-41", cloth_shoes: "assets/gear-cloth_shoes.webp?v=2026.12.17-fx3-41", dart_basic: "assets/gear-dart_basic.webp?v=2026.12.17-fx3-41", dart_soul: "assets/gear-dart_soul.webp?v=2026.12.17-fx3-41", dart_steel: "assets/gear-dart_steel.webp?v=2026.12.17-fx3-41", fist_cloth: "assets/gear-fist_cloth.webp?v=2026.12.17-fx3-41", fist_gold: "assets/gear-fist_gold.webp?v=2026.12.17-fx3-41", fist_iron: "assets/gear-fist_iron.webp?v=2026.12.17-fx3-41", iron_sword: "assets/gear-iron_sword.webp?v=2026.12.17-fx3-41", leather: "assets/gear-leather.webp?v=2026.12.17-fx3-41", shoes_cloud: "assets/gear-shoes_cloud.webp?v=2026.12.17-fx3-41", spear_dragon: "assets/gear-spear_dragon.webp?v=2026.12.17-fx3-41", spear_iron: "assets/gear-spear_iron.webp?v=2026.12.17-fx3-41", spear_steel: "assets/gear-spear_steel.webp?v=2026.12.17-fx3-41", spear_wood: "assets/gear-spear_wood.webp?v=2026.12.17-fx3-41", steel_sword: "assets/gear-steel_sword.webp?v=2026.12.17-fx3-41", sword_iron: "assets/gear-sword_iron.webp?v=2026.12.17-fx3-41", sword_jade: "assets/gear-sword_jade.webp?v=2026.12.17-fx3-41", sword_steel: "assets/gear-sword_steel.webp?v=2026.12.17-fx3-41", sword_wood: "assets/gear-sword_wood.webp?v=2026.12.17-fx3-41", wind_shoes: "assets/gear-wind_shoes.webp?v=2026.12.17-fx3-41", wood_sword: "assets/gear-wood_sword.webp?v=2026.12.17-fx3-41" }; // fx3-41 裝備圖示 98 件全齊（開封/渤海/泰山/龍門/秦陵/黃河套＋基本30）
+function gearDefId(def) { for (var k in GEAR_DEFS) if (GEAR_DEFS[k] === def) return k; return null; }
+function gearIconHtml(defId, def) { var s = (typeof GEAR_ICON !== "undefined") ? GEAR_ICON[defId] : null; return s ? '<span class="mxGearWrap"><img class="mxGearImg" src="' + s + '" alt="" draggable="false"></span>' : mxIcon(mxGearIconName(def)); } // fx3-26 wrapper裁留白放大圖示
+// fx3-23 武器圖揮動設定表：普攻用獨立武器圖揮動（先槍試點，其餘武器之後加）。
+// ax/ay = 圖入面握柄錨點比例；axis = 圖入面武器軸向角（槍尖向右上約 -44°）；
+// size = 畫布邊長（人物高96，槍長約其1.0倍）；arcFrom/arcTo = 相對攻擊方向揮動弧度。
+var WEAPON_SWING = {
+  spear: { ax: 0.30, ay: 0.70, axis: -0.77, size: 88, arcFrom: 0.65, arcTo: -0.55 }
+};
+var _weaponSwingImgs = {};
+function weaponSwingSrc(wt) {
+  if (!char || !WEAPON_SWING[wt] || typeof GEAR_ICON === "undefined") return null;
+  var g = equippedGear(char, "weapon");
+  return (g && GEAR_ICON[g.def]) || null;
+}
+function weaponSwingImg(wt) {
+  var src = weaponSwingSrc(wt);
+  if (!src) return null;
+  var hit = _weaponSwingImgs[src];
+  if (hit) return hit.ready ? hit.img : null;
+  var entry = { ready: false, img: new Image() };
+  _weaponSwingImgs[src] = entry;
+  entry.img.onload = function () { entry.ready = true; };
+  entry.img.src = src;
+  return null;
+}
+function buildCreateWeapons() {
+  var box = $("createWeapons");
+  if (!box) return;
+  box.innerHTML = "";
+  WEAPON_ORDER.forEach(function (wt) {
+    var w = WEAPON_TYPES[wt], sk = starterSkillDef(wt);
+    var b = document.createElement("button");
+    b.type = "button"; b.setAttribute("aria-pressed", String(wt === selWeapon));
+    b.setAttribute("aria-label", "揀" + w.name);
+    b.innerHTML = w.icon + "<small>" + w.name + " · " + sk.name + "</small>";
+    b.addEventListener("click", function () {
+      selWeapon = wt; buildCreateWeapons(); sfx("click");
+    });
+    box.appendChild(b);
+  });
+  var w2 = WEAPON_TYPES[selWeapon], sk2 = starterSkillDef(selWeapon);
+  $("createWeaponInfo").innerHTML = "<b>" + w2.name + "</b> · " + w2.desc +
+    "<br/>主線免費第一招：<b>《" + sk2.name + "》</b>" + sk2.desc;
+  var heroImg = $("createHeroImg"), wantSrc = HERO_VARIANTS[selWeapon] || HERO_BASE_SRC;
+  if (heroImg && heroImg.getAttribute("src") !== wantSrc) {
+    heroImg.setAttribute("src", wantSrc);
+    heroImg.onload = recolorCreateHero;
+  }
+  recolorCreateHero();
 }
 function openCreate() {
   createOpen = true; createWarned = false;
   $("createWarn").classList.add("hidden");
   $("charName").value = "";
   buildSwatches();
+  buildCreateWeapons();
   layout();
 }
 function closeCreate() { createOpen = false; layout(); }
@@ -1939,7 +2058,7 @@ $("createConfirm").addEventListener("click", function () {
     warn.classList.remove("hidden");
     return;
   }
-  char = newChar(name, selRobe, selHair);
+  char = newChar(name, selRobe, selHair, selWeapon);
   zone = "city"; examState = null; wildMonsters = null;
   zoneMonsters = {}; projectiles = []; skillCd = {}; buffs = {};
   player.x = SPAWN.x; player.y = SPAWN.y; player.facing = "up";
@@ -1998,7 +2117,7 @@ function startGame(isNew) {
   if (isNew) {
     chatLog = [];
     pushChat("[系統] 歡迎來到蘭州城，城內係安全區，唔可以動手。跟住上面主線膠囊行就得。");
-    pushChat("[系統] 開局 50 文唔使急住買嘢：跟主線打 5 隻小呆呆，里正俾 300 文，夠買第一本秘籍《旋風斬》（200 文）。之後銀兩嚟自主線、懸賞同打怪。");
+    pushChat("[系統] 開局 50 文唔使急住買嘢：跟主線打 5 隻小呆呆，里正俾 300 文，仲免費送你所揀武器嘅第一招。之後銀兩嚟自主線、懸賞同打怪。");
   } else {
     pushChat("[系統] 歡迎返嚟，" + char.name + "。主線去到邊，睇上面膠囊就知。");
 if (m7().faction)
@@ -2016,7 +2135,7 @@ function renderHud() {
   var key = [char.name, char.level, zone, Math.ceil(char.hp), d.maxHp, Math.ceil(char.shield), d.maxSh,
     Math.ceil(char.mp), d.maxMp, char.exp, char.silver, char.learnedWhirl, char.whirlLayer,
     char.furyManual, char.furyLayer, char.potions, char.potionsMp, sitting, char.points,
-    currentWeaponType(char), char.pkMode, Math.ceil(buffs.jinzhong || 0), Math.ceil(buffs.tuna || 0),
+    currentWeaponType(char), char.robe, char.hair, char.pkMode, Math.ceil(buffs.jinzhong || 0), Math.ceil(buffs.tuna || 0),
     moonNight, isSafeHere(), char.m7 && char.m7.faction, char.m7 && char.m7.lightOn, Math.ceil(skillCd.god || 0), Math.ceil(buffs.wuhe || 0), typeof towerState !== "undefined" && towerState ? towerState.floor : 0].join("|");
   if (key === hudCache) return;
   hudCache = key;
@@ -2028,6 +2147,12 @@ function renderHud() {
   var bb = $("buffBar");
   if (bb) { var bh = buffBarHtml(); bb.innerHTML = bh; bb.classList.toggle("hidden", !bh); }
   document.documentElement.style.setProperty("--robeCol", ROBES[char.robe].robe);
+  // fx3-27 HUD 頭像換新人物頭部裁切（front idle 上半），跟武器換圖
+  var _av = $("avatar");
+  if (_av && typeof HERO_WALK !== "undefined" && HERO_WALK[currentWeaponType(char)]) {
+    _av.classList.add("mxNewAvatar");
+    _av.style.backgroundImage = "url(" + HERO_WALK[currentWeaponType(char)]["front-idle"] + ")";
+  }
   setBar("hp", char.hp, d.maxHp, "生命");
   setBar("sh", char.shield, d.maxSh, "護體");
   setBar("mp", char.mp, d.maxMp, "內力");
@@ -2053,12 +2178,264 @@ function bountyDef(id) {
   for (var i = 0; i < BOUNTY_DEFS.length; i++) if (BOUNTY_DEFS[i].id === id) return BOUNTY_DEFS[i];
   return null;
 }
+
+// ===== fx3-17 更新詳情＋離開太耐自動更新 =====
+// 更新詳情用人話寫，唔講技術嘢；新版本加條目喺最前。
+var UPDATE_NOTES = [
+  { version: "2026.12.17-fx3-41", title: "裝備圖示同江湖人專屬行走圖", items: [
+    "裝備圖示 98 件全齊：六套裝加基本裝備，裝備頁、背包、商店全部用返專屬圖示。",
+    "11 位江湖人有專屬四方向行走圖：世界、隊伍、茶館入面都係本人樣，唔再用通用原型。圖用先下載，唔拖慢載入。"
+  ] },
+  { version: "2026.12.17-fx3-40", title: "換裝頁俾返高度內容", items: [
+    "換裝彈窗拎走頂部部位標題同下方關閉提示，高度全俾左邊裝備詳情同右邊背包，睇多啲唔使碌咁多。"
+  ] },
+  { version: "2026.12.17-fx3-39", title: "載入錯誤根源修正", items: [
+    "跟進真機錯誤位置修正：圖示同隊伍初始化加守衛，個別存檔狀態唔再令成頁載入失敗；錯誤訊息改顯示第一個出錯位置。存檔唔受影響，更新完重新整理入返。"
+  ] },
+  { version: "2026.12.17-fx3-38", title: "開機唔再卡封面", items: [
+    "再修正個別存檔載入出錯卡喺封面：開機每一步分開處理，邊一步有問題都唔會拖死成頁，照入到遊戲；出錯訊息會講明邊個檔案邊一行，方便跟進。存檔唔受影響。"
+  ] },
+  { version: "2026.12.17-fx3-37", title: "載入穩定性修正", items: [
+    "修正個別手機更新後載入出錯入唔到遊戲：程式檔改做每次先攞最新版，唔再俾發布途中嘅半新半舊檔案卡住。存檔唔受影響，唔使清瀏覽資料，更新完重新整理就入得返。"
+  ] },
+  { version: "2026.12.17-fx3-36", title: "換裝同更新詳情細執", items: [
+    "換裝嗰版執返好：背包可替換嘅裝備卡唔再疊埋一齊，名同對比數字睇得清楚，裝備同賣掣並排；左邊裝備中詳情嘅屬性牌會自動換行，卸下、打造、賣三個掣唔再直排。更新詳情嘅版本標題改返深色，喺米色底上面睇得清。右上角選單掣入返普通選單，唔會再一撳就入裝備全屏頁——裝備頁照舊撳左上角角色狀態開。"
+  ] },
+  { version: "2026.12.17-fx3-35", title: "裝備頁徹底分拆", items: [
+    "裝備全屏頁同角色面板正式分家：裝備頁頂唔再有分頁掣，你個名、銀兩、技能點同氣運移到人物旁邊，舞台再高一截；角色面板嗰邊亦唔再顯示裝備掣，要睇裝備就撳左上角角色狀態。右邊屬性加埋圖示、五行攻同攻速間隔。撳部位改成左右兩欄：左邊係裝備中嗰件嘅詳情，右邊係背包可替換嘅裝備，換裝即時生效。"
+  ] },
+  { version: "2026.12.17-fx3-34", title: "裝備獨立全屏頁", items: [
+    "角色裝備而家有自己嘅獨立全屏頁：喺遊戲畫面撳左上角你嘅角色狀態（頭像、名、血條嗰度），就直接展開裝備頁，唔再困喺選單面板入面，左邊裝備清單、人物同右邊屬性套裝效果全部有大把空間，唔再擠埋裁字。右上角撳 ✕ 返去遊戲；裝備頁頂仲可以切去屬性、套裝、修煉嗰啲角色頁。"
+  ] },
+  { version: "2026.12.17-fx3-33", title: "裝備頁參考獵人版式", items: [
+    "角色裝備頁跟參考圖再改：深色場景底，左邊裝備清單直排（武器、頭飾、衣甲、佩飾、鞋、套裝總覽），人物企正中大圖，右邊即時睇屬性同套裝效果，邊件套裝加成生效一眼睇到。撳邊件裝備，右邊就出嗰件詳情同背包可替換嘅裝備，換完即時更新。"
+  ] },
+  { version: "2026.12.17-fx3-32", title: "裝備頁大執位", items: [
+    "角色裝備頁成個版面重新排過：左右各三格等高裝備卡，唔再太大、唔再裁走下半截；右下加咗套裝總覽格，一眼睇到著緊邊套幾多件、總強化幾多，撳入去就係套裝頁。人物企喺水墨山水舞台正中放大咗，撳裝備格嘅詳情彈窗會貼住嗰邊彈出，箭咀指返你揀嗰格。"
+  ] },
+  { version: "2026.12.17-fx3-31", title: "裝備頁月洞門舞台", items: [
+    "角色裝備頁再升級：人物企喺月洞門水墨舞台正中，左右裝備卡大咗清楚咗；撳邊格，詳情彈窗就貼住嗰格彈出，唔再遮住成個人，背包可替換嘅裝備一格格排好俾你揀，撳外面就閂返。"
+  ] },
+  { version: "2026.12.17-fx3-30", title: "裝備頁改彈窗", items: [
+    "角色裝備頁改彈窗睇詳情：主畫面只留人物大圖企正中，頭飾、衣甲、飾物、武器、鞋五格分左右環繞，唔再疊埋一齊；撳邊格就彈窗出邊件裝備詳情同背包替換，撳外面或者右上角就閂返。"
+  ] },
+  { version: "2026.12.17-fx3-28", title: "裝備頁再設計 · 更新詳情分版本", items: [
+    "角色裝備頁重新設計：人物大圖企左邊做主角，頭飾、衣甲、武器、鞋、飾物改細格圖示環繞人物，撳邊格右邊就出邊件詳情；替換清單自己捲，唔再擠埋一齊或者裁一半。",
+    "更新詳情分版本顯示：最新版本展開，舊版本摺埋，撳版本標題先展開睇返以前改過乜。"
+  ] },
+  { version: "2026.12.17-fx3-27", title: "圖示放大 · 全遊戲人物新形象", items: [
+    "裝備圖示放大咗：背包、裝備頁、商店同測試武器面板嘅武器裝備圖都大隻清楚好多，名亦改返深色字睇得清。角色裝備頁換咗新人物企中間，裝備卡分左右排，唔再疊住個人。",
+    "全遊戲人物同步換新形象：城入面同野外嘅 NPC、江湖人、隊友、茶館同同遊嘅朋友，全部同你一樣係新造型，行路有四方向腳步；左上角頭像同對話框入面嘅人物都換埋。怪物照舊，呆呆唔會變樣。"
+  ] },
+  { version: "2026.12.17-fx3-26 或之前", title: "創角新客棧 · 武器自由揀", items: [
+    "建立角色畫面換咗新客棧背景，有燈籠光、窗外雨同慢慢推近嘅效果。",
+    "開局六把武器自由揀：刀、劍、槍、拳、弓、暗器，揀邊把人物手上就拎邊把。",
+    "主線免費送你所揀武器嘅第一招，唔使再買書。",
+    "第二章任務跟你把武器改：買邊把武器嘅第二招秘籍、考邊招演武，全部跟返你嘅武器，唔會再叫暗器玩家去學刀招。沈掌櫃齊六種武器第一、二招秘籍。",
+    "遊戲入面人物換咗新造型，同建立角色嗰個係同一個人，換武器、袍色、髮色都會跟住變。",
+    "普攻效果按武器改返：暗器即時命中細閃光、弓箭直線飛、刀短弧斬、劍窄劍氣、槍長槍芒、拳細圈拳風，唔會再有跨半個畫面嘅大弧線。",
+    "離開遊戲太耐再返嚟，會自動檢查有冇新版本，有就更新好先俾你繼續玩，進度唔會唔見。更新完會彈出呢個更新詳情，之後亦可以喺設定入面隨時打開睇返。",
+    "六把武器人物都有四方向行走動作：上下左右行都係啱方向，有真腳步，唔再淨係正面飄移。",
+    "開封套裝備有新圖示：背包、裝備頁同商店睇到實物圖，唔再淨係文字格。其他套裝之後陸續跟上。",
+    "槍嘅普通攻擊改用真武器圖揮動：開封槍揮出去睇到成支槍，唔再係一條粗光柱。其他武器之後陸續跟上。",
+    "武器裝備級別喺地圖睇得出：高級武器有光暈，愈高級愈光，強化到 +10 仲會一閃一閃；高級防具衣紋有光邊。背包、裝備頁同商店亦加咗級別標籤同品質邊框，一眼分到邊件勁啲。",
+    "開封劍圖示補齊，開封套十件齊晒；渤海套裝備亦有新圖示，背包、裝備頁同商店都睇到實物圖。",
+    "設定加咗「測試武器」：直接拎任何一把武器上手測試行走、揮動同光暈，唔理等級；原本武器會保留，撳「還原原本武器」就換返，關遊戲再入亦會自動還原。"
+  ] }
+];
+function openUpdateNotes() {
+  var old = document.getElementById("updateNotesOverlay");
+  if (old) old.remove();
+  var ov = document.createElement("div");
+  ov.id = "updateNotesOverlay";
+  ov.className = "overlay";
+  ov.style.zIndex = "90";
+  var html = '<div class="card" role="dialog" aria-label="更新詳情" style="max-height:88%;overflow-y:auto">' +
+    '<h2>更新詳情</h2>';
+  // fx3-28 分版本：最新展開，舊版本摺疊，撳標題展開
+  UPDATE_NOTES.forEach(function (n, idx) {
+    html += '<details class="mxNotesVer"' + (idx === 0 ? " open" : "") + '>' +
+      '<summary style="cursor:pointer;text-align:left;font-weight:900;color:#8a4a12;' +
+      'font-size:calc(var(--u)*14px);padding:calc(var(--u)*6px) 0">' +
+      escapeHtml(n.version) + " · " + escapeHtml(n.title) + "</summary>" +
+      '<ul style="margin:0 0 10px;padding-left:20px;line-height:1.75;font-size:calc(var(--u)*11.5px)">';
+    n.items.forEach(function (it) { html += "<li>" + escapeHtml(it) + "</li>"; });
+    html += "</ul></details>";
+  });
+  html += '<div class="cardBtns"><button id="updateNotesClose" class="primary" type="button">知道啦</button></div></div>';
+  ov.innerHTML = html;
+  document.body.appendChild(ov);
+  document.getElementById("updateNotesClose").addEventListener("click", function () {
+    try { localStorage.setItem("mo-xiang-notes-seen", window.BUILD_VERSION || ""); } catch (e) {}
+    ov.remove();
+    if (typeof sfx === "function") sfx("click");
+  });
+}
+function maybeShowUpdateNotes() {
+  var seen = null;
+  try { seen = localStorage.getItem("mo-xiang-notes-seen"); } catch (e) {}
+  if (seen === window.BUILD_VERSION) return;
+  if (!char) { // 新玩家第一次入唔彈，記低版本
+    try { localStorage.setItem("mo-xiang-notes-seen", window.BUILD_VERSION || ""); } catch (e) {}
+    return;
+  }
+  openUpdateNotes();
+}
+// 離開太耐（切背景／鎖屏）返嚟：超過 10 分鐘先檢查新版本，
+// 有新版就存檔、提示、重新載入；冇新版乜都唔做，唔打擾。
+var _mxLeftAt = 0, _mxUpdateChecking = false;
+function mxCheckUpdateAfterAway() {
+  if (!_mxLeftAt || _mxUpdateChecking) return;
+  var away = Date.now() - _mxLeftAt;
+  _mxLeftAt = 0;
+  if (away < 10 * 60 * 1000) return;
+  _mxUpdateChecking = true;
+  try { if (typeof persist === "function") persist(); } catch (e) {}
+  fetch("version.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (v) {
+      _mxUpdateChecking = false;
+      if (!v || !v.version || v.version === window.BUILD_VERSION) return;
+      try { if (sessionStorage.getItem("mx-away-reloaded") === v.version) return;
+        if (sessionStorage.getItem("mx-force-updated") === window.BUILD_VERSION) return;
+        sessionStorage.setItem("mx-away-reloaded", v.version); } catch (e) {}
+      try { if (typeof persist === "function") persist(); } catch (e) {}
+      var tip = document.createElement("div");
+      tip.className = "overlay"; tip.style.zIndex = "95";
+      tip.innerHTML = '<div class="card" role="status"><h2>有新版本</h2>' +
+        '<div class="cardSub">正在更新，進度已經保存好，唔會唔見。更新完會自動返入遊戲。</div></div>';
+      document.body.appendChild(tip);
+      setTimeout(function () {
+        try {
+          var u = new URL(location.href);
+          u.searchParams.set("v", v.version);
+          u.searchParams.set("t", String(Date.now()));
+          location.replace(u.toString());
+        } catch (e) { location.reload(); }
+      }, 900);
+    })
+    .catch(function () { _mxUpdateChecking = false; });
+}
+document.addEventListener("click", function (e) {
+  if (e.target && e.target.id === "updateNotesBtn") { openUpdateNotes(); }
+  if (e.target && e.target.id === "testWeaponBtn") { openTestWeapons(); }
+  if (e.target && e.target.id === "testWeaponClose") {
+    var ov = document.getElementById("testWeaponOverlay");
+    if (ov) ov.remove();
+  }
+  if (e.target && e.target.id === "testWeaponRestore") { restoreTestWeapon(); }
+  var tw = e.target && e.target.closest ? e.target.closest("[data-testweapon]") : null;
+  if (tw) equipTestWeapon(tw.getAttribute("data-testweapon"));
+});
+// ===== fx3-25 測試武器專用介面 =====
+// 安全做法：測試武器唔入 char.gear 背包、唔覆蓋 char.equipped.weapon，
+// 只喺 char.testWeapon 記低測試邊把（連原本武器 uid）；equippedGear
+// 喺測試期間回傳測試武器物件，行走圖／普攻揮動／光暈／數值即時跟住變。
+// normalizeChar 載入存檔時清走 testWeapon：中途關遊戲再入自動還原原本武器，
+// 原本武器由始至終留喺背包同裝備欄，唔會唔見、唔會複製。
+var _testGearObj = null;
+function testWeaponGear(c) {
+  if (!c || !c.testWeapon || !GEAR_DEFS[c.testWeapon.def]) return null;
+  if (!_testGearObj || _testGearObj.def !== c.testWeapon.def) {
+    _testGearObj = makeGear(c.testWeapon.def);
+    _testGearObj.uid = "test-weapon";
+    _testGearObj.test = true;
+  }
+  return _testGearObj;
+}
+function equipTestWeapon(defId) {
+  if (!char || !GEAR_DEFS[defId] || GEAR_DEFS[defId].slot !== "weapon") return;
+  var origUid = char.testWeapon ? char.testWeapon.origUid : char.equipped.weapon;
+  char.testWeapon = { def: defId, origUid: origUid || null };
+  _testGearObj = null;
+  if (typeof renderSkills === "function") renderSkills();
+  refreshAfterGearChange("測試武器：" + GEAR_DEFS[defId].name +
+    "（原本武器已保留，撳「還原原本武器」換返）");
+  openTestWeapons(true);
+}
+function restoreTestWeapon() {
+  if (!char || !char.testWeapon) return;
+  char.testWeapon = null;
+  _testGearObj = null;
+  if (typeof renderSkills === "function") renderSkills();
+  refreshAfterGearChange("已還原原本武器");
+  openTestWeapons(true);
+}
+function openTestWeapons(keepScroll) {
+  var old = document.getElementById("testWeaponOverlay");
+  var scrollTop = 0;
+  if (old) {
+    var oldBody = old.querySelector(".mxTestWepBody");
+    if (keepScroll && oldBody) scrollTop = oldBody.scrollTop;
+    old.remove();
+  }
+  if (!char) { showToast("未有角色，入到遊戲先可以用測試武器", 2600); return; }
+  var curTest = char.testWeapon ? char.testWeapon.def : null;
+  var origGear = null;
+  if (char.testWeapon && char.testWeapon.origUid)
+    origGear = char.gear.filter(function (g) { return g.uid === char.testWeapon.origUid; })[0] || null;
+  if (!origGear && !char.testWeapon) origGear = equippedGear(char, "weapon");
+  var html = '<div class="card mxTestWepCard" role="dialog" aria-label="測試武器">' +
+    '<h2>測試武器</h2>' +
+    '<div class="cardSub">撳一件即刻拎上手測試，唔理等級。原本武器會保留，唔入背包、唔會複製；' +
+    '關遊戲再入會自動還原原本武器。</div>' +
+    '<div class="mxTestWepNow">' +
+    (curTest
+      ? "而家測試緊：<b>" + escapeHtml(GEAR_DEFS[curTest].name) + "</b>" +
+        (origGear ? "（原本：" + escapeHtml(gearDisplayName(origGear)) + "）" : "")
+      : "而家用緊原本武器" + (origGear ? "：<b>" + escapeHtml(gearDisplayName(origGear)) + "</b>" : "")) +
+    '</div><div class="cardBtns">' +
+    '<button id="testWeaponRestore" class="primary" type="button"' +
+    (curTest ? "" : " disabled") + '>還原原本武器</button>' +
+    '<button id="testWeaponClose" type="button">關閉</button></div>' +
+    '<div class="mxTestWepBody">';
+  WEAPON_ORDER.forEach(function (wt) {
+    var ids = Object.keys(GEAR_DEFS).filter(function (id) {
+      return GEAR_DEFS[id].slot === "weapon" && GEAR_DEFS[id].wtype === wt;
+    }).sort(function (a, b) { return (GEAR_DEFS[a].lv || 1) - (GEAR_DEFS[b].lv || 1); });
+    html += '<div class="mxTestWepGroup">' + WEAPON_TYPES[wt].name + "（" + ids.length + " 把）</div>" +
+      '<div class="mxTestWepGrid">';
+    ids.forEach(function (id) {
+      var def = GEAR_DEFS[id];
+      html += '<button class="mxTestWepCell' + (id === curTest ? " on" : "") +
+        '" type="button" data-testweapon="' + id + '" aria-pressed="' +
+        String(id === curTest) + '">' +
+        '<span class="mxTestWepIcon" style="background:' + def.color + '">' +
+        gearIconHtml(id, def) + '</span>' +
+        '<span class="mxTestWepName">' + escapeHtml(def.name) + '</span>' +
+        gearLvTagHtml(def) + '</button>';
+    });
+    html += '</div>';
+  });
+  html += '</div></div>';
+  var ov = document.createElement("div");
+  ov.id = "testWeaponOverlay";
+  ov.className = "overlay";
+  ov.style.zIndex = "92";
+  ov.innerHTML = html;
+  document.body.appendChild(ov);
+  var body = ov.querySelector(".mxTestWepBody");
+  if (body && scrollTop) body.scrollTop = scrollTop;
+}
+
+setTimeout(function () { try { maybeShowUpdateNotes(); } catch (e) {} }, 1600);
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "hidden") {
+    _mxLeftAt = Date.now();
+    try { if (typeof persist === "function") persist(); } catch (e) {}
+  } else if (document.visibilityState === "visible") {
+    mxCheckUpdateAfterAway();
+  }
+});
+window.addEventListener("focus", mxCheckUpdateAfterAway);
+window.addEventListener("blur", function () { if (!_mxLeftAt) _mxLeftAt = Date.now(); });
+
 function questText() {
   if (!char) return "";
   if (examState && !examState.finished) {
     var alive = monsters.filter(function (m) { return !m.dead; }).length;
     return (examState.challenge ? "演武挑戰" :
-      "演武《" + (examState.skillId && skillDef(examState.skillId) ? skillDef(examState.skillId).name : "怒劈華山") + "》") +
+      "演武《" + (examState.skillId && skillDef(examState.skillId) ? skillDef(examState.skillId).name : secondSkillDef().name) + "》") +
       "：第 " + examState.wave + "/" + examState.totalWaves +
       " 波 · 剩 " + alive + " 隻 · " + formatTime(examState.timeLeft) + " · 唔准食藥";
   }
@@ -2066,10 +2443,11 @@ function questText() {
   if (q.stage === 0) return "主線：去搵里正周伯（廣場南邊）";
   if (q.stage === 1) return "主線：出城去蘭州郊，打小呆呆 " + Math.min(q.kills, 5) + "/5";
   if (q.stage === 2) return "主線：返蘭州城向里正周伯交任務";
-  if (q.stage === 3) return "主線：去書籍商人沈掌櫃買《旋風斬》秘籍（200 文）";
+  if (q.stage === 3) return "主線：返去搵里正周伯，免費學《" + starterSkillDef().name + "》";
   if (q.stage === 4) return "主線：去振威武館搵演武使秦教頭";
-  if (q.stage === 5 && !char.furyManual) return "第二章：去沈掌櫃買《怒劈華山》秘籍（1000 文）";
-  if (q.stage === 5) return "第二章：《怒劈華山》0 層，去秦教頭考演武";
+  if (q.stage === 5 && !secondQuestState().manual)
+    return "第二章：去沈掌櫃買《" + secondSkillDef().name + "》秘籍（" + SECOND_QUEST_PRICE + " 文）";
+  if (q.stage === 5) return "第二章：《" + secondSkillDef().name + "》0 層，去秦教頭考演武";
   if (q.stage === 6) return "第二章：考過演武，返去向里正周伯報喜";
   if (q.stage === 7) return "第二章：去廣場南邊睇懸賞榜";
   if (q.stage === 8) return "第二章：出城打大呆呆 " + Math.min(q.kills, 3) + "/3";
@@ -2110,7 +2488,7 @@ function questMarkPos() {
   var st = char.quest.stage;
   if (st === 0 || st === 2 || st === 6 || st === 9) return { zone: "city", x: 1035, y: 905 };
   if (st === 1 || st === 8) return { zone: "wild", x: 1200, y: 800 };
-  if (st === 3 || (st === 5 && !char.furyManual)) return { zone: "city", x: 1652, y: 762 };
+  if (st === 3 || (st === 5 && !secondQuestState().manual)) return { zone: "city", x: 1652, y: 762 };
   if (st === 4 || st === 5) return { zone: "city", x: 1612, y: 565 };
   if (st === 7) return { zone: "city", x: 1355, y: 945 };
   if (st === 10 || st === 19) return { zone: "city", x: 1035, y: 905 };
@@ -2241,8 +2619,11 @@ function renderTarget() {
 }
 function renderAll() {
   hudCache = "";
-  renderHud(); renderTracker(); renderSkills(); renderTarget(); renderChat();
-  if (panelOpen) renderPanel(); // 地圖詳情／而家喺邊即時跟返現時地點
+  // fx3-38 逐件守衛：一件出錯唔拖死其他介面同開機
+  [renderHud, renderTracker, renderSkills, renderTarget, renderChat].forEach(function (fn) {
+    try { fn(); } catch (e) { if (window.console) console.error("[renderAll]", e); }
+  });
+  if (panelOpen) { try { renderPanel(); } catch (e) { if (window.console) console.error("[renderPanel]", e); } }
 }
 
 // ---------- settings ----------
@@ -2589,6 +2970,8 @@ function setPanel(open, tab) {
 $("panelBody").addEventListener("scroll", updatePanelScrollHint);
 $("menuBtn").addEventListener("click", function () {
   sfx("click");
+  // fx3-36 右上選單掣入返普通面板，唔好俾上次嘅裝備全屏頁截住
+  if (typeof mxCharTab !== "undefined" && mxCharTab === "equip") mxCharTab = "attr";
   setPanel(!panelOpen, char && char.points > 0 ? "char" : panelTab);
 });
 $("closePanel").addEventListener("click", function () { setPanel(false); });
@@ -2809,8 +3192,10 @@ html += '<div class="pSec" style="color:var(--dim);font-size:calc(var(--u)*10.5p
           ">" + (bagSellArmUid === g.uid ? "再撳確認賣" : "賣 " + gearSellValue(g)) + "</button></div>";
         var cmp = gearCompareText(g);
         html += '<div class="itemRow"><div class="itemIcon" style="background:' + def.color +
-          ";border-color:" + q.color + '">' + def.icon + '</div><div class="iMain"><div class="iName" style="color:' +
-          q.color + '">' + escapeHtml(gearDisplayName(g)) +
+          ";border-color:" + q.color +
+          (gearQuality(g) >= 2 ? ";box-shadow:0 0 calc(var(--u)*7px) " + q.color : "") +
+          '">' + def.icon + '</div><div class="iMain"><div class="iName" style="color:' +
+          q.color + '">' + escapeHtml(gearDisplayName(g)) + " " + gearLvTagHtml(def) +
           ((g.plus || 0) > 0 ? ' <span style="color:' + plusColor(g.plus) + '">✦</span>' : "") +
           (equipped ? " · 已裝備" : "") + '</div><div class="iDesc">' + gearDescFull(g) +
           (cmp ? "<br>" + cmp : "") +
@@ -2894,8 +3279,9 @@ html += m7SkillsPanelHtml();
     if (t) html += '<div class="pointsBanner" style="text-align:left">' + escapeHtml(t) + "</div>";
     else html += '<div class="pSec" style="line-height:1.6;font-size:calc(var(--u)*11.5px)">主線暫時完成。可以接懸賞、練招式層數，或者去演武場挑戰模式。</div>';
     html += '<div class="pSec"><div class="pTitle">第二章 · 演武</div>';
-    html += '<div class="kvRow"><span class="k">《怒劈華山》</span><span class="v">' +
-      (char.furyLayer > 0 ? char.furyLayer + " 層" : char.furyManual ? "0 層，未考" : "未買書") + "</span></div>";
+    html += '<div class="kvRow"><span class="k">《' + secondSkillDef().name + '》</span><span class="v">' +
+      (secondQuestState().layer > 0 ? secondQuestState().layer + " 層"
+        : secondQuestState().manual ? "0 層，未考" : "未買書") + "</span></div>";
     html += '<div class="kvRow"><span class="k">考試次數 / 最佳</span><span class="v">' +
       char.exam.attempts + " 次 / " + formatTime(char.exam.best) + "</span></div>";
     html += '<div class="kvRow"><span class="k">挑戰勝場 / 最佳</span><span class="v">' +
@@ -3025,6 +3411,9 @@ $("panelBody").addEventListener("click", function (e) {
   var equipBtn = e.target.closest ? e.target.closest("[data-equip]") : null;
   if (equipBtn) {
     var eg = char.gear.filter(function (g) { return g.uid === equipBtn.getAttribute("data-equip"); })[0];
+    if (eg && char.testWeapon && GEAR_DEFS[eg.def].slot === "weapon") {
+      showToast("測試武器使用中：先去設定還原原本武器，先可以換背包武器", 2800); return;
+    }
     if (eg && char.level >= (GEAR_DEFS[eg.def].lv || 1)) {
       bagSellArmUid = null;
       char.equipped[GEAR_DEFS[eg.def].slot] = eg.uid;
@@ -3039,6 +3428,9 @@ $("panelBody").addEventListener("click", function (e) {
   var unequipBtn = e.target.closest ? e.target.closest("[data-unequip]") : null;
   if (unequipBtn) {
     var ug = char.gear.filter(function (g) { return g.uid === unequipBtn.getAttribute("data-unequip"); })[0];
+    if (ug && char.testWeapon && GEAR_DEFS[ug.def].slot === "weapon") {
+      showToast("測試武器使用中：先去設定還原原本武器", 2800); return;
+    }
     if (ug && char.equipped[GEAR_DEFS[ug.def].slot] === ug.uid) {
       char.equipped[GEAR_DEFS[ug.def].slot] = null;
       sfx("click");
@@ -3190,7 +3582,7 @@ if (m6Talk(npc)) return;
   if (npc.role === "quest") {
     if (q.stage === 0) {
       openDialogue("里正周伯",
-        char.name + "，嚟得啱好。城外蘭州郊啲小呆呆越嚟越多，阻住商隊條路。你去打 5 隻小呆呆返嚟，我俾 300 文你去買本秘籍傍身。",
+        char.name + "，嚟得啱好。城外蘭州郊啲小呆呆越嚟越多，阻住商隊條路。你去打 5 隻小呆呆返嚟，我俾 300 文你，仲免費教你手上武器嘅第一招傍身。",
         [
           { label: "接任務", fn: function () {
               q.kills = 0; setStage(1);
@@ -3203,33 +3595,38 @@ if (m6Talk(npc)) return;
       openDialogue("里正周伯", "小呆呆打咗 " + Math.min(q.kills, 5) + "/5 隻。南門出城，成群嗰啲綠色就係。血唔夠就打坐，唔好惹紫色大呆呆住。",
         [{ label: "繼續去打", fn: closeDialogue }]);
     } else if (q.stage === 2) {
-      openDialogue("里正周伯", "打得好！呢度 300 文，攞去書籍商人沈掌櫃嗰度買本《旋風斬》秘籍（200 文，夠俾仲有找），學識群攻先闖得遠。佢喺字畫攤東邊。",
-        [{ label: "交任務 · 領 300 文", fn: function () {
+      var freeSk = starterSkillDef();
+      openDialogue("里正周伯", "打得好！呢度 300 文，另外我免費教你《" + freeSk.name + "》——你手上" + WEAPON_TYPES[currentWeaponType(char)].name + "嘅第一招，即學即用，唔使買書唔使考演武。學識先闖得遠。",
+        [{ label: "交任務 · 領 300 文，免費學《" + freeSk.name + "》", fn: function () {
             char.silver += 300;
             gainExp(40);
-            setStage(char.learnedWhirl ? 4 : 3);
-            sfx("coin");
-            pushChat("[任務] 交任務完成，得到 300 文。");
-            renderHud();
-            openDialogue("里正周伯", char.learnedWhirl
-              ? "原來你已經學識旋風斬，後生可畏。去振威武館搵演武使秦教頭報到啦。"
-              : "沈掌櫃喺東邊字畫攤附近，頭上有感嘆號。買完秘籍即刻學識，唔使等。",
+            var fst = skillState(freeSk.id);
+            if (fst.layer < 1) { fst.manual = true; fst.layer = 1; fst.exp = 0; }
+            syncLegacySkills(char);
+            setStage(4);
+            sfx("level");
+            pushChat("[任務] 交任務完成，得到 300 文，免費學識《" + freeSk.name + "》1 層！");
+            showToast("學識《" + freeSk.name + "》1 層！", 3200);
+            renderHud(); renderSkills();
+            openDialogue("里正周伯", "招式學識啦。去振威武館搵演武使秦教頭報到，佢會教你之後嘅招點考演武。",
               [{ label: "多謝里正", fn: closeDialogue }]);
           } }]);
     } else if (q.stage === 3) {
-      openDialogue("里正周伯", "去東邊搵書籍商人沈掌櫃買《旋風斬》，200 文啫，啱啱俾你嘅 300 文夠俾，仲有找。",
+      openDialogue("里正周伯", "返嚟啦？我免費教你《" + starterSkillDef().name + "》，即學即用。",
         [{ label: "知道啦", fn: closeDialogue }]);
     } else if (q.stage === 4) {
       openDialogue("里正周伯", "去振威武館搵演武使秦教頭，佢會同你講演武嘅規矩。",
         [{ label: "知道啦", fn: closeDialogue }]);
     } else if (q.stage === 5) {
-      openDialogue("里正周伯", char.furyManual
-        ? "聽講你食咗《怒劈華山》，而家 0 層。唔好心急，食書唔等於識招，去秦教頭考過演武先放得出。"
-        : "第二章開始啦。沈掌櫃新入咗《怒劈華山》，1000 文。買書食咗都只係 0 層，要考演武先學得成，記住。",
+      openDialogue("里正周伯", secondQuestState().manual
+        ? "聽講你食咗《" + secondSkillDef().name + "》，而家 0 層。唔好心急，食書唔等於識招，去秦教頭考過演武先放得出。"
+        : "第二章開始啦。沈掌櫃新入咗《" + secondSkillDef().name + "》，啱你手上把" +
+          WEAPON_TYPES[currentWeaponType(char)].name + "，" + SECOND_QUEST_PRICE +
+          " 文。買書食咗都只係 0 層，要考演武先學得成，記住。",
         [{ label: "知道啦", fn: closeDialogue }]);
     } else if (q.stage === 6) {
       openDialogue("里正周伯",
-        "好！考過演武，怒劈華山一出仲暈到人，蘭州後生有出息。廣場南邊新立咗懸賞榜，你去睇吓，接榜打怪有銀有經驗，仲可以儲技能點。",
+        "好！考過演武，《" + secondSkillDef().name + "》學成，蘭州後生有出息。廣場南邊新立咗懸賞榜，你去睇吓，接榜打怪有銀有經驗，仲可以儲技能點。",
         [{ label: "去睇懸賞榜", fn: function () {
             setStage(7);
             closeDialogue();
@@ -3238,7 +3635,7 @@ if (m6Talk(npc)) return;
       openDialogue("里正周伯", "懸賞榜喺廣場南邊，木牌嗰度就係。睇完榜，返嚟話我知邊張啱你。",
         [{ label: "知道啦", fn: closeDialogue }]);
     } else if (q.stage === 8) {
-      openDialogue("里正周伯", "大呆呆打咗 " + Math.min(q.kills, 3) + "/3 隻。紫色嗰啲血厚，記得用旋風斬清小怪，怒劈華山暈住大嘅再補刀。",
+      openDialogue("里正周伯", "大呆呆打咗 " + Math.min(q.kills, 3) + "/3 隻。紫色嗰啲血厚，記得用《" + starterSkillDef().name + "》同《" + secondSkillDef().name + "》輪住出，唔好硬食。",
         [{ label: "繼續去打", fn: closeDialogue }]);
     } else if (q.stage === 9) {
       openDialogue("里正周伯", "三隻大呆呆都俾你收拾咗，商隊條路通晒。呢度 900 文、回氣丹三支，仲有技能點，攞去升被動啦。",
@@ -3396,7 +3793,7 @@ function talkYanwu() {
   var q = char.quest;
   if (q.stage === 4) {
     openDialogue("演武使秦教頭",
-      "學識旋風斬啦？好。記住江湖規矩：第一本書可以即買即用，但之後嘅招，食書只係 0 層，要入演武場考試先學得成。去沈掌櫃買《怒劈華山》（1000 文），食咗再嚟搵我登記。",
+      "學識《" + starterSkillDef().name + "》啦？好。記住江湖規矩：第一招免費學，之後嘅招，食書只係 0 層，要入演武場考試先學得成。去沈掌櫃買《" + secondSkillDef().name + "》（" + SECOND_QUEST_PRICE + " 文），食咗再嚟搵我登記。",
       [{ label: "完成主線", fn: function () {
           char.silver += 100;
           char.potions += 2;
@@ -3405,13 +3802,13 @@ function talkYanwu() {
           sfx("quest");
           pushChat("[任務] 第一條主線完成！");
           renderHud();
-          openDialogue("演武使秦教頭", "呢 100 文同兩支金瘡藥攞去傍身。儲夠 1000 文就去買書，唔夠就接懸賞、打大呆呆同野狼。",
+          openDialogue("演武使秦教頭", "呢 100 文同兩支金瘡藥攞去傍身。儲夠 " + SECOND_QUEST_PRICE + " 文就去買《" + secondSkillDef().name + "》，唔夠就接懸賞、打大呆呆同野狼。",
             [{ label: "多謝教頭", fn: closeDialogue }]);
         } }]);
     return;
   }
   if (q.stage < 4) {
-    openDialogue("演武使秦教頭", "想考演武？先跟里正做完主線，買本《旋風斬》學識先。冇招式入場都係白打。",
+    openDialogue("演武使秦教頭", "想考演武？先跟里正做完主線，學識第一招《" + starterSkillDef().name + "》先。冇招式入場都係白打。",
       [{ label: "知道啦", fn: closeDialogue }]);
     return;
   }
@@ -3527,40 +3924,40 @@ var bountyStone = bountyLv >= 18? "enh3": bountyLv >= 11? "enh2": "enh1";
 }
 function openShop(note) { openGenericShop("書籍商人沈掌櫃", note); }
 function buyManual() {
-  if (char.learnedWhirl) { openShop("你已經學識旋風斬啦。"); return; }
+  var def = starterSkillDef(), st = skillState(def.id);
+  if (st.layer > 0) { openShop("你已經學識《" + def.name + "》啦，唔使再買。"); return; }
   if (char.silver < MANUAL_PRICE) {
     sfx("hurt");
-    openShop("銀兩唔夠，秘籍要 " + MANUAL_PRICE + " 文，你得 " + char.silver + " 文。唔使急：跟主線打 5 隻小呆呆向里正交任務有 300 文，夠買呢本書；之後打怪同懸賞都有銀兩。");
+    openShop("銀兩唔夠，秘籍要 " + MANUAL_PRICE + " 文，你得 " + char.silver + " 文。");
     return;
   }
   char.silver -= MANUAL_PRICE;
-  var wst = skillState("whirl");
-  wst.manual = true; wst.layer = 1; wst.exp = 0;
+  st.manual = true; st.layer = 1; st.exp = 0;
   syncLegacySkills(char);
   if (char.quest.stage === 3) setStage(4);
   sfx("level");
-  pushChat("[系統] 學識《旋風斬》1 層！出城撳技能格一就放得出。");
-  showToast("學識旋風斬 1 層！", 3200);
+  pushChat("[系統] 學識《" + def.name + "》1 層！");
+  showToast("學識《" + def.name + "》1 層！", 3200);
   persist(); renderHud(); renderSkills();
-  openShop("好眼光！《旋風斬》即刻學識，出城撳右邊「旋」掣就放得出。");
+  openShop("好眼光！《" + def.name + "》即刻學識。");
 }
 function buyFuryManual() {
-  if (char.furyManual) { openShop("你已經食咗《怒劈華山》，去考演武啦。"); return; }
-  if (char.silver < FURY_PRICE) {
+  var def = secondSkillDef(), st = skillState(def.id);
+  if (st.manual) { openShop("你已經食咗《" + def.name + "》，去考演武啦。"); return; }
+  if (char.silver < SECOND_QUEST_PRICE) {
     sfx("hurt");
-    openShop("銀兩唔夠，《怒劈華山》要 " + FURY_PRICE + " 文，你得 " + char.silver +
+    openShop("銀兩唔夠，《" + def.name + "》要 " + SECOND_QUEST_PRICE + " 文，你得 " + char.silver +
       " 文。接懸賞、打大呆呆同野狼儲吓先。");
     return;
   }
-  char.silver -= FURY_PRICE;
-  var fst = skillState("fury");
-  fst.manual = true; fst.layer = 0; fst.exp = 0;
+  char.silver -= SECOND_QUEST_PRICE;
+  st.manual = true; st.layer = 0; st.exp = 0;
   syncLegacySkills(char);
   sfx("level");
-  pushChat("[系統] 食咗《怒劈華山》秘籍，而家 0 層：記得口訣，但放唔出。要去秦教頭考演武。");
-  showToast("《怒劈華山》0 層 · 去考演武", 3600);
+  pushChat("[系統] 食咗《" + def.name + "》秘籍，而家 0 層：記得口訣，但放唔出。要去秦教頭考演武。");
+  showToast("《" + def.name + "》0 層 · 去考演武", 3600);
   persist(); renderHud(); renderSkills(); renderTracker();
-  openShop("書你食咗啦，不過講明：0 層放唔出，撳「怒」掣都只會提你去考試。去振威武館搵秦教頭登記演武。");
+  openShop("書你食咗啦，不過講明：0 層放唔出，去振威武館搵秦教頭登記演武。");
 }
 function buyPotion() {
   if (char.silver < POTION_PRICE) {
@@ -3646,7 +4043,7 @@ els.chatBtn.addEventListener("click", function () {
 // ---------- 演武場 ----------
 function startExam(challenge) {
   if (!char || dead || zone === "arena") return;
-  if (!challenge) { startExamForSkill("fury"); return; }
+  if (!challenge) { startExamForSkill(secondSkillDef().id); return; }
   var fee = 0;
   if (char.silver < fee) {
     sfx("hurt");
@@ -3771,18 +4168,18 @@ title = "真招學成";
 text = "四波全清，用時 " + formatTime(elapsed) + "。《真・" + tdef2.name + "》學成：同一格，傷害 +45%、距離更遠、段數更多，層數照練。";
 pushChat("[真招] 《真・" + tdef2.name + "》學成！第五招已經係真招，同一格放得出。");
 } else {
-var sid = examState.skillId || "fury";
+var sid = examState.skillId || secondSkillDef().id;
       var sdef = skillDef(sid);
       var st = skillState(sid);
       st.layer = Math.max(1, st.layer);
       syncLegacySkills(char);
       char.exam.passed = true;
       if (!char.exam.best || elapsed < char.exam.best) char.exam.best = Math.round(elapsed);
-      if (sid === "fury" && char.quest.stage === 5) char.quest.stage = 6;
+      if (sid === secondSkillDef().id && char.quest.stage === 5) char.quest.stage = 6;
       title = "演武通過";
       text = "四波全清，用時 " + formatTime(elapsed) + "。《" + sdef.name + "》正式學成，升為 1 層。" +
         sdef.desc.replace(/要考演武。?$/, "") +
-        (sid === "fury" ? " 返去向里正周伯報喜啦。" : " 換啱武器，技能頁就放得出。");
+        (char.quest.stage === 6 ? " 返去向里正周伯報喜啦。" : " 換啱武器，技能頁就放得出。");
       pushChat("[演武] 考試通過！《" + sdef.name + "》1 層，用時 " + formatTime(elapsed) + "。");
     }
     sfx("level");
@@ -3969,20 +4366,20 @@ function mxBasicInterval(wt, agi, comboIdx) {
   return MX_BASIC_BASE[wt] || 0.85; // v3：間隔即確認值，逐武器固定
 }
 // 敵人普攻間隔（揮斬弧光即時出，0.14s 命中幀，唔加長前搖；大招鋸齒預警不變）
-// batch3b-31 再調慢：普通怪 1.85–2.05s／大怪 1.70–1.90s／狼 1.65–1.85s（約 +30%）
-// 頭目 Boss 1.35–1.50s／江湖人 1.30–1.45s（略慢）；遠程 2.2s／法系 2.7s
+// fx3-6 再調慢約一成：普通怪 2.05–2.30s／大怪 1.90–2.10s／狼 1.85–2.05s
+// 頭目 Boss 1.50–1.65s／江湖人 1.45–1.60s；遠程 2.45s／法系 3.0s
 function mxEnemyBasicRange(m) {
-  if (!m) return [1.85, 2.05];
-  if (m.boss) return [1.35, 1.50];
-  if (m.type === "jianghu" || m.type === "hero" || m.hero) return [1.30, 1.45];
-  if (m.type === "wolf") return [1.65, 1.85];
-  if (m.big) return [1.70, 1.90];
-  return [1.85, 2.05];
+  if (!m) return [2.05, 2.30];
+  if (m.boss) return [1.50, 1.65];
+  if (m.type === "jianghu" || m.type === "hero" || m.hero) return [1.45, 1.60];
+  if (m.type === "wolf") return [1.85, 2.05];
+  if (m.big) return [1.90, 2.10];
+  return [2.05, 2.30];
 }
 function mxEnemyShootInterval(m) {
-  if (m && m.boss) return 1.95;
-  if (m && (m.hero || m.type === "jianghu" || m.type === "hero")) return 2.0;
-  return m && m.behavior === "caster" ? 2.7 : 2.2;
+  if (m && m.boss) return 2.15;
+  if (m && (m.hero || m.type === "jianghu" || m.type === "hero")) return 2.2;
+  return m && m.behavior === "caster" ? 3.0 : 2.45;
 }
 function mxEnemyBasicInterval(m) {
   var r = mxEnemyBasicRange(m);
@@ -4038,13 +4435,26 @@ function mxFxMiss(x, y) {
   mxFxMissAt = nowMs;
   addFloater(x, y - 84, "落空", "#cfc4ae", 18);
 }
-function mxFxReleaseAt(x, y, form, color, angle, range, tx, ty, full, hostile) {
+function mxFxReleaseAt(x, y, form, color, angle, range, tx, ty, full, hostile, half) {
   effects.push({ kind: "v2", form: form, color: color, x: x, y: y,
-    angle: angle, range: range || 120, tx: tx, ty: ty, full: !!full,
+    angle: angle, range: range || 120, tx: tx, ty: ty, full: !!full, half: half,
     hostile: !!hostile, life: 0, max: form === "shield" ? 0.55 : 0.4 });
 }
-function mxFxRelease(form, color, angle, range, tx, ty, full) {
-  mxFxReleaseAt(player.x, player.y - 34, form, color, angle, range, tx, ty, full, false);
+function mxFxRelease(form, color, angle, range, tx, ty, full, half) {
+  mxFxReleaseAt(player.x, player.y - 34, form, color, angle, range, tx, ty, full, false, half);
+}
+// fx3-17 普攻特效按武器特性：暗器即時細閃、弓箭影直線、刀短弧、劍窄直線、
+// 槍長窄槍芒、拳細圈。唔再用武器距離做弧半徑（暗器 290 變巨弧似範圍攻）。
+function mxBasicFx(wt, color, ang, tgt) {
+  if (wt === "dart") { mxFxImpact(tgt, color, false); return; }
+  if (wt === "bow") return; // 箭矢本身就係特效，命中細閃
+  // fx3-23：有武器圖嘅槍改用武器圖揮動（drawBlade 畫），唔再出光柱；
+  // 冇圖嘅槍用窄 bolt 代替粗 beam，長度收細；刀劍拳範圍一併收細，唔好過粗。
+  if (wt === "spear" && weaponSwingSrc(wt)) return;
+  if (wt === "blade") mxFxRelease("circle", color, ang, 96, tgt.x, tgt.y - 36, false, 0.8);
+  else if (wt === "sword") mxFxRelease("bolt", color, ang, 92, tgt.x, tgt.y - 36, false);
+  else if (wt === "spear") mxFxRelease("bolt", color, ang, 84, tgt.x, tgt.y - 36, false);
+  else if (wt === "fist") mxFxRelease("zone", color, ang, 64, tgt.x, tgt.y - 36, false, 0.85);
 }
 function mxFxImpact(m, color, big, opts) {
   opts = opts || {};
@@ -4989,32 +5399,38 @@ function tryAttackHit() {
   atkCd = mxBasicInterval(wt, char.stats.agi, comboNow);
   var mult = [1, 1.12, 1.55][comboNow];
   var fxColor = MXFX_WEAPON[wt].color;
-  // 普攻三連揮斬弧光（跟武器代表色／形）；弧線邊＝判定範圍邊，企出弧外就落空
-  var basicForm = wt === "spear" ? "beam" : wt === "fist" ? "zone" : "circle";
-  mxFxRelease(basicForm, fxColor, ang, wt === "spear" ? wdef.range + 24 : wdef.range + 18,
-    tgt.x, tgt.y - 36, false);
+  mxBasicFx(wt, fxColor, ang, tgt);
   sfx("swing");
   gainWeaponProf(wt, 1);
   var raw = d.atk * mult * (0.92 + Math.random() * 0.16);
   var opts = { element: activeElement(), fxColor: fxColor };
-  if (wdef.proj) {
-    // 直線彈道：瞄準放箭一刻嘅位置（少少預判），目標走開會落空
-    var speed = wt === "dart" ? 760 : 680;
-    var aim = mxFxAim(player.x, player.y - 36, tgt, speed);
-    spawnProjectile(player.x, player.y - 36, tgt, raw,
-      { element: opts.element, color: fxColor, fxColor: fxColor, straight: true,
-        aimX: aim.x, aimY: aim.y, speed: speed });
+  if (wt === "dart") {
+    // 暗器即時命中：唔等投射物飛，細閃光＋即時傷害；第三下多打一隻附近怪
+    damageMonster(tgt, raw, false, opts);
     if (comboNow === 2) {
       var others = monsters.filter(function (o) {
         return o !== tgt && canAutoSelect(o) && Math.hypot(o.x - tgt.x, o.y - tgt.y) < 220;
       });
-      var tgt2 = others[0] || tgt;
-      mxFxDelay(0.1, function () {
-        if (tgt2.dead) return;
-        var aim2 = mxFxAim(player.x, player.y - 36, tgt2, speed);
-        spawnProjectile(player.x, player.y - 36, tgt2, raw * 0.6,
+      var tgt2 = others[0];
+      if (tgt2 && !tgt2.dead) {
+        mxFxImpact(tgt2, "#f2d16b", false);
+        damageMonster(tgt2, raw * 0.6, false, opts);
+      }
+    }
+  } else if (wdef.proj) {
+    // 弓：箭矢直線短飛行，箭形繪製，命中細閃
+    var speed = 1150;
+    var aim = mxFxAim(player.x, player.y - 36, tgt, speed);
+    spawnProjectile(player.x, player.y - 36, tgt, raw,
+      { element: opts.element, color: fxColor, fxColor: fxColor, straight: true,
+        shape: "arrow", aimX: aim.x, aimY: aim.y, speed: speed });
+    if (comboNow === 2) {
+      mxFxDelay(0.12, function () {
+        if (tgt.dead) return;
+        var aim2 = mxFxAim(player.x, player.y - 36, tgt, speed);
+        spawnProjectile(player.x, player.y - 36, tgt, raw * 0.6,
           { element: opts.element, color: "#f2d16b", fxColor: fxColor, straight: true,
-            aimX: aim2.x, aimY: aim2.y, speed: speed });
+            shape: "arrow", aimX: aim2.x, aimY: aim2.y, speed: speed });
       });
     }
   } else {
@@ -5053,3 +5469,82 @@ function damageMonster(m, raw, aoe, opts) {
     return;
   }
   var elMult = elementMult(opts.element, m.element);
+
+var lifestealRate = (char.m7 && char.m7.faction === "jimo")? 0.04: 0;
+  var dNow = derived(char);
+  var crit = Math.random() < 0.06 + profLv(char, currentWeaponType(char)) * 0.002 + (dNow.crit || 0);
+  var elemBonus = opts.element ? 1 + (dNow.elemBonus || 0) : 1;
+  var dmg = Math.max(1, Math.round(raw * elMult * elemBonus * (crit ? 1.55 : 1)));
+  // batch3b-30 等級壓制：越級打怪唔入肉（演武/比武/切磋豁免）
+  if (zone !== "arena" && !m.duelist && !m.spar) {
+    var mx30Diff = (m.lv || 0) - (char ? char.level : 0);
+    if (mx30Diff < 0 && !m.boss && !m.big && m.type !== "jianghu" && !m.hero) {
+      // fx3-8 等級差距輔助（只限普通怪）：高過怪每級+4%，上限+40%
+      dmg = Math.round(dmg * (1 + Math.min(0.40, -mx30Diff * 0.04)));
+    }
+    if (mx30Diff > 0) {
+      dmg = Math.max(1, Math.round(dmg * mx30OutMult(m.lv)));
+      if (mx30Diff >= 5 && (!m.mx30HintAt || Date.now() - m.mx30HintAt > 6000)) {
+        m.mx30HintAt = Date.now();
+        addFloater(m.x, m.y - 150, "等級壓制 · 高你 " + mx30Diff + " 級", "#ffb3a8", 19);
+      }
+    }
+  }
+  // 五行護盾（試煉塔頭目層／江湖 BOSS）：要用剋制屬性打先破得，
+  // 其他屬性同無屬性普攻只剩四分一傷；破盾後有一段脆弱期
+  if (m.mx16Shield > 0) {
+    if (opts.element === m.mx16ShieldEl || opts.element === "wuhe") {
+      m.mx16Shield--;
+      addFloater(m.x, m.y - 140, m.mx16Shield > 0 ? "破盾 " + m.mx16Shield : "護盾破咗！脆弱期",
+        "#8fe388", 22);
+      if (m.mx16Shield <= 0) { m.mx16VulnUntil = Date.now() + 8000; sfx("stun"); }
+    } else {
+      dmg = Math.max(1, Math.round(dmg * 0.25));
+      if (!m.mx16ShieldHintAt || Date.now() - m.mx16ShieldHintAt > 2600) {
+        m.mx16ShieldHintAt = Date.now();
+        addFloater(m.x, m.y - 140, "護盾擋住 · 用" +
+          (ELEMENTS[m.mx16ShieldEl] ? ELEMENTS[m.mx16ShieldEl].name : "") + "剋佢",
+          "#7ac7f2", 20);
+      }
+    }
+  } else if (m.mx16VulnUntil && Date.now() < m.mx16VulnUntil) {
+    dmg = Math.round(dmg * 1.25);
+  }
+   m.hp -= dmg;
+if (lifestealRate > 0 &&!dead) {
+var dSteal = derived(char);
+char.hp = Math.min(dSteal.maxHp, char.hp + dmg * lifestealRate);
+}
+m.flash = 0.18;
+  m.mxLeanT = 0.22;
+  m.mxLeanAng = Math.atan2(m.y - (opts.fromY != null ? opts.fromY : player.y),
+    m.x - (opts.fromX != null ? opts.fromX : player.x));
+  if (opts.fxColor) mxFxImpact(m, opts.fxColor, !!opts.fxBig, opts);
+  m.aggro = true;
+  m.mxReturn = false; // 歸位途中俾人打即返身追（玩家主動再開戰）
+  mx32TouchCombat(m, 4); // 拖打承諾：持續打中就唔會脫戰歸位
+  addFloater(m.x, m.y - (m.big || m.type === "wolf" ? 108 : 82),
+    (crit ? "會心！ " : "") + dmg + (elMult > 1 ? " 相剋" : elMult < 1 ? " 被剋" : ""),
+    crit ? "#ffd94a" : elMult > 1 ? "#ff9a3d" : elMult < 1 ? "#9ab8d8" : "#ffffff",
+    crit ? 29 : elMult !== 1 ? 23 : 21);
+  sfx("hit");
+  if (opts.dot && !m.dots.some(function (dd) { return dd.kind === opts.dot; })) {
+    m.dots.push({ kind: opts.dot, t: 4, tick: 0, dps: Math.max(4, dmg * 0.16) });
+  }
+  if (opts.slow) m.slow = Math.max(m.slow || 0, opts.slow);
+  var dx = m.x - (opts.fromX != null ? opts.fromX : player.x),
+    dy = m.y - (opts.fromY != null ? opts.fromY : player.y), len = Math.hypot(dx, dy) || 1;
+  var kb = 11 + (opts.knock || 0);
+  var kx = m.x + dx / len * kb, ky = m.y + dy / len * kb;
+  if (!collides(kx, ky, 14, zone) && !isSafeHere(zone, kx, ky)) { m.x = kx; m.y = ky; }
+  if (aoe) {
+    monsters.slice().forEach(function (o) {
+      if (o !== m && !o.dead && (!isJianghuPerson(o) || o === target) &&
+          Math.hypot(o.x - m.x, o.y - m.y) < 105) {
+        damageMonster(o, raw * 0.55, false, opts);
+      }
+    });
+  }
+  if (m.hp <= 0) killMonster(m);
+  renderTarget();
+}

@@ -2880,6 +2880,18 @@ function gearQuality(g) {
   var q = typeof g.quality === "number" ? g.quality : gearBaseQuality(GEAR_DEFS[g.def]);
   return Math.max(0, Math.min(3, Math.round(q)));
 }
+// fx3-20 裝備級別視覺分級：地圖光暈同物品級別標籤共用
+// lv1-4 冇光、lv5-8 淡白灰、lv9-15 藍光、lv16+ 金光
+function gearTierOf(lv) { lv = lv || 1; return lv >= 16 ? 3 : lv >= 9 ? 2 : lv >= 5 ? 1 : 0; }
+var GEAR_TIER_VISUAL = [null,
+  { color: "#d8d2c4", name: "鐵器" },
+  { color: "#5aa2e0", name: "精良" },
+  { color: "#f2c14e", name: "名器" }];
+function gearLvTagHtml(def) {
+  var lv = (def && def.lv) || 1, t = gearTierOf(lv), v = GEAR_TIER_VISUAL[t];
+  return '<span class="mxLvTag tier' + t + '"' +
+    (v ? ' style="background:' + v.color + '"' : "") + ">Lv." + lv + "</span>";
+}
 function gearSocketCount(g) { return QUALITY_DEFS[gearQuality(g)].sockets; }
 function ensureSockets(g) {
   if (!Array.isArray(g.sockets)) g.sockets = [];
@@ -2896,7 +2908,7 @@ function plusColor(plus) {
 function gearDisplayName(g) {
   return GEAR_DEFS[g.def].name + ((g.plus || 0) > 0 ? " +" + g.plus : "");
 }
-function enhanceMult(plus) { return 1 + (plus || 0) * 0.09; }
+function enhanceMult(plus) { return 1 + (plus || 0) * 0.16; } // fx3-8 數值目標表：強化每+1 +16%，+10 裝備部分×2.6
 function gearStatValue(g, key) {
   var def = GEAR_DEFS[g.def], base = def[key] || 0;
   if (!base && key !== "speed") return 0;
@@ -3264,7 +3276,8 @@ var ROUTE_ZONES = ["city", "wild", "yumen", "mingsha", "taer", "huaqing"];
 // 蘭州沈掌櫃 M4 貨架：六武器基本款 + 前期秘籍
 var LANZHOU_SHOP = {
   gear: ["sword_wood", "spear_wood", "fist_cloth", "bow_basic", "dart_basic", "iron_sword", "leather", "cloth_shoes"],
-  manuals: ["cangsong", "hengsao", "yeqiu"],
+  manuals: ["whirl", "cangsong", "hengsao", "yeqiu", "chuanyun", "qiyue",
+    "fury", "yuemi", "wulong", "chuanshaolin", "lianzhu", "yinan"],
   stones: ["enh1", "luck_jade", "st_atk", "st_def", "st_hp"]
 };
 

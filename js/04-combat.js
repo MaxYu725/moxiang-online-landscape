@@ -982,8 +982,9 @@ function m7Drawables(drawables, time, saver) {
       draw: function () {
         ctx.save();
         ctx.globalAlpha = Math.max(0, 0.4 * (1 - t.life / t.max));
-        drawCharacter(ctx, t.x, t.y, t.facing, t.phase, true, true,
-          { robe: t.robe, sash: t.sash, skin: "#f6cf9f", hair: HAIRS[char.hair] });
+        drawPersonNew(t.x, t.y, t.facing, t.phase, true,
+          { wt: currentWeaponType(char), robe: t.robe, hair: HAIRS[char.hair] },
+          { robe: t.robe, sash: t.sash, skin: "#f6cf9f", hair: HAIRS[char.hair] }, 96);
         ctx.restore();
       }
     });
@@ -1151,7 +1152,7 @@ WORLD_CHAT.push(
   "[江湖] 幫會總管：Lv.30 可以創幫，旗色幫名自己揀。",
   "[江湖] 漁港老大海伯：南戴河渤海蛟王同黑姬真身都喺海邊。"
 );
-if (char) { m6EnsureHeroes(zone); }
+try { if (char) { m6EnsureHeroes(zone); } } catch (e) { if (window.console) console.error("[heroes]", e); }
 // ---- M7 事件 ----
 $("panelBody").addEventListener("click", function (e) {
   if (!char || !e.target.closest) return;
@@ -1276,7 +1277,7 @@ WORLD_CHAT.push(
   "[江湖] 守陵人老秦：秦陵地上紅圈係機關，踩親扣血減速。",
   "[江湖] 渡口船家老黃：黃河四鬼喺河神廟，冇隊友唔好去惹。"
 );
-if (char) { m6EnsureHeroes(zone); ensurePartyRuntime(); }
+try { if (char) { m6EnsureHeroes(zone); ensurePartyRuntime(); } } catch (e) { if (window.console) console.error("[party]", e); }
 
 
 
@@ -1358,7 +1359,7 @@ var MX_PATHS = {
 function mxIcon(name, cls) {
   return '<span class="mxIco' + (cls ? " " + cls : "") + '" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" ' +
     'stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
-    (MX_PATHS[name] || MX_PATHS.orb) + "</svg></span>";
+    ((typeof MX_PATHS !== "undefined" && MX_PATHS && (MX_PATHS[name] || MX_PATHS.orb)) || "") + "</svg></span>";
 }
 function mxChip(icon, text, cls) {
   return '<span class="mxChip' + (cls ? " " + cls : "") + '">' + mxIcon(icon) + escapeHtml(text) + "</span>";
@@ -1511,7 +1512,7 @@ function mxCompFace(def) {
     return mxExprHtml(def.id, "平靜", "mxExprCard");
   return mxPortrait(def.robe, def.sash, "#241a12", def.weapon);
 }
-var mxSlotSel = "weapon", mxBagSel = null, mxQuestTab = "main", mxBountyFilter = "all";
+var mxSlotSel = "weapon", mxEqModalSlot = null, mxBagSel = null, mxQuestTab = "main", mxBountyFilter = "all";
 var mxSkillGrp = null, mxSkillSel = null, mxMapSel = null;
 
 // ---- 角色：大人物紙娃娃 + 部位槽 + 屬性 ----
@@ -1532,11 +1533,11 @@ function mxSlotCard(slot, lab, cls) {
     '" style="--mxq:' + q.color + '" aria-pressed="' + String(mxSlotSel === slot) + '" aria-label="' + lab + "：" + escapeHtml(gearDisplayName(g)) + '">' +
     (mxSlotSel === slot ? '<span class="mxSelTag">查看中</span>' : "") +
     '<span class="mxSlotIco" style="background:' + def.color + ";border-color:" + q.color + '">' +
-    mxIcon(mxGearIconName(def)) + '</span>' +
+    gearIconHtml(gearDefId(def), def) + '</span>' +
     '<span class="mxSlotMain"><span class="mxSlotLab">' + lab.split(" · ")[0] +
     ' · <span style="color:' + q.color + '">' + q.name + "裝</span></span>" +
     '<span class="mxSlotName" style="color:' + q.color + '"><span class="nm">' + escapeHtml(def.name) + "</span>" +
-    '<span class="mxSlotLv">Lv.' + (def.lv || 1) + "</span>" +
+    gearLvTagHtml(def) +
     ((g.plus || 0) > 0 ? '<span class="mxPlusBadge" style="color:' + plusColor(g.plus) + '">+' + g.plus + "</span>" : "") + "</span>" +
     '<span class="mxSlotMeta"><span>' + mxGearKeyStatShort(g) + '</span>' + mxSockDots(g) +
     "</span></span></button>";
@@ -1566,7 +1567,7 @@ function mxCharHtml(d) {
   if (cur) {
     var cdef = GEAR_DEFS[cur.def], cq = QUALITY_DEFS[gearQuality(cur)];
     html += '<div class="mxCard"><div class="mxDetailBig"><span class="mxDetailIco" style="background:' + cdef.color +
-      ";border-color:" + cq.color + '">' + mxIcon(mxGearIconName(cdef)) +
+      ";border-color:" + cq.color + '">' + gearIconHtml(gearDefId(cdef), cdef) +
       ((cur.plus || 0) > 0 ? '<span class="plusTag" style="position:absolute;right:calc(var(--u)*-7px);top:calc(var(--u)*-9px);font-weight:900;color:' +
         plusColor(cur.plus) + '">+' + cur.plus + "</span>" : "") + "</span>" +
       '<div style="min-width:0"><div style="font-weight:900;font-size:calc(var(--u)*13px);color:' + cq.color + '">' +
@@ -1588,9 +1589,9 @@ function mxCharHtml(d) {
     var def = GEAR_DEFS[g.def], q = QUALITY_DEFS[gearQuality(g)];
     var cmp = gearCompareText(g);
     html += '<div class="mxAltRow"><span class="mxAltIco" style="background:' + def.color + ";border-color:" + q.color + '">' +
-      mxIcon(mxGearIconName(def)) + '</span><span class="mxAltMain"><span class="mxAltName" style="color:' + q.color + '">' +
+      gearIconHtml(gearDefId(def), def) + '</span><span class="mxAltMain"><span class="mxAltName" style="color:' + q.color + '">' +
       escapeHtml(gearDisplayName(g)) + '</span><span class="mxAltMeta" style="display:block">' + mxGearKeyStat(g) +
-      " · " + q.name + "裝 Lv." + (def.lv || 1) + (cmp ? "<br>" + cmp : "") + "</span></span>" +
+      " · " + q.name + "裝 " + gearLvTagHtml(def) + (cmp ? "<br>" + cmp : "") + "</span></span>" +
       '<button class="mxBtn primary" type="button" data-equip="' + g.uid + '"' +
       (char.level < (def.lv || 1) ? " disabled" : "") + ">裝備</button>" +
       '<button class="mxBtn" type="button" data-sell="' + g.uid + '">' +
@@ -1684,12 +1685,15 @@ function mxBagCell(it, selKey) {
     var g = it.g, def = GEAR_DEFS[g.def], q = QUALITY_DEFS[gearQuality(g)];
     var equipped = char.equipped[def.slot] === g.uid;
     inner = (equipped ? '<span class="mxBadge">已裝備</span>' : "") +
-      '<span class="mxCellIco" style="background:' + def.color + '">' + mxIcon(mxGearIconName(def)) + "</span>" +
+      '<span class="mxCellIco" style="background:' + def.color + '">' + gearIconHtml(gearDefId(def), def) + "</span>" +
       '<span class="mxCellTx"><span class="mxCellName" style="color:' + q.color + '">' + escapeHtml(def.name) + "</span>" +
-      '<span class="mxCellMeta">' + q.name + "裝 Lv." + (def.lv || 1) + " " + mxSockDots(g) + "</span></span>" +
+      '<span class="mxCellMeta">' + q.name + "裝 " + gearLvTagHtml(def) + " " + mxSockDots(g) + "</span></span>" +
       ((g.plus || 0) > 0 ? '<span class="mxPlus" style="color:' + plusColor(g.plus) + '">+' + g.plus + "</span>" : "");
     return '<button class="mxCell' + (sel ? " sel" : "") + '" type="button" data-mxbagsel="' + key +
-      '" style="border-color:' + q.color + '" aria-label="' + escapeHtml(gearDisplayName(g)) + '">' + inner + "</button>";
+      '" style="border-color:' + q.color +
+      (gearQuality(g) >= 2 || gearTierOf(def.lv) >= 3
+        ? ";box-shadow:0 0 0 1px " + q.color + ",0 0 calc(var(--u)*8px) " + q.color : "") +
+      '" aria-label="' + escapeHtml(gearDisplayName(g)) + '">' + inner + "</button>";
   }
   if (it.kind === "mat") {
     var m = MAT_DEFS[it.id];
@@ -1717,7 +1721,7 @@ function mxBagDetail(it) {
     var equipped = char.equipped[def.slot] === g.uid;
     var cmp = gearCompareText(g);
     html += '<div class="mxDetailBig"><span class="mxDetailIco" style="background:' + def.color + ";border-color:" + q.color + '">' +
-      mxIcon(mxGearIconName(def)) + '</span><div style="min-width:0"><div style="font-weight:900;font-size:calc(var(--u)*13px);color:' + q.color + '">' +
+      gearIconHtml(gearDefId(def), def) + '</span><div style="min-width:0"><div style="font-weight:900;font-size:calc(var(--u)*13px);color:' + q.color + '">' +
       escapeHtml(gearDisplayName(g)) + (equipped ? " · 已裝備" : "") + '</div><div class="mxNote">' + gearDescFull(g) +
       (cmp ? "<br>" + cmp : "") + "</div></div></div>" +
       '<div style="display:flex;gap:calc(var(--u)*5px);margin-top:calc(var(--u)*8px);flex-wrap:wrap">' +
@@ -1899,7 +1903,7 @@ function mxQuestHtml() {
   if (mxQuestTab === "exam") {
     var pending = (typeof pendingExamSkills === "function") ? pendingExamSkills() : [];
     var cards = [
-      ["exam", "《怒劈華山》", char.furyLayer > 0 ? char.furyLayer + " 層" : char.furyManual ? "0 層，未考" : "未買書", "#8c2b21"],
+      ["exam", "《" + secondSkillDef().name + "》", secondQuestState().layer > 0 ? secondQuestState().layer + " 層" : secondQuestState().manual ? "0 層，未考" : "未買書", "#8c2b21"],
       ["bounty", "考試次數", char.exam.attempts + " 次", "#31556e"],
       ["sun", "考試最佳", formatTime(char.exam.best), "#c97b2d"],
       ["boss", "挑戰勝場", char.exam.challengeWins + " 勝", "#7a3b6e"],
@@ -1920,7 +1924,7 @@ function mxQuestHtml() {
     html += '<div class="mxQuestStrip"><span><span class="k">技能點</span> <span class="v">' +
       char.skillPoints + '</span></span><span><span class="k">待考</span> <span class="v">' +
       pending.length + ' 招</span></span><span><span class="k">下一目標</span> <span class="v">' +
-      (pending.length ? "考《" + pending[0].name + "》" : char.furyLayer < 5 ? "《怒劈華山》升層" : "試煉塔衝層") +
+      (pending.length ? "考《" + pending[0].name + "》" : secondQuestState().layer < 5 ? "《" + secondSkillDef().name + "》升層" : "試煉塔衝層") +
       '</span></span><button class="mxBtn" type="button" data-mxgotoskill="weapon">' +
       mxIcon("skills") + "去招式頁</button></div>";
     return html;
@@ -2329,7 +2333,9 @@ renderPanel = function () {
 $("panelBody").addEventListener("click", function (e) {
   if (!char || !e.target.closest) return;
   var slotBtn = e.target.closest("[data-mxslotsel]");
-  if (slotBtn) { mxSlotSel = slotBtn.getAttribute("data-mxslotsel"); sfx("click"); renderPanel(); return; }
+  if (slotBtn) { mxSlotSel = slotBtn.getAttribute("data-mxslotsel"); mxEqModalSlot = mxSlotSel; sfx("click"); renderPanel(); return; }
+  var eqClose = e.target.closest("[data-mxeqclose]");
+  if (eqClose && (eqClose === e.target || eqClose.classList.contains("mxEqModalX"))) { mxEqModalSlot = null; sfx("click"); renderPanel(); return; }
   var bagBtn = e.target.closest("[data-mxbagsel]");
   if (bagBtn) { mxBagSel = bagBtn.getAttribute("data-mxbagsel"); bagSellArmUid = null; sfx("click"); renderPanel(); return; }
   var qBtn = e.target.closest("[data-mxquesttab]");
@@ -2346,7 +2352,7 @@ $("panelBody").addEventListener("click", function (e) {
   if (mapBtn && !e.target.closest("[data-travel]")) {
     mxMapSel = mapBtn.getAttribute("data-mxmapsel"); sfx("click"); renderPanel(); return;
   }
-  if (e.target.closest("[data-mxcraftopen]")) { sfx("click"); openCraft(); return; }
+  if (e.target.closest("[data-mxcraftopen]")) { mxEqModalSlot = null; sfx("click"); openCraft(); return; }
   if (e.target.closest("[data-mxnav]")) {
     setPanel(false);
     if (typeof mx31StartNav === "function") mx31StartNav();
@@ -2461,10 +2467,19 @@ openDialogue = function (name, text, options) {
     } else {
       labHtml = '<span class="mxDlgOptTitle">' + escapeHtml(lab) + "</span>";
     }
-    b.innerHTML = '<span class="mxDlgIco" style="background:' + ic[1] + '">' + mxIcon(ic[0]) + "</span>" +
+    b.innerHTML = '<span class="mxDlgIco" style="background:' + ic[1] + '">' +
+      (opt.gearId && typeof GEAR_ICON !== "undefined" && GEAR_ICON[opt.gearId]
+        ? '<span class="mxGearWrap"><img class="mxGearImg" src="' + GEAR_ICON[opt.gearId] + '" alt="" draggable="false"></span>'
+        : mxIcon(ic[0])) + "</span>" +
       '<span class="mxDlgLab">' + labHtml + "</span>" +
       (priceM ? '<span class="mxPrice">' + mxIcon("coin") + priceM[1] + " 文</span>" : "");
     b.setAttribute("aria-label", opt.label);
+    // fx3-20 商店裝備格：品質邊框色，高級（tier2+）加外光
+    if (opt.borderColor) {
+      b.style.borderColor = opt.borderColor;
+      if (opt.gearTier >= 2)
+        b.style.boxShadow = "0 0 0 1px " + opt.borderColor + ", 0 0 calc(var(--u)*9px) " + opt.borderColor;
+    }
     if (opt.disabled) b.disabled = true;
     b.addEventListener("click", function () { sfx("click"); opt.fn(); });
     box.appendChild(b);
@@ -2568,7 +2583,7 @@ renderCraft = function () {
     return '<button class="mxCraftCell" type="button" data-craftgear="' + x.uid + '" aria-pressed="' +
       String(g && x.uid === g.uid) + '" style="border-color:' + q.color + '" aria-label="' +
       escapeHtml(gearDisplayName(x)) + (isEquipped(x) ? "（已裝備）" : "") + '">' +
-      '<span class="mxCellIco" style="background:' + def.color + '">' + mxIcon(mxGearIconName(def)) + "</span>" +
+      '<span class="mxCellIco" style="background:' + def.color + '">' + gearIconHtml(gearDefId(def), def) + "</span>" +
       '<span class="mxCellTx"><span class="mxCellName" style="color:' + q.color + '">' + escapeHtml(def.name) + "</span>" +
       '<span class="mxCellMeta">' + mxGearKeyStat(x) + " · 槽 " +
       x.sockets.filter(Boolean).length + "/" + x.sockets.length + "</span></span>" +
@@ -2659,7 +2674,7 @@ renderCraft = function () {
     var glow = (g.plus || 0) >= 10 ? " glow10" : (g.plus || 0) >= 7 ? " glow7" : (g.plus || 0) >= 4 ? " glow4" : "";
     center += '<div class="mxCraftStage"><span class="mxRing"></span><span class="mxRing2"></span>' +
       '<div id="craftBigIcon" class="' + glow.trim() + '" style="background:' + def.color + ";border-color:" + q.color + '">' +
-      mxIcon(mxGearIconName(def)) +
+      gearIconHtml(gearDefId(def), def) +
       ((g.plus || 0) > 0 ? '<span class="plusTag" style="color:' + plusColor(g.plus) + '">+' + g.plus + "</span>" : "") + "</div>" +
       g.sockets.map(function (sid, i) {
         var mdef = sid ? MAT_DEFS[sid] : null;
@@ -3060,7 +3075,7 @@ setPanel = function (open, tab) {
 // Debug/verification hook (not user-facing).
 
 // ================= 第三輪：長列表分類（子頁籤／摺疊組） =================
-var mxCharTab = "equip", mxBagSub = "all", mxSkillCat = "weapon";
+var mxCharTab = "attr", mxBagSub = "all", mxSkillCat = "weapon";
 var mxMapTab = "route", mxPartyTab = "formation", mxCraftSlotFilter = "all";
 var mxScrollPos = {}, mxScrollKey = "", mxScrollReset = false;
 function mxTabs(attr, tabs, cur) {
@@ -3232,7 +3247,7 @@ function mxEqDetailHtml(slot, slotLab, cur) {
   }
   return '<div class="mxEqDetail"><div class="mxEqDetailTop">' +
     '<span class="mxEqDetailIco" style="background:' + def.color + ";border-color:" + q.color + '">' +
-    mxIcon(mxGearIconName(def)) + "</span>" +
+    gearIconHtml(gearDefId(def), def) + "</span>" +
     '<div style="min-width:0"><div class="mxEqDetailName" style="color:' + q.color + '">' +
     '<span class="nm">' + escapeHtml(def.name) + "</span>" +
     ((cur.plus || 0) > 0 ? '<span class="mxPlusBadge" style="color:' + plusColor(cur.plus) + '">+' + cur.plus + "</span>" : "") +
@@ -3254,7 +3269,7 @@ function mxEqAltHtml(g, cur) {
   var line2 = !lvOk ? '<span class="mxCmpNeg">要 Lv.' + (def.lv || 1) + " 先著得</span>"
     : cmp || '<span class="mxCmpSame">著上即生效</span>';
   return '<div class="mxEqAlt"><span class="mxEqAltIco" style="background:' + def.color +
-    ";border-color:" + q.color + '">' + mxIcon(mxGearIconName(def)) + "</span>" +
+    ";border-color:" + q.color + '">' + gearIconHtml(gearDefId(def), def) + "</span>" +
     '<span class="mxEqAltMain"><span class="mxEqAltName" style="color:' + q.color + '">' +
     '<span class="nm">' + escapeHtml(def.name) + "</span>" +
     ((g.plus || 0) > 0 ? '<span class="mxPlusBadge" style="color:' + plusColor(g.plus) + '">+' + g.plus + "</span>" : "") +
@@ -3290,8 +3305,22 @@ renderPanel = function () {
   var fit = panelTab === "char" && (mxCharTab === "equip" || mxCharTab === "attr" ||
     mxCharTab === "train" || mxCharTab === "jianghu");
   $("panel").classList.toggle("mxFit", !!fit);
+  // fx3-34 裝備獨立全屏頁（唔理頂主分頁列，空間大好多）
+  $("panel").classList.toggle("mxEqFull",
+    panelTab === "char" && mxCharTab === "equip");
   requestAnimationFrame(updatePanelScrollHint);
 };
+// fx3-34 撳左上角角色狀態直接展開裝備全屏頁
+(function () {
+  var hud = $("hud");
+  if (!hud) return;
+  hud.title = "撳開角色裝備";
+  hud.addEventListener("click", function () {
+    if (!char || dead) return;
+    mxCharTab = "equip"; mxEqModalSlot = null; sfx("click");
+    setPanel(true, "char");
+  });
+})();
 
 // ---- 角色：裝備／屬性／套裝／修煉／江湖 ----
 // 套裝分組摺疊狀態：預設只展開「我嘅套裝」，撳過就記住（唔入存檔）
@@ -3314,7 +3343,7 @@ function mxSetCard(st) {
     var cls = worn ? "worn" : has ? "owned" : "missing";
     var lab = worn ? "✓ 著緊" : has ? "✓ 有" : "未有";
     return '<span class="mxSetPiece ' + cls + '">' +
-      '<span class="mxSetPieceIco" style="background:' + def.color + '">' + mxIcon(mxGearIconName(def)) + "</span>" +
+      '<span class="mxSetPieceIco" style="background:' + def.color + '">' + gearIconHtml(gearDefId(def), def) + "</span>" +
       '<span class="tx"><span class="pn">' + escapeHtml(def.name) + '</span>' +
       '<span class="ps">' + lab + "</span></span></span>";
   }).join("");
@@ -3324,7 +3353,7 @@ function mxSetCard(st) {
       }).length;
   return '<div class="mxSetCard' + (st.count >= 2 ? " active" : "") + '">' +
     '<div class="mxSetLeft"><div class="mxSetHead"><span class="mxSetRepIco" style="background:' +
-    repDef.color + ";border-color:" + repQ.color + '">' + mxIcon(mxGearIconName(repDef)) + "</span>" +
+    repDef.color + ";border-color:" + repQ.color + '">' + gearIconHtml(gearDefId(repDef), repDef) + "</span>" +
     '<span class="mxSetNameCol"><span class="mxCardTitle">' + escapeHtml(st.set.name) + "</span>" +
     '<span class="mxSetPips">' +
     [0, 1, 2, 3, 4].map(function (i) { return '<i class="' + (i < st.count ? "on" : "") + '"></i>'; }).join("") +
@@ -3371,11 +3400,45 @@ function mxSetOverviewCard(all) {
     '<span class="mxBar"><i style="width:' + pct + '%"></i></span>' +
     '<span><span class="k">著緊 </span><span class="v"><b>' + wornPieces + "</b> 件</span></span></div>";
 }
+// fx3-26 角色裝備頁人物：用當前武器新風格人物圖，換袍色／髮色同創角一致
+function mxDrawDollHero() {
+  var cv = document.getElementById("mxDollHeroCv");
+  if (!cv || !char || typeof HERO_VARIANTS === "undefined") return;
+  var wt = currentWeaponType(char);
+  var img = new Image();
+  img.onload = function () {
+    if (!document.getElementById("mxDollHeroCv")) return;
+    var c2 = cv.getContext("2d");
+    c2.clearRect(0, 0, cv.width, cv.height);
+    c2.drawImage(img, 0, 0, cv.width, cv.height);
+    try {
+      var robe = hexRgb(ROBES[char.robe].robe), hair = hexRgb(HAIRS[char.hair]);
+      var id = c2.getImageData(0, 0, cv.width, cv.height), d = id.data;
+      for (var i = 0; i < d.length; i += 4) {
+        var r = d[i], g = d[i + 1], b = d[i + 2];
+        if (d[i + 3] < 20) continue;
+        var y = (i / 4 / cv.width) | 0;
+        if (b > r + 18 && b >= g && b > 45) {
+          var k = Math.max(r, g, b) / 110;
+          d[i] = Math.min(255, robe[0] * k); d[i + 1] = Math.min(255, robe[1] * k);
+          d[i + 2] = Math.min(255, robe[2] * k);
+        } else if (y < cv.height * 0.30 && r < 95 && g < 90 && b < 95 &&
+            Math.abs(r - g) < 28 && Math.abs(g - b) < 28) {
+          var k2 = Math.max(r, g, b) / 60;
+          d[i] = Math.min(255, hair[0] * k2 + 12); d[i + 1] = Math.min(255, hair[1] * k2 + 10);
+          d[i + 2] = Math.min(255, hair[2] * k2 + 8);
+        }
+      }
+      c2.putImageData(id, 0, 0);
+    } catch (e) {}
+  };
+  img.src = HERO_VARIANTS[wt] || HERO_BASE_SRC;
+}
 mxCharHtml = function (d) {
   var robe = ROBES[char.robe], hair = HAIRS[char.hair];
   var wg = equippedGear(char, "weapon");
   var wq = wg ? QUALITY_DEFS[gearQuality(wg)].color : "#c9c9c9";
-  var charTabs = [["equip", "裝備", "armor", "#d9822b"], ["attr", "屬性", "str", "#b03a2e"],
+  var charTabs = [["attr", "屬性", "str", "#b03a2e"],
     ["sets", "套裝", "gem", "#8e5aa8"], ["train", "修煉", "orb", "#2e7d74"],
     ["jianghu", "江湖", "pk", "#96281b"], ["life", "江湖志", "sun", "#4a7a3a"]];
   var html = '<div class="mxCharHead' +
@@ -3404,35 +3467,120 @@ mxCharHtml = function (d) {
     var hg = equippedGear(char, "head"), tg = equippedGear(char, "trinket");
     var fac = factionDef();
     var auraKind = fac ? (fac.name === "極魔" ? "jimo" : "huajing") : "none";
-    html += '<div class="mxEqGrid"><div class="mxDoll mxEqDoll mxEqDoll-' + auraKind + '">' +
-      '<div class="mxFigure">' + mxFigure(robe.robe, robe.sash, hair, currentWeaponType(char), wq,
-        wg ? (wg.plus || 0) : 0, { aura: auraKind,
-          armorQ: ag ? QUALITY_DEFS[gearQuality(ag)].color : null,
-          shoesQ: sg ? QUALITY_DEFS[gearQuality(sg)].color : null,
-          head: hg ? { look: GEAR_DEFS[hg.def].look || "cloth", color: GEAR_DEFS[hg.def].color,
-            q: QUALITY_DEFS[gearQuality(hg)].color } : null,
-          trinket: tg ? { color: GEAR_DEFS[tg.def].color,
-            q: QUALITY_DEFS[gearQuality(tg)].color } : null,
-          setFx: (typeof mx16WornSetFx === "function") ? mx16WornSetFx() : null }) + "</div>" +
-      mxSlotCard("head", "頭飾 · 頭", "mxSlotHead") +
-      mxSlotCard("armor", "衣甲 · 身軀", "mxSlotArmor") +
-      mxSlotCard("weapon", "武器 · 手", "mxSlotWeapon") +
-      mxSlotCard("trinket", "飾物 · 腰", "mxSlotAcc") +
-      mxSlotCard("shoes", "鞋 · 腳", "mxSlotShoes") +
-      '<div class="mxRealmTag mxRealmTag-' + auraKind + '">' +
+    // fx3-30 裝備頁改彈窗：主畫面只留人物大圖＋五部位格環繞（flex 分欄，絕對唔疊），
+    // 撳部位格開彈窗睇詳情＋背包替換；換裝後 renderPanel 重繪，彈窗內容即時更新。
+    var testPill = (char.testWeapon && GEAR_DEFS[char.testWeapon.def])
+      ? '<div class="mxEqTestPill">測試武器：' + escapeHtml(GEAR_DEFS[char.testWeapon.def].name) +
+        '<button type="button" id="testWeaponRestore">還原</button></div>' : "";
+    // fx3-33 參考獵人裝備頁：左清單直排（武器行先）＋人物正中＋右屬性/套裝效果；撳部位右邊出詳情紙。
+    var wornSlots = ["weapon", "armor", "head", "shoes", "trinket"];
+    var wornCount = 0, wornPlus = 0, setCounts = {}, bestSet = null;
+    wornSlots.forEach(function (s) {
+      var g = equippedGear(char, s);
+      if (!g) return;
+      wornCount++; wornPlus += (g.plus || 0);
+      var st = setOfDef(g.def);
+      if (st) {
+        setCounts[st.name] = (setCounts[st.name] || 0) + 1;
+        if (!bestSet || setCounts[st.name] > setCounts[bestSet]) bestSet = st.name;
+      }
+    });
+    var setTile = '<button class="mxSlot mxEqTile30 mxEqTile31 mxEqTile32 mxEqTile33" type="button" ' +
+      'aria-label="套裝總覽">' +
+      '<span class="mxSlotIco" style="background:#6a4a7a">' + mxIcon("gem") + '</span>' +
+      '<span class="mxSlotMain"><span class="mxSlotLab">套裝 · 總覽</span>' +
+      '<span class="mxSlotName">' + (bestSet ? escapeHtml(bestSet) + " " + setCounts[bestSet] + " 件" : "未成套") + '</span>' +
+      '<span class="mxSlotMeta">已裝備 ' + wornCount + "/5 · 總強化 +" + wornPlus + "</span></span></button>";
+    var eqBackdrop = '<div class="mxEqBackdrop" aria-hidden="true">' +
+      '<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMax slice">' +
+      '<circle cx="512" cy="62" r="30" fill="rgba(217,164,65,.5)"/>' +
+      '<path d="M0 250 L110 150 L210 225 L320 120 L430 220 L540 140 L640 230 L640 360 L0 360 Z" fill="rgba(110,125,105,.34)"/>' +
+      '<path d="M0 300 L140 215 L260 285 L390 200 L520 290 L640 225 L640 360 L0 360 Z" fill="rgba(84,102,82,.42)"/>' +
+      '<path d="M0 340 Q320 305 640 340 L640 360 L0 360 Z" fill="rgba(122,96,64,.4)"/>' +
+      '<path d="M70 78 q10 -8 20 0 M104 62 q8 -7 16 0" stroke="rgba(43,33,24,.55)" stroke-width="3" fill="none" stroke-linecap="round"/></svg>' +
+      '<span class="mxEqBackdropWord">墨香江湖</span><span class="mxEqBackdropSeal">江湖</span></div>';
+    var critPct = Math.round((0.06 + profLv(char, currentWeaponType(char)) * 0.002 + (d.crit || 0)) * 1000) / 10;
+    var statRows = [["atk", "攻擊", Math.round(d.atk)], ["crit", "會心", critPct + "%"],
+      ["elem", "五行攻", "+" + Math.round((d.elemBonus || 0) * 1000) / 10 + "%"],
+      ["def", "防禦", Math.round(d.def)], ["hp", "生命", d.maxHp],
+      ["shield", "護體", d.maxSh], ["mp", "內力", d.maxMp],
+      ["speed", "移速", Math.round(d.speed * 100) + "%"],
+      ["agi", "攻速間隔", mxBasicInterval(currentWeaponType(char), char.stats.agi, 0).toFixed(2) + "秒"]
+      ].map(function (r) {
+        return '<div class="mxEqStatRow"><span class="lab">' + mxStatDisc(r[0], 24) + r[1] +
+          "</span><b>" + r[2] + "</b></div>";
+      }).join("");
+    var wornSets = setStatus(char).filter(function (st) { return st.count > 0; });
+    var setFx = wornSets.length ? wornSets.map(function (st) {
+      var lines = [[2, st.set.desc2], [3, st.set.desc3], [5, st.set.desc5]].filter(function (x) { return x[1]; })
+        .map(function (x) {
+          return '<div class="mxEqSetFxLine' + (st.count >= x[0] ? " on" : "") + '">' +
+            (st.count >= x[0] ? "◆ " : "◇ ") + escapeHtml(x[1]) + "</div>";
+        }).join("");
+      return '<div class="mxEqSetFx"><div class="mxEqSetFxName">' + escapeHtml(st.set.name) +
+        "（" + st.count + "/5）</div>" + lines + "</div>";
+    }).join("") : '<div class="mxEqSideEmpty">未著套裝件。著齊 2 件／3 件／5 件會有套裝加成，撳左下套裝總覽睇收集進度。</div>';
+    var eqSide = '<div class="mxEqSide33"><div class="mxEqSideHead">屬性<span>已裝備 ' +
+      wornCount + "/5 · 總強化 +" + wornPlus + "</span></div>" + statRows +
+      '<div class="mxEqSideHead">套裝效果</div>' + setFx + "</div>";
+    html += '<div class="mxEqStage30 mxEqStage31 mxEqStage32 mxEqStage33 mxEqDoll-' + auraKind + '">' + testPill +
+      '<div class="mxEqCol30 mxEqCol31 mxEqCol32 mxEqCol33">' +
+      mxSlotCard("weapon", "武器 · 手", "mxEqTile30 mxEqTile31 mxEqTile32 mxEqTile33") +
+      mxSlotCard("head", "頭飾 · 頭", "mxEqTile30 mxEqTile31 mxEqTile32 mxEqTile33") +
+      mxSlotCard("armor", "衣甲 · 身軀", "mxEqTile30 mxEqTile31 mxEqTile32 mxEqTile33") +
+      mxSlotCard("trinket", "佩飾 · 腰", "mxEqTile30 mxEqTile31 mxEqTile32 mxEqTile33") +
+      mxSlotCard("shoes", "鞋 · 腳", "mxEqTile30 mxEqTile31 mxEqTile32 mxEqTile33") +
+      setTile + "</div>" +
+      '<div class="mxEqHero30 mxEqHero31 mxEqHero32 mxEqHero33">' + eqBackdrop +
+      '<div class="mxEqHeroInfo"><div class="mxEqHeroName">' + escapeHtml(char.name) +
+      "<span>Lv." + char.level + " · " + WEAPON_TYPES[currentWeaponType(char)].name + " · " +
+      (fac ? fac.name : "未定境界") + "</span></div>" +
+      '<span class="mxEqHeroChip">' + mxStatDisc("coin", 24) + "<b>" + char.silver + "</b>文</span>" +
+      '<span class="mxEqHeroChip">' + mxStatDisc("skill", 24) + "技能點<b>" + char.skillPoints + "</b></span>" +
+      '<span class="mxEqHeroChip">' + mxStatDisc("luck", 24) + "氣運<b>" +
+      Math.floor(char.luck.val) + "</b>+" + luckBonusPct(char) + "%</span></div>" +
+      '<div class="mxFigure mxHeroFigure"><canvas id="mxDollHeroCv" width="300" height="510" ' +
+      'aria-label="角色形象"></canvas></div>' +
+      '<div class="mxRealmTag mxEqRealm30 mxRealmTag-' + auraKind + '">' +
       mxIcon(auraKind === "jimo" ? "bolt" : auraKind === "huajing" ? "sun" : "orb") +
-      (fac ? fac.name + "之身" : "未定境界") + "</div></div>";
-    html += '<div class="mxEqRight">' + mxEqDetailHtml(slot, slotLab, cur) +
-      '<div class="mxEqAltHead">' + mxIcon("bag") + "背包替換 · " + slotLab + "（" + alts.length + "）" +
-      (alts.length > 2 ? '<span class="mxEqAltNote">清單內上下捲</span>' : "") + "</div>";
-    if (!alts.length) {
-      html += '<div class="mxEqEmpty"><span>背包冇其他' + slotLab +
-        "。打怪跌裝、商店買，或者去打造強化而家呢件。</span>" +
-        '<button class="mxBtn" type="button" data-mxcraftopen="1">' + mxIcon("craft") + "打造</button></div>";
-    } else {
-      html += '<div class="mxEqAltList">' + alts.map(function (g) { return mxEqAltHtml(g, cur); }).join("") + "</div>";
+      (fac ? fac.name + "之身" : "未定境界") + "</div></div>" +
+      eqSide;
+    requestAnimationFrame(mxDrawDollHero);
+    if (mxEqModalSlot) {
+      var mSlot = mxEqModalSlot, mLab = MX15_SLOT_NAME[mSlot] || "武器";
+      var mCur = equippedGear(char, mSlot);
+      var mAlts = char.gear.filter(function (g) {
+        return GEAR_DEFS[g.def].slot === mSlot && (!mCur || g.uid !== mCur.uid);
+      }).sort(function (a, b) { return gearQuality(b) - gearQuality(a) || (b.plus || 0) - (a.plus || 0); });
+      var mLeft = (mSlot === "head" || mSlot === "armor" || mSlot === "trinket");
+      var mArrow = { head: "16%", armor: "50%", trinket: "82%", weapon: "16%", shoes: "50%" }[mSlot] || "50%";
+      var mSet = mCur ? setOfDef(mCur.def) : null;
+      var mSrc = "獲取途徑：打怪掉落 · 商店購買 · 前往打造" + (mSet ? " · " + mSet.name + "套裝件" : "");
+      html += '<div class="mxEqPopBk" data-mxeqclose="1"></div>' +
+        '<div class="mxEqPop ' + (mLeft ? "fromLeft" : "fromRight") + '" role="dialog" aria-label="' +
+        mLab + '詳情"><span class="mxEqPopArrow" style="top:' + mArrow + '" aria-hidden="true"></span>' +
+        '<div class="mxEqModalHead">' +
+        (mCur ? "" : '<span class="mxEqPopTag">未裝備</span>') +
+        '<button class="mxEqModalX" type="button" data-mxeqclose="1" aria-label="關閉">✕</button></div>' +
+        '<div class="mxEqModalBody mxEqPopBody"><div class="mxEqPopCols">' +
+        '<div class="mxEqPopColL"><div class="mxEqPopColT">' + mxIcon("armor") + "裝備中</div>" +
+        mxEqDetailHtml(mSlot, mLab, mCur) +
+        '<div class="mxEqPopSrc">' + escapeHtml(mSrc) + "</div></div>" +
+        '<div class="mxEqPopColR"><div class="mxEqAltHead">' + mxIcon("bag") +
+        "背包可替換 · " + mLab + "（" + mAlts.length + "）</div>";
+      if (!mAlts.length) {
+        html += '<div class="mxEqEmpty"><span>背包冇其他' + mLab +
+          "。打怪跌裝、商店買，或者去打造強化而家呢件。</span></div>";
+      } else {
+        html += '<div class="mxEqAltGrid">' + mAlts.map(function (g) { return mxEqAltHtml(g, mCur); }).join("") +
+          '<button class="mxEqAltCard mxEqAltShortcut" type="button" data-mxcraftopen="1">' +
+          mxIcon("craft", "ic-orange") + "<b>前往打造</b><span>打造新" + mLab + "</span></button>" +
+          '<button class="mxEqAltCard mxEqAltShortcut" type="button" data-mxgotab="bag">' +
+          mxIcon("bag", "ic-orange") + "<b>前往背包</b><span>睇全部物品</span></button></div>";
+      }
+      html += '</div></div></div></div>';
     }
-    html += "</div></div>";
+    html += "</div>"; // 閂 mxEqStage31（彈窗喺舞台入面貼格定位）
     var totals = [["atk", "攻擊", Math.round(d.atk)], ["def", "防禦", Math.round(d.def)],
       ["hp", "生命", d.maxHp], ["shield", "護體", d.maxSh], ["mp", "內力", d.maxMp],
       ["speed", "移速", Math.round(d.speed * 100) + "%"]];

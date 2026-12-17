@@ -57,7 +57,7 @@ mxQuestHtml = function () {
   if (mxQuestTab === "exam") {
     var pending = (typeof pendingExamSkills === "function") ? pendingExamSkills() : [];
     var cards = [
-      ["exam", "《怒劈華山》", char.furyLayer > 0 ? char.furyLayer + " 層" : char.furyManual ? "0 層，未考" : "未買書", "#8c2b21"],
+      ["exam", "《" + secondSkillDef().name + "》", secondQuestState().layer > 0 ? secondQuestState().layer + " 層" : secondQuestState().manual ? "0 層，未考" : "未買書", "#8c2b21"],
       ["bounty", "考試次數", char.exam.attempts + " 次", "#31556e"],
       ["sun", "考試最佳", formatTime(char.exam.best), "#c97b2d"],
       ["boss", "挑戰勝場", char.exam.challengeWins + " 勝", "#7a3b6e"],
@@ -78,7 +78,7 @@ mxQuestHtml = function () {
     html += '<div class="mxQuestStrip"><span><span class="k">技能點</span> <span class="v">' +
       char.skillPoints + '</span></span><span><span class="k">待考</span> <span class="v">' +
       pending.length + ' 招</span></span><span><span class="k">下一目標</span> <span class="v">' +
-      (pending.length ? "考《" + pending[0].name + "》" : char.furyLayer < 5 ? "《怒劈華山》升層" : "試煉塔衝層") +
+      (pending.length ? "考《" + pending[0].name + "》" : secondQuestState().layer < 5 ? "《" + secondSkillDef().name + "》升層" : "試煉塔衝層") +
       '</span></span><button class="mxBtn" type="button" data-mxgotoskill="weapon">' +
       mxIcon("skills") + "去招式頁</button></div>";
     return html;
@@ -2791,7 +2791,7 @@ function mx16EnsureSettingsRows() {
       "<tr><td>江湖 BOSS</td><td>3 分鐘同 1 分鐘預告講明弱點五行；護盾要用弱點屬性破；貢獻甲乙丙丁四級額外獎。</td></tr>" +
       "<tr><td>幫會</td><td>日常鏈三步（巡山／工坊／生活）全清有獎勵箱；貢獻兌換商店；旗幟升級有折扣同獎勵加成。</td></tr>" +
       "<tr><td>每日鏈</td><td>打造／打怪／懸賞／生活四項做齊，任務頁「每日」領獎勵箱。</td></tr>" +
-      "<tr><td>戰鬥手感</td><td>放招有前搖（一階 0.15 秒／二階 0.25 秒／大招 0.35 秒，再乘武器倍率：暗器×0.7、拳×0.75、劍×0.85、槍×1.05、弓×1.15、刀×1.3）蓄力踏前，傷害喺特效命中一刻先判定，目標走開會落空；普攻即時出招唔使前搖，間隔跟武器（拳 0.70／暗器 0.80／劍 0.85／槍 0.98／刀 1.02／弓 1.05 秒），距離同傷害倍率亦逐武器唔同，弧線邊即係判定範圍；六武器技能形狀各異（劍氣／劍陣圈／穿身、旋風圓斬／重弧／三段旋、槍芒／橫掃／衝刺貫穿、掌風圈／連擊、三連箭／箭雨兩段／貫穿箭、五鏢／扇形散射／十二鏢），判定跟形狀走；招式層數每層傷害 +3.5%（滿 10 層 +35%），光環隨層數漸亮漸大；真技傷害再 +45%，金紅雙環、全屏閃光、衝擊波、大字同大震屏；敵人普攻約 1.3–2.1 秒一下（普通怪最慢、頭目江湖人略快），隊友同步放慢；怪發現你嘅範圍（索敵）同活動範圍唔同：被打／索敵後拖幾遠都照追，只有你持續拉開到索敵範圍以外一段距離（或者入安全區）先脫戰歸位，而且唔會滿血歸位——普通怪唔自動回血，殘血保留，轉地圖先重置；Boss／江湖人脫戰後先非常緩慢回血。自動打怪會跟節奏放招（群攻等怪聚埋、護盾回復低先放、位移招唔亂用）、自動行出大招預警圈、低血食藥，冇藥又危險會停低提示。普攻三連弧光加輕後仰。Boss／江湖人／頭目大招先出紅色鋸齒預警（圈／扇形／直線，0.6–1 秒）先落傷害，輪廓即係判定範圍，行開就閃到；友方招式用十字記號，敵方用鋸齒邊。隊友招式跟衫色前搖，合擊三人齊蓄力匯聚。命中停頓、震屏可開關，畫質揀「省」減粒子；連擊 10／25／50／100 有獎；陣法合擊技手動撳掣放。</td></tr>" +
+      "<tr><td>戰鬥手感</td><td>放招有前搖（一階 0.15 秒／二階 0.25 秒／大招 0.35 秒，再乘武器倍率：暗器×0.7、拳×0.75、劍×0.85、槍×1.05、弓×1.15、刀×1.3）蓄力踏前，傷害喺特效命中一刻先判定，目標走開會落空；普攻即時出招唔使前搖，間隔跟武器（拳 0.70／暗器 0.80／劍 0.85／槍 0.98／刀 1.02／弓 1.05 秒），距離同傷害倍率亦逐武器唔同，弧線邊即係判定範圍；六武器技能形狀各異（劍氣／劍陣圈／穿身、旋風圓斬／重弧／三段旋、槍芒／橫掃／衝刺貫穿、掌風圈／連擊、三連箭／箭雨兩段／貫穿箭、五鏢／扇形散射／十二鏢），判定跟形狀走；招式層數每層傷害 +3.5%（滿 10 層 +35%），光環隨層數漸亮漸大；真技傷害再 +45%，金紅雙環、全屏閃光、衝擊波、大字同大震屏；敵人普攻約 1.45–2.3 秒一下（普通怪最慢、頭目江湖人略快），隊友同步放慢；怪發現你嘅範圍（索敵）同活動範圍唔同：被打／索敵後拖幾遠都照追，只有你持續拉開到索敵範圍以外一段距離（或者入安全區）先脫戰歸位，而且唔會滿血歸位——普通怪唔自動回血，殘血保留，轉地圖先重置；Boss／江湖人脫戰後先非常緩慢回血。自動打怪會跟節奏放招（群攻等怪聚埋、護盾回復低先放、位移招唔亂用）、自動行出大招預警圈、低血食藥，冇藥又危險會停低提示。普攻三連弧光加輕後仰。Boss／江湖人／頭目大招先出紅色鋸齒預警（圈／扇形／直線，0.6–1 秒）先落傷害，輪廓即係判定範圍，行開就閃到；友方招式用十字記號，敵方用鋸齒邊。隊友招式跟衫色前搖，合擊三人齊蓄力匯聚。命中停頓、震屏可開關，畫質揀「省」減粒子；連擊 10／25／50／100 有獎；陣法合擊技手動撳掣放。</td></tr>" +
       "<tr><td>江湖生活</td><td>成就稱號（角色頁「江湖志」裝備，顯示名牌下）；每圖 3 地標打卡；河邊釣魚、藥圃採藥時機條。</td></tr>" +
       "<tr><td>隊友</td><td>好感（戰鬥／贈禮）、30／80 被動、裝備配置攻守速三向升級。</td></tr>" +
       "</table>";
@@ -3231,6 +3231,29 @@ function mx17PortraitSvg(look) {
     '</g></g></svg>';
 }
 
+
+// fx3-27 對話框人物換新形象：非江湖人 NPC 用四方向圖 front idle 大圖
+// （換袍色／髮色快取 canvas），懸賞榜告示保留舊 SVG；江湖人表情圖／影片唔郁。
+var mx27DlgSeq = 0;
+function mx27DlgPortrait(look) {
+  var set = (typeof HERO_WALK !== "undefined") ? HERO_WALK[look.wt || "blade"] : null;
+  if (!set) return mx17PortraitSvg(look);
+  var id = "mx27DlgImg" + (++mx27DlgSeq);
+  var robe = look.robe, hair = look.hairCol || "#241a12";
+  function fill(tries) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var cv = (typeof heroSpriteFrom === "function")
+      ? heroSpriteFrom("npcwalk|" + (look.wt || "blade") + "|front-idle|" + robe + "|" + hair,
+          set["front-idle"], robe, hair) : null;
+    if (cv) { try { el.src = cv.toDataURL(); } catch (e) {} return; }
+    if (tries < 20) setTimeout(function () { fill(tries + 1); }, 150);
+  }
+  setTimeout(function () { fill(0); }, 0);
+  return '<div class="mx27DlgFig"><img id="' + id + '" src="' + set["front-idle"] +
+    '" alt="' + escapeHtml(look.name) + '" draggable="false"></div>';
+}
+
 // ---- 表情動作判定（台詞情緒 + NPC 性格 + 玩家境界／惡名）----
 function mx17Emotion(name, text, options, look) {
   var t = String(text || "");
@@ -3307,17 +3330,17 @@ var MX_EXPR_NAMES = ["平靜", "微笑", "堅定", "怒喝", "落淚", "驚訝",
 var MX_EXPR_DEFS = {
   // social-2 首批三位＋social-3 餘下八位新臉，11/11 全換：960×1200 全幅
   // 3×4 格線貼邊，grid 用全幅，裁格收窄避墨邊，唔拉伸；影片頭像維持舊臉。
-  qingyi:     { name: "青衣",   src: "assets/expr/qingyi.webp?v=2026.12.16-fx3-3",     grid: [0, 960, 0, 1200] },
-  atie:       { name: "阿鐵",   src: "assets/expr/atie.webp?v=2026.12.16-fx3-3",       grid: [0, 960, 0, 1200] },
-  changqiang: { name: "長槍趙", src: "assets/expr/changqiang.webp?v=2026.12.16-fx3-3", grid: [0, 960, 0, 1200] },
-  tiequan:    { name: "鐵拳嫂", src: "assets/expr/tiequan.webp?v=2026.12.16-fx3-3",    grid: [0, 960, 0, 1200] },
-  xiaoyan:    { name: "小燕",   src: "assets/expr/xiaoyan.webp?v=2026.12.16-fx3-3",    grid: [0, 960, 0, 1200] },
-  wuying:     { name: "無影",   src: "assets/expr/wuying.webp?v=2026.12.16-fx3-3",     grid: [0, 960, 0, 1200] },
-  suwen:      { name: "素問",     src: "assets/expr/suwen.webp?v=2026.12.16-fx3-3",        grid: [0, 960, 0, 1200] },
-  xuanseng:   { name: "玄僧",     src: "assets/expr/xuanseng.webp?v=2026.12.16-fx3-3",     grid: [0, 960, 0, 1200] },
-  huashi:     { name: "莫高畫師", src: "assets/expr/huashi.webp?v=2026.12.16-fx3-3",       grid: [0, 960, 0, 1200] },
-  butou:      { name: "開封捕頭", src: "assets/expr/butou.webp?v=2026.12.16-fx3-3",        grid: [0, 960, 0, 1200] },
-  taishanjianke: { name: "泰山劍客", src: "assets/expr/taishanjianke.webp?v=2026.12.16-fx3-3", grid: [0, 960, 0, 1200] }
+  qingyi:     { name: "青衣",   src: "assets/expr/qingyi.webp?v=2026.12.17-fx3-41",     grid: [0, 960, 0, 1200] },
+  atie:       { name: "阿鐵",   src: "assets/expr/atie.webp?v=2026.12.17-fx3-41",       grid: [0, 960, 0, 1200] },
+  changqiang: { name: "長槍趙", src: "assets/expr/changqiang.webp?v=2026.12.17-fx3-41", grid: [0, 960, 0, 1200] },
+  tiequan:    { name: "鐵拳嫂", src: "assets/expr/tiequan.webp?v=2026.12.17-fx3-41",    grid: [0, 960, 0, 1200] },
+  xiaoyan:    { name: "小燕",   src: "assets/expr/xiaoyan.webp?v=2026.12.17-fx3-41",    grid: [0, 960, 0, 1200] },
+  wuying:     { name: "無影",   src: "assets/expr/wuying.webp?v=2026.12.17-fx3-41",     grid: [0, 960, 0, 1200] },
+  suwen:      { name: "素問",     src: "assets/expr/suwen.webp?v=2026.12.17-fx3-41",        grid: [0, 960, 0, 1200] },
+  xuanseng:   { name: "玄僧",     src: "assets/expr/xuanseng.webp?v=2026.12.17-fx3-41",     grid: [0, 960, 0, 1200] },
+  huashi:     { name: "莫高畫師", src: "assets/expr/huashi.webp?v=2026.12.17-fx3-41",       grid: [0, 960, 0, 1200] },
+  butou:      { name: "開封捕頭", src: "assets/expr/butou.webp?v=2026.12.17-fx3-41",        grid: [0, 960, 0, 1200] },
+  taishanjianke: { name: "泰山劍客", src: "assets/expr/taishanjianke.webp?v=2026.12.17-fx3-41", grid: [0, 960, 0, 1200] }
 };
 var mxExprNext = null; // 一次性指定：{id, idx}，下一個對話用完即清
 function mxExprIdx(expr) {
@@ -3403,17 +3426,17 @@ mxExprPreloadIdle();
 // 墊底係表情條平靜格（兼做 poster）：載入失敗／設定關閉／減少動態一律
 // 維持靜態。單檔版 split_web.py 將 anim src 清空，自動靜態，唔爆大檔案。
 var MX_ANIM_DEFS = {
-  qingyi: "assets/anim/qingyi.mp4?v=2026.12.16-fx3-3",
-  atie: "assets/anim/atie.mp4?v=2026.12.16-fx3-3",
-  changqiang: "assets/anim/changqiang.mp4?v=2026.12.16-fx3-3",
-  tiequan: "assets/anim/tiequan.mp4?v=2026.12.16-fx3-3",
-  xiaoyan: "assets/anim/xiaoyan.mp4?v=2026.12.16-fx3-3",
-  wuying: "assets/anim/wuying.mp4?v=2026.12.16-fx3-3",
-  suwen: "assets/anim/suwen.mp4?v=2026.12.16-fx3-3",
-  xuanseng: "assets/anim/xuanseng.mp4?v=2026.12.16-fx3-3",
-  huashi: "assets/anim/huashi.mp4?v=2026.12.16-fx3-3",
-  butou: "assets/anim/butou.mp4?v=2026.12.16-fx3-3",
-  taishanjianke: "assets/anim/taishanjianke.mp4?v=2026.12.16-fx3-3"
+  qingyi: "assets/anim/qingyi.mp4?v=2026.12.17-fx3-41",
+  atie: "assets/anim/atie.mp4?v=2026.12.17-fx3-41",
+  changqiang: "assets/anim/changqiang.mp4?v=2026.12.17-fx3-41",
+  tiequan: "assets/anim/tiequan.mp4?v=2026.12.17-fx3-41",
+  xiaoyan: "assets/anim/xiaoyan.mp4?v=2026.12.17-fx3-41",
+  wuying: "assets/anim/wuying.mp4?v=2026.12.17-fx3-41",
+  suwen: "assets/anim/suwen.mp4?v=2026.12.17-fx3-41",
+  xuanseng: "assets/anim/xuanseng.mp4?v=2026.12.17-fx3-41",
+  huashi: "assets/anim/huashi.mp4?v=2026.12.17-fx3-41",
+  butou: "assets/anim/butou.mp4?v=2026.12.17-fx3-41",
+  taishanjianke: "assets/anim/taishanjianke.mp4?v=2026.12.17-fx3-41"
 };
 var mxAnimNext = null; // 一次性指定：下一個對話舞台用影片頭像（招募確認／故事開頭）
 function mxAnimEnabled() {
@@ -3566,7 +3589,7 @@ openDialogue = function (name, text, options) {
     if (animId) mxAnimScan(svgBox);
     mx17StageEl.setAttribute("data-mxexpr", exprId + ":" + exprIdx);
   } else {
-    if (svgBox) svgBox.innerHTML = mx17PortraitSvg(look);
+    if (svgBox) svgBox.innerHTML = look.kind === "board" ? mx17PortraitSvg(look) : mx27DlgPortrait(look);
     mx17StageEl.removeAttribute("data-mxexpr");
   }
   mx17StageEl.className = "mx17Stage";

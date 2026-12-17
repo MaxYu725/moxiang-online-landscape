@@ -89,6 +89,13 @@
     border:2px solid var(--gold);background:linear-gradient(180deg,#f6cf9f 0 58%,var(--robeCol,#b03a2e) 60% 100%);
     box-shadow:0 4px 10px rgba(43,33,24,.4);position:relative;overflow:hidden}
   #avatar i{position:absolute;display:block}
+  /* fx3-27 HUD 新人物頭像：front idle 頭部裁切 */
+  #avatar.mxNewAvatar{background-size:195% auto;background-position:50% 1%;background-repeat:no-repeat;background-color:#e8dcc0}
+  #avatar.mxNewAvatar i{display:none}
+  /* fx3-27 對話框新人物大圖 */
+  .mx27DlgFig{flex:1 1 auto;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+  .mx27DlgFig img{height:100%;max-width:100%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 6px 10px rgba(43,33,24,.35));animation:mx27DlgBreath 2.6s ease-in-out infinite}
+  @keyframes mx27DlgBreath{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
   #avatar .hair{top:-4%;left:50%;transform:translateX(-50%);width:72%;height:34%;border-radius:50%;background:#241a12}
   #avatar .knot{top:2%;left:50%;transform:translateX(-50%);width:26%;height:16%;border-radius:50%;background:#241a12}
   #avatar .eye{top:38%;width:9%;height:11%;border-radius:50%;background:var(--ink)}
@@ -259,6 +266,60 @@
     border-bottom:3px solid var(--ink);border-radius:50%}
   #createPreview .pvInfo{font-size:calc(var(--u)*11px);color:var(--dim);line-height:1.55;text-align:left}
   #createPreview .pvInfo b{color:#fff7e0}
+  /* fx3-9 建立角色：客棧水墨背景＋開場式動畫（慢推／燈光呼吸／窗外雨／人物呼吸） */
+  #createOverlay{padding:0;background:#171008}
+  .createScene{position:relative;width:100%;height:100%;overflow:hidden;font-family:var(--serif)}
+  .createBg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+    animation:createPush 18s ease-in-out infinite alternate}
+  @keyframes createPush{from{transform:scale(1.02)}to{transform:scale(1.09) translateY(-1.2%)}}
+  .createGlow{position:absolute;width:16%;aspect-ratio:1;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle,rgba(255,150,60,.5),rgba(255,120,40,0) 65%);
+    animation:createGlowPulse 3.2s ease-in-out infinite alternate;mix-blend-mode:screen}
+  .createGlow.g1{left:23%;top:4%}.createGlow.g2{right:23%;top:4%;animation-delay:1.1s}
+  @keyframes createGlowPulse{from{opacity:.45;transform:scale(.92)}to{opacity:.9;transform:scale(1.08)}}
+  .createRain{position:absolute;left:4%;top:12%;width:17%;height:46%;pointer-events:none;opacity:.35;
+    background:repeating-linear-gradient(105deg,transparent 0 9px,rgba(200,220,240,.5) 9px 10px,transparent 10px 19px);
+    animation:createRainFall .7s linear infinite;
+    -webkit-mask-image:linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent);
+    mask-image:linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent)}
+  @keyframes createRainFall{from{background-position:0 0}to{background-position:-14px 38px}}
+  .createHeroWrap{position:absolute;left:50%;bottom:9%;height:76%;aspect-ratio:866/1471;
+    transform:translateX(-50%);animation:createBreathe 3.6s ease-in-out infinite alternate;
+    filter:drop-shadow(0 10px 14px rgba(0,0,0,.55))}
+  @keyframes createBreathe{from{transform:translateX(-50%) translateY(0)}to{transform:translateX(-50%) translateY(-.7%)}}
+  .createHeroWrap canvas,.createHeroWrap .createWeapon{position:absolute;inset:0;width:100%;height:100%}
+  .createHeroWrap .createWeapon.front{z-index:2} /* 拳套/飛鏢囊放人物面層，其餘武器底層 */
+  .createTitle{position:absolute;top:calc(var(--safeT) + var(--u)*6px);left:50%;transform:translateX(-50%);
+    font-size:calc(var(--u)*19px);font-weight:900;letter-spacing:calc(var(--u)*8px);text-indent:calc(var(--u)*8px);
+    color:#fff7e0;text-shadow:0 2px 10px rgba(0,0,0,.8),0 0 22px rgba(217,164,65,.5)}
+  .createPanel{position:absolute;top:22%;width:min(27%,calc(var(--u)*270px));padding:calc(var(--u)*9px);
+    background:rgba(35,25,16,.78);border:1.5px solid rgba(217,164,65,.75);border-radius:calc(var(--u)*10px);
+    color:var(--paper);backdrop-filter:blur(2px)}
+  .createLeft{left:calc(var(--safeL) + var(--u)*10px)}
+  .createRight{right:calc(var(--safeL) + var(--u)*10px)}
+  .createLab{font-weight:900;font-size:calc(var(--u)*11.5px);margin:calc(var(--u)*4px) 0 calc(var(--u)*6px);color:#ffe9a8}
+  .createWeapons{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*6px)}
+  .createWeapons button{min-height:calc(var(--u)*46px);border-radius:calc(var(--u)*9px);cursor:pointer;
+    border:2px solid rgba(246,236,210,.35);background:rgba(246,236,210,.08);color:var(--paper);
+    font-family:var(--serif);font-size:calc(var(--u)*15px);font-weight:900}
+  .createWeapons button small{display:block;font-size:calc(var(--u)*9px);font-weight:700;color:var(--dim)}
+  .createWeapons button[aria-pressed="true"]{border-color:var(--gold2);background:rgba(192,57,43,.55);
+    box-shadow:0 0 0 2px rgba(242,209,107,.4)}
+  .createWeaponInfo,.createInfo{font-size:calc(var(--u)*10.5px);line-height:1.6;color:#e3d3ac;margin-top:calc(var(--u)*7px)}
+  .createWeaponInfo b,.createInfo b{color:#fff7e0}
+  .createBottom{position:absolute;left:50%;bottom:calc(var(--safeT) + var(--u)*10px);transform:translateX(-50%);
+    display:flex;gap:calc(var(--u)*9px);align-items:center;width:min(62%,calc(var(--u)*620px))}
+  .createBottom input{flex:1;min-width:0;min-height:calc(var(--u)*46px);border-radius:999px;
+    border:2px solid var(--gold);background:rgba(35,25,16,.85);color:#fff7e0;font-size:18px;font-weight:800;
+    padding:0 calc(var(--u)*16px);touch-action:auto;-webkit-user-select:text;user-select:text}
+  .createBottom button{min-height:calc(var(--u)*46px);padding:0 calc(var(--u)*20px);border-radius:999px;cursor:pointer;
+    border:2px solid var(--gold);font-family:var(--serif);font-size:calc(var(--u)*14px);font-weight:900;letter-spacing:calc(var(--u)*3px)}
+  .createBottom .primary{background:linear-gradient(180deg,#c0392b,#96281b);color:#fff7e0}
+  .createBottom .ghost{background:rgba(35,25,16,.8);color:var(--paper)}
+  #createWarn{position:absolute;left:50%;bottom:calc(var(--safeT) + var(--u)*64px);transform:translateX(-50%);
+    background:rgba(90,20,12,.92);color:#ffe9d8;font-weight:800;font-size:calc(var(--u)*11px);
+    padding:calc(var(--u)*6px) calc(var(--u)*14px);border-radius:999px;border:1.5px solid var(--gold)}
+
 
   #buffBar{position:absolute;top:calc(var(--safeT) + var(--u)*52px);left:var(--safeL);z-index:19;display:flex;gap:calc(var(--u)*3px);flex-wrap:wrap;max-width:46%}
   #buffBar .buffPill{background:rgba(43,33,24,.82);border:1.5px solid var(--gold);color:#ffe9a8;border-radius:999px;
@@ -279,7 +340,7 @@
     padding:calc(var(--u)*3px) calc(var(--u)*9px);pointer-events:none;max-width:40vw;
     overflow:hidden;text-overflow:ellipsis}
   body.fs #tracker{top:calc(var(--safeT) + var(--u)*2px)}
-  #targetFrame{position:absolute;top:calc(var(--safeT) + var(--u)*62px);left:54%;transform:translateX(-50%);z-index:18;
+  #targetFrame{position:absolute;top:calc(var(--safeT) + var(--u)*62px);left:50%;transform:translateX(-50%);z-index:18;
     background:rgba(43,33,24,.85);border:1.5px solid #d64541;border-radius:calc(var(--u)*9px);
     padding:calc(var(--u)*3px) calc(var(--u)*9px) calc(var(--u)*5px);pointer-events:none;text-align:center;
     min-width:calc(var(--u)*140px)}
@@ -680,6 +741,12 @@ border:1.5px solid #8a6a42;background:transparent;color:var(--paper);font-weight
   .mxCell .mxPlus{position:absolute;bottom:calc(var(--u)*3px);right:calc(var(--u)*5px);font-weight:900;font-size:calc(var(--u)*10px)}
   .mxCell.mxCellEmpty{cursor:default;border-style:dashed;border-color:rgba(217,164,65,.22);background:rgba(246,236,210,.025);opacity:.5;justify-content:center}
   .mxCell.mxCellEmpty .mxIco{color:rgba(246,236,210,.28)}
+  /* fx3-20 裝備級別標籤：tier0 灰、tier1 白灰、tier2 藍、tier3 金（底色由 JS 俾） */
+  .mxLvTag{display:inline-block;vertical-align:middle;border-radius:999px;
+    padding:0 calc(var(--u)*5px);font-size:calc(var(--u)*8px);font-weight:900;line-height:1.55;
+    background:rgba(246,236,210,.16);color:var(--dim);border:1px solid rgba(217,164,65,.35);white-space:nowrap}
+  .mxLvTag.tier1,.mxLvTag.tier2,.mxLvTag.tier3{color:#2b2118;border-color:rgba(43,33,24,.35)}
+  .mxLvTag.tier3{box-shadow:0 0 calc(var(--u)*6px) rgba(242,193,78,.75)}
 
   /* ---- 任務 ---- */
   .mxQuestHero{display:grid;grid-template-columns:1fr 30%;gap:calc(var(--u)*8px);align-items:stretch}
@@ -1886,7 +1953,7 @@ border:1.5px solid #8a6a42;background:transparent;color:var(--paper);font-weight
   body:not(.fs) #tracker{top:calc(var(--safeT) + var(--u)*86px)}
   body:not(.fs) #targetFrame{top:calc(var(--safeT) + var(--u)*120px)}
   #toast{top:calc(env(safe-area-inset-top,0px) + var(--u)*158px)}
-  body.fs #toast{top:calc(env(safe-area-inset-top,0px) + var(--u)*76px)}
+  body.fs #toast{top:calc(env(safe-area-inset-top,0px) + var(--u)*88px)}
   body.panel-open #toast{top:calc(50dvh - min(47.5dvh, calc(var(--u)*229px)) + var(--u)*62px)}
   body.dialogue-open #toast{top:calc(env(safe-area-inset-top,0px) + var(--u)*4px)}
   /* ================= 第九輪：裝備再設計／修煉・江湖再佈局／套裝圖示化 =================
@@ -3385,3 +3452,464 @@ border:1.5px solid #8a6a42;background:transparent;color:var(--paper);font-weight
   font-size:calc(var(--u)*10px);line-height:1.7;border:1.5px solid rgba(217,164,65,.55);color:var(--dim)}
 .mxMateState.on{background:rgba(63,122,52,.55);color:#d8f3c8;border-color:rgba(143,227,136,.7)}
 
+
+  .mxGearImg{width:88%;height:88%;object-fit:contain;display:block;pointer-events:none}
+/* fx3-25 測試武器面板：標題固定、內容捲動，唔壓縮高度 */
+.mxTestWepCard{max-height:92%;display:flex;flex-direction:column;text-align:left}
+.mxTestWepNow{margin:calc(var(--u)*6px) 0;font-size:calc(var(--u)*12px);line-height:1.6}
+.mxTestWepBody{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  margin-top:calc(var(--u)*8px);padding-right:calc(var(--u)*2px)}
+.mxTestWepGroup{font-weight:900;font-size:calc(var(--u)*13px);margin:calc(var(--u)*10px) 0 calc(var(--u)*6px);
+  color:#ffe9a8}
+.mxTestWepGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*92px),1fr));
+  gap:calc(var(--u)*8px)}
+.mxTestWepCell{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*4px);
+  padding:calc(var(--u)*8px) calc(var(--u)*4px);border-radius:calc(var(--u)*10px);cursor:pointer;
+  border:1.5px solid rgba(217,164,65,.45);background:rgba(246,236,210,.07);color:var(--paper)}
+.mxTestWepCell.on{border-color:#f2c14e;background:rgba(242,193,78,.18);
+  box-shadow:0 0 calc(var(--u)*10px) rgba(242,193,78,.45)}
+.mxTestWepIcon{width:calc(var(--u)*52px);height:calc(var(--u)*52px);border-radius:calc(var(--u)*10px);
+  display:flex;align-items:center;justify-content:center;overflow:hidden}
+.mxTestWepName{font-size:calc(var(--u)*12px);font-weight:900;line-height:1.3;text-align:center}
+/* fx3-26 裝備圖示放大：圖本身留白多，wrapper 裁走留白再放大1.5倍，
+   背包／裝備頁／商店／測試面板全部生效，唔溢出格外 */
+.mxGearWrap{display:flex;align-items:center;justify-content:center;width:100%;height:100%;
+  overflow:hidden;border-radius:inherit;flex:1 1 auto;min-width:0;min-height:0}
+.mxGearWrap .mxGearImg{width:100%;height:100%;object-fit:contain;display:block;
+  transform:scale(1.5);pointer-events:none}
+.dlgBtn .mxDlgIco{overflow:hidden}
+/* fx3-26 測試武器面板：格加大、圖佔六成以上、名改深色字（淺紙底睇得清） */
+.mxTestWepCard .mxTestWepGroup{color:#7a3b1e!important;font-size:calc(var(--u)*14px)}
+.mxTestWepCard .mxTestWepGrid{grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*118px),1fr));
+  gap:calc(var(--u)*10px)}
+.mxTestWepCard .mxTestWepCell{gap:calc(var(--u)*6px);padding:calc(var(--u)*10px) calc(var(--u)*6px);
+  background:linear-gradient(180deg,rgba(250,244,224,.96),rgba(238,225,194,.96))!important;
+  border:1.5px solid rgba(122,100,64,.75);color:#2b2118!important}
+.mxTestWepCard .mxTestWepCell.on{border-color:#b03a24;
+  background:linear-gradient(180deg,rgba(242,193,78,.45),rgba(238,225,194,.96))!important;
+  box-shadow:0 0 0 2px rgba(176,58,36,.35)}
+.mxTestWepCard .mxTestWepIcon{width:calc(var(--u)*84px);height:calc(var(--u)*84px);
+  border-radius:calc(var(--u)*12px)}
+.mxTestWepCard .mxTestWepName{color:#2b2118;font-size:calc(var(--u)*14px);line-height:1.35}
+/* fx3-26 角色裝備頁：新風格人物企中間，部位卡左右分欄唔疊人物。
+   左欄頭飾／衣甲／飾物，右欄武器／鞋／境界牌，中欄人物大圖 */
+.mxEqGrid{grid-template-columns:54% 1fr}
+.mxEqGrid .mxEqDoll2{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:stretch;gap:calc(var(--u)*8px);padding:calc(var(--u)*8px);box-sizing:border-box}
+.mxEqDoll2 .mxDollCol{display:flex;flex-direction:column;gap:calc(var(--u)*8px);
+  justify-content:space-between;min-width:0}
+.mxEqDoll2 .mxSlot{position:static!important;width:100%!important;height:auto!important;
+  min-height:calc(var(--u)*72px);box-sizing:border-box;flex:1 1 0}
+.mxEqDoll2 .mxSlot .mxSlotIco{width:calc(var(--u)*48px)!important;height:calc(var(--u)*48px)!important;
+  border-radius:calc(var(--u)*11px)}
+.mxEqDoll2 .mxSlot .mxSlotIco .mxIco svg{width:calc(var(--u)*32px);height:calc(var(--u)*32px)}
+.mxEqDoll2 .mxSlot.locked{min-height:calc(var(--u)*56px);opacity:.75}
+.mxEqDoll2 .mxSlot.locked .mxSlotIco{width:calc(var(--u)*40px)!important;height:calc(var(--u)*40px)!important}
+.mxEqDoll2 .mxSlot .mxSlotLab{font-size:calc(var(--u)*12px)}
+.mxEqDoll2 .mxSlot .mxSlotName{font-size:calc(var(--u)*16px)}
+.mxEqDoll2 .mxSlot .mxSlotMeta{font-size:calc(var(--u)*12.5px)}
+.mxEqDoll2 .mxSlot::after,.mxEqDoll2 .mxSlot::before{display:none!important}
+.mxEqDoll2 .mxHeroFigure{position:static!important;transform:none!important;height:100%;
+  display:flex;align-items:flex-end;justify-content:center;line-height:0}
+.mxEqDoll2 .mxHeroFigure canvas{height:min(calc(var(--u)*260px),100%);width:auto;max-width:100%;
+  filter:drop-shadow(0 calc(var(--u)*6px) calc(var(--u)*10px) rgba(0,0,0,.35))}
+.mxEqDoll2 .mxRealmTag{position:static!important;transform:none!important;align-self:center;
+  justify-content:center;text-align:center;flex:none}
+/* fx3-26 右邊詳情／替換圖示加大 */
+.mxEqRight .mxEqDetailIco{width:calc(var(--u)*68px)!important;height:calc(var(--u)*68px)!important;
+  border-radius:calc(var(--u)*13px)}
+.mxEqRight .mxEqAltIco{width:calc(var(--u)*52px)!important;height:calc(var(--u)*52px)!important;
+  border-radius:calc(var(--u)*10px)}
+
+
+/* fx3-28 裝備頁再設計：留白呼吸感，人物主角，細格環繞，詳情固定＋替換獨立捲。
+   左舞台約四成闊，右邊詳情＋替換；唔壓縮高度，靠重排同捲動分工。 */
+.mxEqGrid28{grid-template-columns:42% 1fr;gap:calc(var(--u)*16px);height:100%;min-height:0}
+.mxEqStage{position:relative;min-height:0;border-radius:calc(var(--u)*14px);overflow:hidden;
+  background:radial-gradient(ellipse at 50% 88%,rgba(217,164,65,.20),transparent 62%),
+    linear-gradient(180deg,rgba(246,236,210,.10),rgba(246,236,210,.03));
+  border:1.5px solid rgba(217,164,65,.35)}
+.mxEqStage .mxHeroFigure{position:absolute;inset:0;display:flex;align-items:flex-end;
+  justify-content:center;line-height:0;pointer-events:none}
+.mxEqStage .mxHeroFigure canvas{height:96%;width:auto;max-width:72%;
+  filter:drop-shadow(0 calc(var(--u)*8px) calc(var(--u)*12px) rgba(0,0,0,.35))}
+.mxEqStage .mxEqTile{position:absolute;z-index:4;width:calc(var(--u)*88px);height:auto;
+  display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*3px);
+  text-align:center;padding:calc(var(--u)*5px) calc(var(--u)*3px) calc(var(--u)*4px);
+  border-radius:calc(var(--u)*12px)}
+.mxEqStage .mxEqTile .mxSlotIco{width:calc(var(--u)*48px)!important;height:calc(var(--u)*48px)!important;
+  border-radius:calc(var(--u)*12px)}
+.mxEqStage .mxEqTile .mxSlotIco .mxIco svg{width:calc(var(--u)*34px);height:calc(var(--u)*34px)}
+.mxEqStage .mxEqTile .mxSlotMain{display:block;width:100%;min-width:0}
+.mxEqStage .mxEqTile .mxSlotLab{font-size:calc(var(--u)*11px);text-align:center}
+.mxEqStage .mxEqTile .mxSlotName{font-size:calc(var(--u)*13.5px);text-align:center;
+  display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*4px);flex-wrap:wrap}
+.mxEqStage .mxEqTile .mxSlotMeta{display:none}
+.mxEqStage .mxEqTileHead{left:calc(var(--u)*10px);top:calc(var(--u)*10px)}
+.mxEqStage .mxEqTileArmor{left:calc(var(--u)*10px);top:36%}
+.mxEqStage .mxEqTileAcc{left:calc(var(--u)*10px);bottom:calc(var(--u)*10px)}
+.mxEqStage .mxEqTileWeapon{right:calc(var(--u)*10px);top:22%}
+.mxEqStage .mxEqTileShoes{right:calc(var(--u)*10px);bottom:calc(var(--u)*10px)}
+.mxEqStage .mxSelTag{top:calc(var(--u)*-9px);right:calc(var(--u)*6px)}
+.mxEqStage .mxEqRealm{position:absolute;left:50%;bottom:calc(var(--u)*8px);transform:translateX(-50%);
+  z-index:3;white-space:nowrap}
+.mxEqTestPill{position:absolute;left:50%;top:calc(var(--u)*8px);transform:translateX(-50%);z-index:5;
+  display:flex;align-items:center;gap:calc(var(--u)*8px);white-space:nowrap;
+  background:rgba(122,44,30,.94);border:1.5px solid var(--gold2);color:#fff7e0;
+  border-radius:999px;padding:calc(var(--u)*3px) calc(var(--u)*6px) calc(var(--u)*3px) calc(var(--u)*12px);
+  font-size:calc(var(--u)*12.5px);font-weight:900}
+.mxEqTestPill button{border:1.5px solid var(--gold2);background:rgba(246,236,210,.16);color:#fff7e0;
+  border-radius:999px;padding:calc(var(--u)*2px) calc(var(--u)*10px);font-weight:900;cursor:pointer;
+  font-size:calc(var(--u)*12px)}
+/* 右邊：詳情固定唔捲，替換標題固定，清單自己捲到底唔裁 */
+.mxEqGrid28 .mxEqRight{display:flex;flex-direction:column;gap:calc(var(--u)*10px);
+  min-height:0;height:100%}
+.mxEqGrid28 .mxEqDetail{flex:none;padding:calc(var(--u)*12px) calc(var(--u)*14px)}
+.mxEqGrid28 .mxEqDetailIco{width:calc(var(--u)*72px)!important;height:calc(var(--u)*72px)!important}
+.mxEqGrid28 .mxEqAltHead{flex:none}
+.mxEqGrid28 .mxEqAltList{flex:1 1 auto;min-height:0;overflow-y:auto;gap:calc(var(--u)*8px);
+  padding-bottom:calc(var(--u)*4px)}
+.mxEqGrid28 .mxEqAlt{flex:none}
+.mxEqGrid28 .mxEqEmpty{flex:1 1 auto;min-height:calc(var(--u)*64px)}
+/* 頂部子頁籤＋資源列瘦身併一行，底部屬性條瘦身 */
+.mxCharHead{gap:calc(var(--u)*8px)}
+.mxCharHead .mxCharTab{height:calc(var(--u)*38px);font-size:calc(var(--u)*14.5px)}
+.mxCharHead .mxCharId{height:calc(var(--u)*38px)}
+.mxCharHead .mxResChip{height:calc(var(--u)*38px);font-size:calc(var(--u)*12.5px)}
+#panelFoot .mxEqTotals{height:calc(var(--u)*30px)}
+.mxEqTotals .mxEqTotal{font-size:calc(var(--u)*13px)}
+/* 更新詳情分版本摺疊 */
+.mxNotesVer{border-top:1px solid rgba(217,164,65,.35)}
+.mxNotesVer:first-of-type{border-top:none}
+.mxNotesVer summary{list-style:none}
+.mxNotesVer summary::-webkit-details-marker{display:none}
+.mxNotesVer summary::after{content:"▸";float:right;opacity:.8}
+.mxNotesVer[open ] summary::after{content:"▾"}
+
+/* fx3-30 裝備頁改彈窗：主畫面人物大圖正中，五部位格左右分欄 flex 排，絕對唔疊；
+   撳格開彈窗（約七成闊置中）睇詳情＋背包替換，遮罩半透明，撳外面閂。 */
+.mxEqStage30{position:relative;display:grid;grid-template-columns:19% 1fr 19%;
+  gap:calc(var(--u)*14px);height:100%;min-height:0;box-sizing:border-box;
+  padding:calc(var(--u)*14px) calc(var(--u)*18px);border-radius:calc(var(--u)*14px);overflow:hidden;
+  background:radial-gradient(ellipse at 50% 88%,rgba(217,164,65,.20),transparent 62%),
+    linear-gradient(180deg,rgba(246,236,210,.10),rgba(246,236,210,.03));
+  border:1.5px solid rgba(217,164,65,.35)}
+.mxEqCol30{display:flex;flex-direction:column;justify-content:space-evenly;
+  gap:calc(var(--u)*16px);min-height:0;min-width:0}
+.mxEqHero30{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  min-height:0;min-width:0;gap:calc(var(--u)*6px)}
+.mxEqHero30 .mxHeroFigure{flex:1 1 auto;min-height:0;display:flex;align-items:flex-end;
+  justify-content:center;line-height:0;pointer-events:none;width:100%}
+.mxEqHero30 .mxHeroFigure canvas{height:100%;max-height:100%;width:auto;max-width:100%;
+  filter:drop-shadow(0 calc(var(--u)*8px) calc(var(--u)*12px) rgba(0,0,0,.35))}
+.mxEqRealm30{flex:none;white-space:nowrap}
+.mxEqStage30 .mxEqTile30{position:static;width:100%;height:auto;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*4px);text-align:center;
+  padding:calc(var(--u)*8px) calc(var(--u)*4px);border-radius:calc(var(--u)*14px)}
+.mxEqStage30 .mxEqTile30 .mxSlotIco{width:calc(var(--u)*56px)!important;height:calc(var(--u)*56px)!important;
+  border-radius:calc(var(--u)*13px)}
+.mxEqStage30 .mxEqTile30 .mxSlotIco .mxIco svg{width:calc(var(--u)*38px);height:calc(var(--u)*38px)}
+.mxEqStage30 .mxEqTile30 .mxSlotMain{display:block;width:100%;min-width:0}
+.mxEqStage30 .mxEqTile30 .mxSlotLab{font-size:calc(var(--u)*12px);text-align:center}
+.mxEqStage30 .mxEqTile30 .mxSlotName{font-size:calc(var(--u)*15px);text-align:center;
+  display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*4px);flex-wrap:wrap}
+.mxEqStage30 .mxEqTile30 .mxSlotMeta{display:none}
+.mxEqStage30 .mxSelTag{display:none}
+.mxEqStage30 .mxEqTestPill{top:calc(var(--u)*10px)}
+.mxEqModalBk{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;
+  background:rgba(30,20,10,.55)}
+.mxEqModal{width:min(70%,calc(var(--u)*760px));max-height:88%;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#fbf3dd,#f3e5c3);border:2px solid rgba(160,124,44,.65);
+  border-radius:calc(var(--u)*16px);box-shadow:0 calc(var(--u)*14px) calc(var(--u)*36px) rgba(0,0,0,.45);
+  padding:calc(var(--u)*14px) calc(var(--u)*18px);box-sizing:border-box}
+.mxEqModalHead{flex:none;display:flex;align-items:center;justify-content:space-between;
+  font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*17px);color:#2b2118;
+  padding-bottom:calc(var(--u)*8px);border-bottom:1.5px solid rgba(160,124,44,.4)}
+.mxEqModalX{border:1.5px solid rgba(160,124,44,.65);background:rgba(246,236,210,.7);color:#7a2c1e;
+  border-radius:50%;width:calc(var(--u)*34px);height:calc(var(--u)*34px);font-weight:900;
+  font-size:calc(var(--u)*15px);cursor:pointer;line-height:1}
+.mxEqModalBody{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;
+  gap:calc(var(--u)*10px);padding-top:calc(var(--u)*10px)}
+.mxEqModalBody .mxEqDetail{flex:none}
+.mxEqModalBody .mxEqDetailIco{width:calc(var(--u)*76px)!important;height:calc(var(--u)*76px)!important;
+  border-radius:calc(var(--u)*14px)}
+.mxEqModalBody .mxEqAltHead{flex:none}
+.mxEqModalBody .mxEqAltList{display:flex;flex-direction:column;gap:calc(var(--u)*8px)}
+.mxEqModalBody .mxEqAlt{flex:none}
+.mxEqModalBody .mxEqAltIco{width:calc(var(--u)*54px)!important;height:calc(var(--u)*54px)!important;
+  border-radius:calc(var(--u)*11px)}
+
+/* fx3-31 裝備頁跟參考圖：華麗邊框＋月洞門水墨舞台＋左右大卡＋貼格彈窗 */
+.mxEqStage31{grid-template-columns:21% 1fr 21%;gap:calc(var(--u)*16px);
+  padding:calc(var(--u)*16px) calc(var(--u)*20px);
+  border:calc(var(--u)*3px) double rgba(160,124,44,.85);border-radius:calc(var(--u)*18px);
+  box-shadow:inset 0 0 0 calc(var(--u)*2px) rgba(246,236,210,.55),
+    inset 0 0 calc(var(--u)*46px) rgba(122,84,32,.22);
+  background:
+    radial-gradient(ellipse at 50% 92%,rgba(217,164,65,.26),transparent 58%),
+    linear-gradient(180deg,rgba(251,243,221,.96),rgba(243,229,195,.92))}
+.mxEqStage31::before,.mxEqStage31::after{content:"❖";position:absolute;z-index:2;
+  color:rgba(160,124,44,.9);font-size:calc(var(--u)*20px);line-height:1;pointer-events:none}
+.mxEqStage31::before{left:calc(var(--u)*8px);top:calc(var(--u)*6px)}
+.mxEqStage31::after{right:calc(var(--u)*8px);bottom:calc(var(--u)*6px)}
+.mxEqHero31{position:relative}
+.mxEqGate{position:absolute;left:50%;bottom:calc(var(--u)*26px);transform:translateX(-50%);
+  width:min(78%,calc(var(--u)*430px));height:92%;pointer-events:none;overflow:hidden;
+  border:calc(var(--u)*9px) double rgba(122,96,64,.55);
+  border-radius:50% 50% calc(var(--u)*16px) calc(var(--u)*16px)/42% 42% calc(var(--u)*16px) calc(var(--u)*16px);
+  background:
+    radial-gradient(ellipse at 72% 22%,rgba(255,255,255,.75),transparent 46%),
+    radial-gradient(ellipse at 18% 78%,rgba(90,110,90,.28),transparent 52%),
+    radial-gradient(ellipse at 84% 70%,rgba(110,125,130,.30),transparent 55%),
+    repeating-linear-gradient(96deg,transparent 0 calc(var(--u)*34px),rgba(90,120,80,.10) calc(var(--u)*34px) calc(var(--u)*37px)),
+    linear-gradient(180deg,rgba(238,242,235,.92),rgba(226,232,218,.78) 55%,rgba(214,220,202,.9));
+  box-shadow:inset 0 0 calc(var(--u)*40px) rgba(90,80,60,.28)}
+.mxEqGate::after{content:"";position:absolute;left:8%;right:8%;bottom:4%;height:16%;
+  border-radius:50%;background:radial-gradient(ellipse,rgba(122,96,64,.35),transparent 70%)}
+.mxEqGateWord{position:absolute;right:9%;top:12%;writing-mode:vertical-rl;
+  font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*26px);letter-spacing:.18em;
+  color:rgba(43,33,24,.72)}
+.mxEqGateSeal{position:absolute;right:20%;top:10%;writing-mode:vertical-rl;
+  background:rgba(168,52,36,.85);color:#fff3d6;font-size:calc(var(--u)*10px);font-weight:900;
+  padding:calc(var(--u)*4px) calc(var(--u)*2px);border-radius:calc(var(--u)*3px);letter-spacing:.2em}
+.mxEqHero31 .mxHeroFigure{position:relative;z-index:1}
+.mxEqHero31 .mxEqRealm30{position:relative;z-index:1;margin-top:calc(var(--u)*-6px);
+  background:linear-gradient(180deg,#fbf3dd,#ecd9ae);border:1.5px solid rgba(160,124,44,.8);
+  border-radius:calc(var(--u)*8px);padding:calc(var(--u)*3px) calc(var(--u)*16px);
+  font-family:var(--serif);font-weight:900;box-shadow:0 calc(var(--u)*3px) calc(var(--u)*8px) rgba(0,0,0,.18)}
+.mxEqCol31{position:relative;z-index:7;justify-content:space-evenly;gap:calc(var(--u)*18px)}
+.mxEqStage31 .mxEqTile31{padding:calc(var(--u)*12px) calc(var(--u)*8px);
+  border-radius:calc(var(--u)*16px);background:linear-gradient(180deg,rgba(251,243,221,.97),rgba(243,229,195,.94));
+  border:2px solid rgba(160,124,44,.55);box-shadow:0 calc(var(--u)*4px) calc(var(--u)*12px) rgba(90,64,24,.16);
+  cursor:pointer}
+.mxEqStage31 .mxEqTile31.sel{border-color:#c9a441;
+  box-shadow:0 0 0 calc(var(--u)*2px) rgba(217,164,65,.75),0 0 calc(var(--u)*18px) rgba(217,164,65,.55)}
+.mxEqStage31 .mxEqTile31 .mxSlotIco{width:calc(var(--u)*64px)!important;height:calc(var(--u)*64px)!important;
+  border-radius:calc(var(--u)*15px)}
+.mxEqStage31 .mxEqTile31 .mxSlotLab{font-size:calc(var(--u)*13px)}
+.mxEqStage31 .mxEqTile31 .mxSlotName{font-size:calc(var(--u)*16px)}
+.mxEqPopBk{position:absolute;inset:0;z-index:5;background:rgba(43,30,14,.28)}
+.mxEqPop{position:absolute;z-index:6;width:min(47%,calc(var(--u)*560px));max-height:94%;
+  display:flex;flex-direction:column;box-sizing:border-box;
+  background:linear-gradient(180deg,#fbf3dd,#f3e5c3);border:2px solid rgba(160,124,44,.8);
+  border-radius:calc(var(--u)*16px);box-shadow:0 calc(var(--u)*14px) calc(var(--u)*36px) rgba(0,0,0,.42);
+  padding:calc(var(--u)*12px) calc(var(--u)*16px)}
+.mxEqPop.fromLeft{left:calc(21% + calc(var(--u)*26px))}
+.mxEqPop.fromRight{right:calc(21% + calc(var(--u)*26px))}
+.mxEqPopArrow{position:absolute;top:calc(var(--u)*34px);width:calc(var(--u)*16px);height:calc(var(--u)*16px);
+  background:#f8eed2;transform:rotate(45deg)}
+.mxEqPop.fromLeft .mxEqPopArrow{left:calc(var(--u)*-9px);
+  border-left:2px solid rgba(160,124,44,.8);border-bottom:2px solid rgba(160,124,44,.8)}
+.mxEqPop.fromRight .mxEqPopArrow{right:calc(var(--u)*-9px);
+  border-right:2px solid rgba(160,124,44,.8);border-top:2px solid rgba(160,124,44,.8)}
+.mxEqPopTag{font-size:calc(var(--u)*11px);background:rgba(122,96,64,.18);color:#7a5a2e;
+  border-radius:999px;padding:calc(var(--u)*2px) calc(var(--u)*9px);vertical-align:middle}
+.mxEqPopBody{padding-top:calc(var(--u)*8px)}
+.mxEqPopBody .mxEqDetailIco{width:calc(var(--u)*64px)!important;height:calc(var(--u)*64px)!important}
+.mxEqPopSrc{flex:none;font-size:calc(var(--u)*12.5px);color:#7a5a2e;
+  border-top:1px dashed rgba(160,124,44,.45);padding-top:calc(var(--u)*7px)}
+.mxEqAltGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*9px)}
+.mxEqAltGrid .mxEqAlt{flex-direction:column;align-items:center;text-align:center;
+  gap:calc(var(--u)*5px);padding:calc(var(--u)*9px) calc(var(--u)*6px);
+  background:rgba(251,243,221,.85);border:1.5px solid rgba(160,124,44,.45);
+  border-radius:calc(var(--u)*12px)}
+.mxEqAltGrid .mxEqAltIco{width:calc(var(--u)*58px)!important;height:calc(var(--u)*58px)!important;
+  border-radius:calc(var(--u)*12px)}
+.mxEqAltGrid .mxEqAltMain{display:block;width:100%;min-width:0}
+.mxEqAltGrid .mxEqAltName{justify-content:center;flex-wrap:wrap;font-size:calc(var(--u)*14px)}
+.mxEqAltGrid .mxEqAltMeta{font-size:calc(var(--u)*11.5px);line-height:1.45}
+.mxEqAltGrid .mxEqAlt .mxBtn{width:100%;justify-content:center}
+.mxEqAltShortcut{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:calc(var(--u)*5px);padding:calc(var(--u)*9px) calc(var(--u)*6px);cursor:pointer;
+  background:rgba(243,229,195,.7);border:1.5px dashed rgba(160,124,44,.6);
+  border-radius:calc(var(--u)*12px);color:#5a4630;font-size:calc(var(--u)*12px)}
+.mxEqAltShortcut b{font-size:calc(var(--u)*14px);color:#2b2118}
+.mxEqPopFoot{flex:none;text-align:center;font-size:calc(var(--u)*11.5px);color:#9a7a4a;
+  padding-top:calc(var(--u)*7px)}
+
+/* fx3-32 裝備頁大執位：左右各三格等高橫卡（grid 三行 minmax(0,1fr)，永遠唔裁唔疊），
+   中央改水墨山水舞台（拆走月洞門），人物貼底放大到成個舞台高；
+   彈窗垂直置中貼住所揀欄，箭咀指返嗰格。 */
+.mxEqStage32{grid-template-columns:minmax(0,18.5%) minmax(0,1fr) minmax(0,18.5%);
+  gap:calc(var(--u)*12px);padding:calc(var(--u)*12px) calc(var(--u)*14px)}
+.mxEqStage32 .mxEqCol32{display:grid;grid-template-rows:repeat(3,minmax(0,1fr));
+  gap:calc(var(--u)*10px);height:100%;min-height:0}
+.mxEqStage32 .mxEqTile32{height:100%;min-height:0;flex-direction:row;align-items:center;
+  justify-content:flex-start;text-align:left;gap:calc(var(--u)*10px);
+  padding:calc(var(--u)*7px) calc(var(--u)*10px);overflow:hidden}
+.mxEqStage32 .mxEqTile32 .mxSlotIco{flex:none;width:auto!important;
+  height:min(calc(var(--u)*50px),86%)!important;aspect-ratio:1/1;
+  border-radius:calc(var(--u)*13px)}
+.mxEqStage32 .mxEqTile32 .mxSlotIco .mxIco svg{width:calc(var(--u)*34px);height:calc(var(--u)*34px)}
+.mxEqStage32 .mxEqTile32 .mxSlotMain{flex:1 1 auto;width:auto;min-width:0}
+.mxEqStage32 .mxEqTile32 .mxSlotLab{font-size:calc(var(--u)*11.5px);text-align:left;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mxEqStage32 .mxEqTile32 .mxSlotName{font-size:calc(var(--u)*15px);text-align:left;
+  justify-content:flex-start;flex-wrap:nowrap;white-space:nowrap}
+.mxEqStage32 .mxEqTile32 .mxSlotName .nm{overflow:hidden;text-overflow:ellipsis}
+.mxEqStage32 .mxEqTile32 .mxSlotMeta{display:block;font-size:calc(var(--u)*11px);
+  color:#7a5a2e;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mxEqHero32{position:relative;overflow:hidden;border-radius:calc(var(--u)*16px);
+  border:1.5px solid rgba(160,124,44,.55);min-height:0;min-width:0;
+  background:linear-gradient(180deg,#f3ecd4,#e6e4c8 58%,#d8dcbc)}
+.mxEqBackdrop{position:absolute;inset:0;pointer-events:none}
+.mxEqBackdrop svg{width:100%;height:100%;display:block}
+.mxEqBackdropWord{position:absolute;right:calc(var(--u)*18px);top:calc(var(--u)*14px);
+  writing-mode:vertical-rl;font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*22px);letter-spacing:.22em;color:rgba(43,33,24,.66)}
+.mxEqBackdropSeal{position:absolute;right:calc(var(--u)*52px);top:calc(var(--u)*12px);
+  writing-mode:vertical-rl;background:rgba(168,52,36,.85);color:#fff3d6;
+  font-size:calc(var(--u)*10px);font-weight:900;padding:calc(var(--u)*4px) calc(var(--u)*2px);
+  border-radius:calc(var(--u)*3px);letter-spacing:.2em}
+.mxEqHero32 .mxHeroFigure{position:absolute;inset:0;z-index:1;display:flex;
+  align-items:flex-end;justify-content:center;line-height:0;pointer-events:none}
+.mxEqHero32 .mxHeroFigure canvas{height:103%;max-height:none;width:auto;max-width:92%;
+  transform:translateY(1.6%);
+  filter:drop-shadow(0 calc(var(--u)*8px) calc(var(--u)*12px) rgba(0,0,0,.32))}
+.mxEqHero32 .mxEqRealm30{position:absolute;left:50%;bottom:calc(var(--u)*9px);
+  transform:translateX(-50%);z-index:2;margin:0}
+.mxEqStage32 .mxEqPop{top:50%;transform:translateY(-50%);
+  width:min(45%,calc(var(--u)*540px));max-height:calc(100% - calc(var(--u)*16px))}
+.mxEqStage32 .mxEqPop.fromLeft{left:calc(18.5% + calc(var(--u)*24px))}
+.mxEqStage32 .mxEqPop.fromRight{right:calc(18.5% + calc(var(--u)*24px))}
+.mxEqStage32 .mxEqPopBody .mxEqDetailIco{width:calc(var(--u)*58px)!important;
+  height:calc(var(--u)*58px)!important}
+.mxEqStage32 .mxEqAltGrid .mxEqAltIco{width:calc(var(--u)*50px)!important;
+  height:calc(var(--u)*50px)!important}
+
+/* fx3-33 參考獵人裝備頁版式：深色場景底、左邊裝備清單直排、人物企正中大圖、
+   右邊屬性＋套裝效果；撳部位右邊出詳情紙（背包替換格），左清單同人物照見。 */
+.mxEqStage33{grid-template-columns:minmax(0,24%) minmax(0,1fr) minmax(0,27%);
+  gap:calc(var(--u)*12px);padding:calc(var(--u)*12px) calc(var(--u)*14px);
+  background:radial-gradient(ellipse at 50% 96%,rgba(217,164,65,.30),transparent 58%),
+    radial-gradient(ellipse at 78% 8%,rgba(217,164,65,.20),transparent 46%),
+    linear-gradient(180deg,#3a3122,#2b2417 55%,#1f1a10);
+  border:1.5px solid rgba(217,164,65,.55)}
+.mxEqStage33::before,.mxEqStage33::after{color:rgba(242,209,107,.75)}
+.mxEqStage33 .mxEqCol33{display:grid;grid-template-rows:repeat(6,minmax(0,1fr));
+  gap:calc(var(--u)*7px);height:100%;min-height:0;position:relative;z-index:2}
+.mxEqStage33 .mxEqTile33{height:100%;min-height:0;background:rgba(20,15,8,.52);
+  border:1.5px solid rgba(217,164,65,.32);border-left:calc(var(--u)*4px) solid rgba(217,164,65,.32);
+  box-shadow:none;border-radius:calc(var(--u)*10px);color:#f6ecd2;
+  padding:calc(var(--u)*5px) calc(var(--u)*9px);gap:calc(var(--u)*9px)}
+.mxEqStage33 .mxEqTile33.sel{border-color:rgba(242,209,107,.95);
+  border-left-color:#f2d16b;background:rgba(122,84,32,.48);
+  box-shadow:0 0 calc(var(--u)*14px) rgba(217,164,65,.4)}
+.mxEqStage33 .mxEqTile33 .mxSlotIco{height:min(calc(var(--u)*46px),88%)!important;
+  border-radius:calc(var(--u)*9px)}
+.mxEqStage33 .mxEqTile33 .mxSlotLab{color:#d9c491;font-size:calc(var(--u)*11px)}
+.mxEqStage33 .mxEqTile33 .mxSlotName{font-size:calc(var(--u)*15px)}
+.mxEqStage33 .mxEqTile33 .mxSlotMeta{color:#bfae87;font-size:calc(var(--u)*10.5px)}
+.mxEqHero33{border:none;background:transparent;overflow:visible}
+.mxEqHero33 .mxEqBackdrop{inset:calc(var(--u)*-6px) calc(var(--u)*-30px);opacity:.5;
+  -webkit-mask-image:radial-gradient(ellipse at 50% 55%,#000 52%,transparent 78%);
+  mask-image:radial-gradient(ellipse at 50% 55%,#000 52%,transparent 78%)}
+.mxEqHero33 .mxEqBackdropWord{color:rgba(246,236,210,.5)}
+.mxEqSide33{position:relative;z-index:2;min-height:0;overflow-y:auto;
+  display:flex;flex-direction:column;gap:calc(var(--u)*8px);
+  background:rgba(20,15,8,.52);border:1.5px solid rgba(217,164,65,.32);
+  border-radius:calc(var(--u)*12px);padding:calc(var(--u)*12px) calc(var(--u)*14px);
+  color:#f6ecd2;box-sizing:border-box}
+.mxEqSideHead{font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*15px);
+  color:#f2d16b;display:flex;justify-content:space-between;align-items:baseline;gap:calc(var(--u)*8px)}
+.mxEqSideHead span{font-size:calc(var(--u)*11.5px);color:#d9c491;font-weight:800;white-space:nowrap}
+.mxEqStatRow{display:flex;justify-content:space-between;align-items:center;
+  padding:calc(var(--u)*5px) 0;border-bottom:1px solid rgba(217,164,65,.22);
+  font-size:calc(var(--u)*13.5px)}
+.mxEqStatRow b{font-size:calc(var(--u)*15px);color:#fff3d6}
+.mxEqSetFx{border-top:1px solid rgba(217,164,65,.35);padding-top:calc(var(--u)*8px)}
+.mxEqSetFxName{font-weight:900;font-size:calc(var(--u)*13.5px);color:#ffe9a8}
+.mxEqSetFxLine{font-size:calc(var(--u)*12px);line-height:1.5;color:#8f8266;padding-left:calc(var(--u)*10px)}
+.mxEqSetFxLine.on{color:#d8e6b8}
+.mxEqSideEmpty{font-size:calc(var(--u)*12.5px);color:#bfae87;line-height:1.55}
+.mxEqStage33 .mxEqPopBk{background:rgba(20,14,6,.35)}
+.mxEqStage33 .mxEqPop{top:calc(var(--u)*10px);bottom:calc(var(--u)*10px);transform:none;
+  width:min(36%,calc(var(--u)*560px));max-height:none;z-index:8}
+.mxEqStage33 .mxEqPop.fromLeft,.mxEqStage33 .mxEqPop.fromRight{left:auto;right:calc(var(--u)*12px)}
+.mxEqStage33 .mxEqPopArrow{display:none}
+.mxEqStage33 .mxEqAltGrid{grid-template-columns:repeat(2,1fr)}
+
+/* fx3-34 裝備獨立全屏頁：撳左上角色狀態展開，唔再困喺分頁面板入面；
+   頂主分頁列收起（只留右上關閉掣），角色子頁籤保留一行，底總屬性條收起
+   （右欄已有屬性），舞台食晒全屏高度，清單行高同人物即刻鬆晒。 */
+#hud{pointer-events:auto;cursor:pointer}
+#panel.mxEqFull{top:0;left:0;right:0;bottom:0;transform:none;
+  width:100vw;height:var(--appH,100dvh);border:none;border-radius:0;animation:none}
+#panel.mxEqFull #panelHead{position:absolute;top:0;right:0;z-index:30;
+  background:none;border:none;padding:calc(var(--u)*8px)}
+#panel.mxEqFull #panelHead>*:not(#closePanel){display:none!important}
+#panel.mxEqFull #closePanel{width:calc(var(--u)*40px);height:calc(var(--u)*40px);
+  font-size:calc(var(--u)*17px)}
+#panel.mxEqFull #panelSubHead{padding-right:calc(var(--u)*58px)}
+#panel.mxEqFull #panelFoot{display:none!important}
+#panel.mxEqFull .mxScroll{padding:calc(var(--u)*8px) calc(var(--u)*12px);overflow:hidden}
+#panel.mxEqFull .mxEqStage33{height:100%}
+.mxEqStage33 .mxEqTile33 .mxSlotIco{width:calc(var(--u)*52px)!important;
+  height:calc(var(--u)*52px)!important;aspect-ratio:auto}
+.mxEqStage33 .mxEqTile33 .mxSlotLab{line-height:1.25}
+.mxEqStage33 .mxEqTile33 .mxSlotName{line-height:1.3}
+.mxEqStage33 .mxEqTile33 .mxSlotMeta{line-height:1.3}
+#panel.mxEqFull .mxEqTile33 .mxSlotName{font-size:calc(var(--u)*16px)}
+#panel.mxEqFull .mxEqStatRow{padding:calc(var(--u)*8px) 0;font-size:calc(var(--u)*14.5px)}
+#panel.mxEqFull .mxEqStatRow b{font-size:calc(var(--u)*16.5px)}
+#panel.mxEqFull .mxEqSide33{gap:calc(var(--u)*10px)}
+
+/* fx3-35 裝備頁徹底分拆：全屏頁唔再出角色子頁籤行（名／錢／技能點／氣運
+   移到人物旁邊），角色面板嗰邊亦唔再有裝備掣；舞台再高一截。
+   撳部位：左右兩欄（遮人物）——左裝備中詳情、右背包可替換。 */
+#panel.mxEqFull #panelSubHead{display:none!important}
+.mxEqStage33 .mxEqTile33 .mxSlotName{color:#f6ecd2!important}
+.mxEqHeroInfo{position:absolute;left:calc(var(--u)*6px);top:calc(var(--u)*14px);z-index:4;
+  display:flex;flex-direction:column;gap:calc(var(--u)*7px);align-items:flex-start}
+.mxEqHeroName{font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*21px);
+  color:#fff3d6;text-shadow:0 2px 8px rgba(0,0,0,.65);line-height:1.2}
+.mxEqHeroName span{font-size:calc(var(--u)*13.5px);color:#f2d16b;margin-left:calc(var(--u)*7px)}
+.mxEqHeroChip{display:inline-flex;align-items:center;gap:calc(var(--u)*6px);
+  background:rgba(20,15,8,.55);border:1.5px solid rgba(217,164,65,.45);
+  border-radius:999px;color:#f6ecd2;font-size:calc(var(--u)*13px);font-weight:800;
+  padding:calc(var(--u)*4px) calc(var(--u)*12px) calc(var(--u)*4px) calc(var(--u)*6px)}
+.mxEqHeroChip b{color:#ffe9a8}
+.mxEqStatRow .lab{display:inline-flex;align-items:center;gap:calc(var(--u)*8px)}
+.mxEqStage33 .mxEqPop{left:calc(24% + calc(var(--u)*26px));right:calc(var(--u)*12px);
+  width:auto}
+.mxEqStage33 .mxEqPop.fromLeft,.mxEqStage33 .mxEqPop.fromRight{left:calc(24% + calc(var(--u)*26px));
+  right:calc(var(--u)*12px)}
+.mxEqPopCols{flex:1 1 auto;min-height:0;display:grid;
+  grid-template-columns:minmax(0,42%) minmax(0,58%);gap:calc(var(--u)*14px)}
+.mxEqPopColL,.mxEqPopColR{min-height:0;overflow-y:auto;display:flex;flex-direction:column;
+  gap:calc(var(--u)*10px);padding-right:calc(var(--u)*2px)}
+.mxEqPopColR{border-left:1.5px dashed rgba(160,124,44,.5);padding-left:calc(var(--u)*14px)}
+.mxEqPopColT{font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*15px);
+  color:#7a4a16;display:flex;align-items:center;gap:calc(var(--u)*7px)}
+.mxEqPopCols .mxEqDetail{flex:none}
+.mxEqPopCols .mxEqAltGrid{grid-template-columns:repeat(2,1fr)}
+
+/* fx3-36 換裝細執：背包卡唔再俾舊清單固定高度壓到疊埋（高度自動、名改深色、
+   對比文字換行、裝備／賣掣並排）；左詳情 chips 換行、操作掣唔再直排；
+   右欄屬性行距收返少少，九行加套裝效果一屏睇晒。 */
+#panel.mxEqFull .mxEqStatRow{padding:calc(var(--u)*5.5px) 0}
+#panel.mxEqFull .mxEqSide33{gap:calc(var(--u)*7px)}
+.mxEqPopCols .mxEqAlt{height:auto;min-height:0;display:grid;
+  grid-template-columns:1fr 1fr;align-items:center;justify-items:stretch}
+.mxEqPopCols .mxEqAltIco{grid-column:1/-1;justify-self:center}
+.mxEqPopCols .mxEqAltMain{grid-column:1/-1}
+.mxEqPopCols .mxEqAltName .nm{color:#2b2118!important}
+.mxEqPopCols .mxEqAltName .mxEqAltQ{color:#8a6a42}
+.mxEqPopCols .mxEqAltMeta{white-space:normal;overflow:visible;text-overflow:clip;
+  color:#6a5636;text-align:center}
+.mxEqPopCols .mxEqAlt .mxBtn{width:100%;min-height:calc(var(--u)*38px);
+  padding:0 calc(var(--u)*4px);font-size:calc(var(--u)*13px);white-space:nowrap;
+  justify-content:center}
+.mxEqPopCols .mxEqAltShortcut{min-height:calc(var(--u)*150px)}
+.mxEqPopCols .mxEqChips{flex-wrap:wrap}
+.mxEqPopCols .mxEqChip{font-size:calc(var(--u)*12px)}
+.mxEqPopCols .mxEqDetailMeta{white-space:normal;overflow:visible;text-overflow:clip}
+.mxEqPopCols .mxEqActions{display:grid;grid-template-columns:1fr 1fr 1.2fr;
+  gap:calc(var(--u)*6px)}
+.mxEqPopCols .mxEqActions .mxBtn{white-space:nowrap;font-size:calc(var(--u)*13px);
+  padding:0 calc(var(--u)*6px);justify-content:center;min-height:calc(var(--u)*40px)}
+
+/* fx3-40 換裝彈窗拎走部位標題行同關閉提示：✕ 貼右上角，高度全俾左右兩欄 */
+.mxEqStage33 .mxEqModalHead{justify-content:flex-end;padding:calc(var(--u)*6px) calc(var(--u)*10px) 0}
+.mxEqStage33 .mxEqModalHead .mxEqPopTag{margin-right:auto}
+.mxEqStage33 .mxEqPopBody{padding-top:calc(var(--u)*4px)}

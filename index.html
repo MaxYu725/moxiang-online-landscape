@@ -46,7 +46,7 @@
 </style>
 <meta name="color-scheme" content="light" />
 <meta name="theme-color" content="#171208" />
-<link rel="preload" as="image" href="assets/title-poster.jpg?v=2026.12.16-fx3-3" fetchpriority="high" />
+<link rel="preload" as="image" href="assets/title-poster.jpg?v=2026.12.17-fx3-41" fetchpriority="high" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -62,7 +62,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.16-fx3-3";
+window.BUILD_VERSION = "2026.12.17-fx3-41";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -171,11 +171,21 @@ window.BUILD_VERSION = "2026.12.16-fx3-3";
   setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-41"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-41"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-41"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-41"></script>
+<script defer src="js/01-core.js?v=2026.12.17-fx3-41"></script>
+<script defer src="js/02-data.js?v=2026.12.17-fx3-41"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-41"></script>
+<script defer src="js/04-combat.js?v=2026.12.17-fx3-41"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-41"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-41"></script>
 </head>
 <body>
 
 <div id="mxBoot" role="status" aria-live="polite" aria-label="墨香江湖載入中">
-  <img src="assets/title-poster.jpg?v=2026.12.16-fx3-3" alt="" fetchpriority="high" decoding="async" />
+  <img src="assets/title-poster.jpg?v=2026.12.17-fx3-41" alt="" fetchpriority="high" decoding="async" />
   <div class="mxBootShade"></div>
   <div id="mxBootHint"><span class="port">請將手機橫放</span><span class="land">江湖載入中</span></div>
   <div id="mxBootLoad"><i></i><span id="mxBootText">水墨載入中…</span></div>
@@ -246,7 +256,7 @@ window.BUILD_VERSION = "2026.12.16-fx3-3";
   }
   var idlePreloaded = false;
   function preloadIdle() {
-    var href = "assets/title-idle.mp4?v=2026.12.16-fx3-3";
+    var href = "assets/title-idle.mp4?v=2026.12.17-fx3-41";
     if (!href || idlePreloaded) return;
     idlePreloaded = true;
     var link = document.createElement("link");
@@ -265,18 +275,39 @@ window.BUILD_VERSION = "2026.12.16-fx3-3";
     });
   }
   window.__mxBootTimer = setTimeout(function () {
-    if (!window.__mxBootReady && text) text.textContent = "載入較耐，請稍候或檢查網絡…";
+    if (!window.__mxBootReady && text)
+      text.textContent = window.__mxBootEnter ? "載入較耐，唔使重新整理，入到會自動入遊戲…" : "載入較耐，撳「進入遊戲」會繼續等，唔使重新整理…";
   }, 12000);
+  // fx3-25：強制更新清快取後主程式要重下，慢網可能耐；等太耐自動重載一次
+  // （session 旗標，同版本只重載一次，唔會無限循環），存檔唔受影響。
+  setTimeout(function () {
+    if (window.__mxBootReady || !window.__mxBootEnter) return;
+    try {
+      if (sessionStorage.getItem("mx-boot-retry") === window.BUILD_VERSION) {
+        if (text) text.textContent = "網絡較慢，撳「進入遊戲」再試一次…";
+        window.__mxBootEnter = false;
+        return;
+      }
+      sessionStorage.setItem("mx-boot-retry", window.BUILD_VERSION);
+    } catch (e) {}
+    if (text) text.textContent = "重新載入中，存檔保留…";
+    setTimeout(function () { location.reload(); }, 600);
+  }, 30000);
   window.addEventListener("error", function (e) {
     // fx3-2：主程式出錯唔好靜靜黑屏，喺封面講明（圖片／影片載入失敗唔計）
     if (window.__mxBootReady || !text || !e || !e.message) return;
     if (e.target && e.target !== window) return;
-    text.textContent = "載入出錯，請重新整理：" + String(e.message).slice(0, 60);
+    if (window.__mxFirstBootError) return;
+    window.__mxFirstBootError = true;
+    var where = e.filename ? "（" + String(e.filename).split("/").pop().split("?")[0] +
+      ":" + (e.lineno || "?") + "）" : "";
+    text.style.whiteSpace = "normal"; text.style.textAlign = "center";
+    text.textContent = "載入出錯，請重新整理：" + String(e.message).slice(0, 180) + where;
   });
 })();
 </script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
-<link rel="stylesheet" href="css/ui.css?v=2026.12.16-fx3-3">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-41">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -961,7 +992,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 /* ---------- 直屏提示／轉場：同一張水墨圖 ---------- */
 #rotate{background:#e6d7b4;color:#2b2118}
 #rotate::before{content:"";position:absolute;inset:0;
-  background:url(assets/title-base.webp?v=2026.12.16-fx3-3) center 42%/cover no-repeat}
+  background:url(assets/title-base.webp?v=2026.12.17-fx3-41) center 42%/cover no-repeat}
 #rotate::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(43,32,18,.10),transparent 34%,transparent 58%,rgba(43,32,18,.34))}
 #rotate>*{position:relative;z-index:2}
@@ -1924,9 +1955,9 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
     </g>
   </svg>
   <div id="titleMedia" aria-hidden="true">
-    <img id="titlePoster" src="assets/title-poster.jpg?v=2026.12.16-fx3-3" alt="" fetchpriority="high" decoding="async" />
-    <video id="titleIdleVideo" muted loop playsinline preload="none" poster="assets/title-poster.jpg?v=2026.12.16-fx3-3" disablepictureinpicture></video>
-    <video id="titleIntroVideo" src="assets/title-intro.mp4?v=2026.12.16-fx3-3" muted playsinline preload="auto" poster="assets/title-poster.jpg?v=2026.12.16-fx3-3" disablepictureinpicture></video>
+    <img id="titlePoster" src="assets/title-poster.jpg?v=2026.12.17-fx3-41" alt="" fetchpriority="high" decoding="async" />
+    <video id="titleIdleVideo" muted loop playsinline preload="none" poster="assets/title-poster.jpg?v=2026.12.17-fx3-41" disablepictureinpicture></video>
+    <video id="titleIntroVideo" src="assets/title-intro.mp4?v=2026.12.17-fx3-41" muted playsinline preload="auto" poster="assets/title-poster.jpg?v=2026.12.17-fx3-41" disablepictureinpicture></video>
   </div>
   <div id="titleLoad" role="status" aria-live="polite"><i></i><span id="titleLoadText">影片背景載入中…</span></div>
   <div id="titleFsHint" class="off" aria-hidden="true">撳畫面全屏觀賞</div>
@@ -1951,25 +1982,33 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
 </div>
 
 <div id="createOverlay" class="overlay hidden">
-  <div class="card" role="dialog" aria-label="創建角色">
-    <h2>創建角色</h2>
-    <div class="cardSub">無職業 · 出生蘭州城 · 一把木刀闖江湖</div>
-    <div id="createPreview">
-      <div class="pv" id="pvAvatar"><i class="hair" id="pvHair"></i>
-        <i class="eye" style="left:32%"></i><i class="eye" style="right:32%"></i><i class="mouth"></i></div>
-      <div class="pvInfo">等級 <b>Lv.1</b> · 武器 <b>木刀</b> · 開局銀兩 <b>50 文</b><br/>四維各 8 · 升級加 6 點自由分配<br/>唔使急住買嘢：跟主線打小呆呆，里正俾 <b>300 文</b>，夠買第一本秘籍《旋風斬》（200 文）</div>
+  <div class="createScene" role="dialog" aria-label="創建角色">
+    <img class="createBg" src="assets/create-inn-bg.webp?v=2026.12.17-fx3-41" alt="" />
+    <div class="createGlow g1"></div><div class="createGlow g2"></div>
+    <div class="createRain"></div>
+    <div class="createHeroWrap">
+      <canvas id="createHeroCv" width="866" height="1471" aria-label="角色預覽"></canvas>
+      <img class="hidden" id="createHeroImg" src="assets/create-hero-male.webp?v=2026.12.17-fx3-41" alt="" />
     </div>
-    <label class="lab2" for="charName">角色名（2–8 字）</label>
-    <input type="text" id="charName" maxlength="8" autocomplete="off" placeholder="例如：夜行俠" aria-label="角色名" />
-    <label class="lab2">衣袍顏色</label>
-    <div class="swatches" id="robeSwatches"></div>
-    <label class="lab2">髮色</label>
-    <div class="swatches" id="hairSwatches"></div>
-    <div class="warn hidden" id="createWarn"></div>
-    <div class="cardBtns">
+    <div class="createTitle">創建角色</div>
+    <div class="createPanel createLeft">
+      <div class="createLab">揀武器 · 無職業，之後隨時換</div>
+      <div class="createWeapons" id="createWeapons"></div>
+      <div class="createWeaponInfo" id="createWeaponInfo"></div>
+    </div>
+    <div class="createPanel createRight">
+      <div class="createLab">衣袍顏色</div>
+      <div class="swatches" id="robeSwatches"></div>
+      <div class="createLab">髮色</div>
+      <div class="swatches" id="hairSwatches"></div>
+      <div class="createInfo">等級 <b>Lv.1</b> · 出生蘭州城 · 銀兩 <b>50 文</b><br/>四維各 8 · 主線免費送所揀武器第一招</div>
+    </div>
+    <div class="createBottom">
+      <input type="text" id="charName" maxlength="8" autocomplete="off" placeholder="角色名（2–8 字）例如：夜行俠" aria-label="角色名" />
       <button id="createCancel" class="ghost" type="button">返回</button>
       <button id="createConfirm" class="primary" type="button">踏入江湖</button>
     </div>
+    <div class="warn hidden" id="createWarn"></div>
   </div>
 </div>
 
@@ -2194,6 +2233,11 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
         <button id="importSaveBtn" type="button">匯入存檔碼</button>
       </div>
       <div id="backupList"></div>
+      <div class="row"><div><div class="lab">測試武器</div>
+        <div class="desc">直接拎任何一把武器上手測試行走、揮動同光暈，唔理等級。原本武器會保留，唔入背包、唔會複製；撳「還原原本武器」換返，關遊戲再入亦會自動還原。</div></div></div>
+      <div class="qualityRow">
+        <button id="testWeaponBtn" type="button" aria-label="打開測試武器介面">打開測試武器</button>
+      </div>
       <div class="row"><div><div class="lab">版本 · 強制更新</div>
         <div class="desc" id="settingsVer">版本</div>
         <div class="desc">網頁版如果讀到舊架構／舊快取，撳強制更新：清快取同舊資料、保留存檔同備份槽，再重新載入最新版。</div>
@@ -2204,6 +2248,7 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
       </div>
       <div class="qualityRow">
         <button id="forceUpdateSettingsBtn" type="button" aria-label="強制更新，清舊快取保留存檔">強制更新（清舊快取 · 保留存檔）</button>
+        <button id="updateNotesBtn" type="button" aria-label="查看更新詳情">更新詳情</button>
       </div>
       <div id="settingsNote">江湖內容：莫高窟、少林、開封、泰山、白馬寺、南戴河，第六章黑姬、Lv.40 化境／極魔儀式（不可逆）、真招、輕功三級、五合歸元、試煉塔、江湖 BOSS、幫會，等級上限 Lv.60。角色、境界、隊友、排名、裝備加號鑲石、材料同設定自動儲存喺呢部機嘅瀏覽器。死亡扣本級所需經驗 5%（唔跌級）；試煉塔同比武倒下唔扣經驗。</div>
       </div>
@@ -2285,16 +2330,6 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
      text/plain 再注入，真機出現 questMarkPos is not defined
      載入錯誤；封面同 critical CSS 喺最前、大樣式表喺封面之後，
      下載／解析期間封面／橫放提示照樣先出，唔使靠注入延遲。 -->
-<script defer src="art/batch1-lanzhou.js?v=2026.12.16-fx3-3"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.16-fx3-3"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.16-fx3-3"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.16-fx3-3"></script>
-<script defer src="js/01-core.js?v=2026.12.16-fx3-3"></script>
-<script defer src="js/02-data.js?v=2026.12.16-fx3-3"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.16-fx3-3"></script>
-<script defer src="js/04-combat.js?v=2026.12.16-fx3-3"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.16-fx3-3"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.16-fx3-3"></script>
 
 
 </body>

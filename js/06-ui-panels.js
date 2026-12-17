@@ -168,7 +168,7 @@ mxBagHtml = function () {
     var rows = ids.map(function (id) {
       var has = mxGuideOwnedGear(id), s = mxGuideGearShort(id);
       return '<div class="mxGuideRow"><span class="mxGuideIco" style="background:' +
-        GEAR_DEFS[id].color + '">' + mxIcon(mxGearIconName(GEAR_DEFS[id])) +
+        GEAR_DEFS[id].color + '">' + gearIconHtml(gearDefId(GEAR_DEFS[id]), GEAR_DEFS[id]) +
         '</span><div class="mxGuideMain"><div class="mxGuideName' + (has ? "" : " miss") + '">' +
         escapeHtml(GEAR_DEFS[id].name) + (has ? " ✓ 有" : " 未有") + " · Lv." + (GEAR_DEFS[id].lv || 1) +
         '</div><div class="mxGuideDet">' + escapeHtml(s.text) + "</div></div>" +
@@ -1289,7 +1289,8 @@ frame = function (now) {
   });
   if (hasEscort) {
     var e = mx18Escort;
-    drawCharacter(ctx, e.x, e.y, e.facing, e.phase, e.moving, false,
+    drawPersonNew(e.x, e.y, e.facing, e.phase, e.moving,
+      npcLookFor(e.name, { robe: e.robe }),
       { robe: e.robe, sash: e.sash, skin: "#f2c79b", hair: "#2b2118" });
     drawNameTag(ctx, e.x, e.y - 82, e.name + "（護送中）", "#f2d16b", true);
   }
@@ -2021,16 +2022,18 @@ function mx27SettingsInit() {
     nodes.forEach(function (n) { if (n) box.appendChild(n); });
     return box;
   }
-  var saveQuality = null, pwaQuality = null, forceQuality = null;
+  var saveQuality = null, pwaQuality = null, forceQuality = null, testQuality = null;
   qualityRows.forEach(function (row) {
     if (row.querySelector("#saveNowBtn")) saveQuality = row;
     else if (row.querySelector("#forceUpdateSettingsBtn")) forceQuality = row;
+    else if (row.querySelector("#testWeaponBtn")) testQuality = row;
     else pwaQuality = row;
   });
   var panes = { game: [], display: [], sound: [], save: [], system: [] };
   function put(cat, node) { if (node) panes[cat].push(node); }
-  ["自動導航（輔助）", "自動戰鬥（輔助）", "左手模式", "搖桿大小", "命中停頓", "震屏"]
+  ["自動導航（輔助）", "自動戰鬥（輔助）", "左手模式", "搖桿大小", "命中停頓", "震屏", "測試武器"]
     .forEach(function (name) { put("game", byLab[name]); });
+  put("game", testQuality);
   ["視角縮放", "介面大小", "技能掣透明度", "傷害數字", "畫質", "開場動畫", "頭像動畫"]
     .forEach(function (name) { put("display", byLab[name]); });
   put("sound", byLab["音效"]);
@@ -3005,9 +3008,10 @@ window.__mx32 = {
 (function () {
   var style = document.createElement("style");
   style.textContent =
-    "#mxSocialHud{position:absolute;left:var(--safeL);top:36%;z-index:21;display:flex;flex-direction:column;gap:calc(var(--u)*5px);" +
+    "#mxSocialHud{position:absolute;left:50%;top:calc(var(--safeT) + var(--u)*8px);transform:translateX(-50%);z-index:21;display:flex;flex-direction:row;align-items:center;gap:calc(var(--u)*8px);" +
+    "body.mx-social #cluster{display:none!important}" +
     "background:rgba(243,234,208,.95);border:1.5px solid rgba(43,33,24,.75);border-radius:calc(var(--u)*12px);" +
-    "padding:calc(var(--u)*8px) calc(var(--u)*10px);color:#2b2118;max-width:calc(var(--u)*230px);box-shadow:0 4px 14px rgba(43,33,24,.25)}" +
+    "padding:calc(var(--u)*7px) calc(var(--u)*10px);color:#2b2118;max-width:min(94vw,calc(var(--u)*620px));box-shadow:0 4px 14px rgba(43,33,24,.25)}" +
     "#mxSocialHud .t{font-weight:900;font-size:calc(var(--u)*13px)}" +
     "#mxSocialHud .d{font-size:calc(var(--u)*11px);line-height:1.45;color:#5a4630}" +
     "#mxSocialHud .row{display:flex;gap:calc(var(--u)*5px);flex-wrap:wrap}" +
@@ -3770,18 +3774,21 @@ function mxSTapWorld(wx, wy) {
       }
     }
     if (hit(sc.exit[0], sc.exit[1] - 30, 105, 100)) { mxSEndInst(true); return true; }
-    var rt2 = mxSInst.rt;
-    if (rt2 && hit(rt2.x, rt2.y - 40, 82, 92)) { mxSChatMenu(mxSInst.compId); return true; }
-    return false;
+    return false; // fx3-6：唔撳人開聊，免同滑桿衝突；閒聊用 HUD 掣
   }
   if (mxSInst && mxSInst.kind === "tea") {
+    // fx3-6：遠遠撳人唔開聊（同滑桿移動衝突）；行到身邊先出「聊天」掣
     var npcsHere = currentNpcs();
     for (var n = 0; n < npcsHere.length; n++) {
-      if (hit(npcsHere[n].x, npcsHere[n].y - 40, 80, 92)) { talkTo(npcsHere[n]); return true; }
+      if (hit(npcsHere[n].x, npcsHere[n].y - 40, 80, 92)) {
+        showToast("行到" + npcsHere[n].def.name + "身邊，撳「交談」先開始", 2400); return true;
+      }
     }
     var gathered = mxSTeaGathered(), seats = mxSTeaSeats();
     for (var g = 0; g < gathered.length && g < seats.length; g++) {
-      if (hit(seats[g][0], seats[g][1] - 40, 78, 90)) { mxSChatMenu(gathered[g].id); return true; }
+      if (hit(seats[g][0], seats[g][1] - 40, 78, 90)) {
+        showToast("行到" + gathered[g].name + "身邊，撳「交談」先開始", 2400); return true;
+      }
     }
     if (hit(780, 985, 130, 105)) { mxSEndInst(true); return true; }
     if (wx > 110 && wx < 530 && wy > 240 && wy < 455) { mxSTeaStory(); return true; }
@@ -3790,7 +3797,9 @@ function mxSTapWorld(wx, wy) {
     if (wx > 1260 && wx < 1450 && wy > 485 && wy < 640) { mxSBoardMenu(); return true; }
     var tables = [[430, 720], [760, 620], [1080, 905]];
     for (var t = 0; t < tables.length; t++) {
-      if (hit(tables[t][0], tables[t][1] - 16, 105, 88)) { mxSTeaChatMenu(); return true; }
+      if (hit(tables[t][0], tables[t][1] - 16, 105, 88)) {
+        showToast("行到江湖人身邊，撳「交談」先開始", 2400); return true;
+      }
     }
     return false;
   }
@@ -3810,7 +3819,7 @@ function mxSLeaveOrphan() {
 }
 document.addEventListener("pointerdown", function (e) {
   if (!char || screen !== "game" || (!mxSInst && !mxSIsSocialZone())) return;
-  if (!e.target || (e.target.id !== "cv" && e.target.id !== "joyZone")) return;
+  if (!e.target || e.target.id !== "cv") return; // fx3-6：滑桿區唔觸發世界點擊
   var rect = els.cv.getBoundingClientRect();
   var wx = cam.x + (e.clientX - rect.left) / lastView.scale;
   var wy = cam.y + (e.clientY - rect.top) / lastView.scale;
@@ -3841,13 +3850,14 @@ collides = function (x, y, r, zoneArg) {
 };
 var mxSOrigTalkTo = talkTo;
 talkTo = function (npc) {
+  if (npc && npc.role === "teaComp") { mxSChatMenu(npc.compId); return; }
   if (zone === "mxtea" && npc && npc.def) {
     if (npc.def.name === "說書先生") { mxSTeaStory(); return; }
     if (npc.def.name === "茶館掌櫃") { mxSTeaMenu(); return; }
     if (npc.def.name === "棋客老棋") { mxSTeaChess(); return; }
     if (npc.def.name === "茶館小二") {
       openDialogue("茶館小二",
-        "客官，茶嚟啦！撳茶桌可以同江湖朋友閒聊，說書台聽古，棋桌對弈，留言板留字。門口喺南邊，行出去就返原地。",
+        "客官，茶嚟啦！行到江湖朋友身邊撳「交談」就可以閒聊，說書台聽古，棋桌對弈，留言板留字。門口喺南邊，行出去就返原地。",
         [{ label: "茶館活動", fn: function () { mxSTeaMenu(); } },
          { label: "唔該晒", ghost: true, fn: closeDialogue }]);
       return;
@@ -3943,37 +3953,39 @@ function mxSHud() {
       else if (act === "near") { var na = mxSNearAct(); if (na) mxSDoAct(na.id); }
       else if (act === "acts") mxSActMenu();
       else if (act === "chat" && mxSInst && mxSInst.compId) mxSChatMenu(mxSInst.compId);
+      else if (act === "teaChat") { var cid = b.getAttribute("data-id"); if (cid) mxSChatMenu(cid); }
       else if (act === "tea") mxSTeaMenu();
     });
   }
   return mxSHudEl;
 }
 var mxSHudSig = "";
+function mxSNearTeaComp() {
+  if (!mxSInst || mxSInst.kind !== "tea") return null;
+  var gathered = mxSTeaGathered(), seats = mxSTeaSeats(), best = null, bd = 195;
+  for (var i = 0; i < gathered.length && i < seats.length; i++) {
+    var d = Math.hypot(seats[i][0] - player.x, seats[i][1] - player.y);
+    if (d < bd) { bd = d; best = gathered[i]; }
+  }
+  return best;
+}
 function mxSHudRender() {
   var el = mxSHud();
+  document.body.classList.toggle("mx-social", !!mxSInst);
   if (!mxSInst || !char) {
     if (mxSHudSig !== "hidden") { mxSHudSig = "hidden"; el.classList.add("hidden"); }
     return;
   }
   var near0 = mxSNearAct();
-  var sig = mxSInst.kind + "|" + (mxSInst.compId || "") + "|" +
-    (mxSInst.compId ? mxSFavor(mxSInst.compId) : 0) + "|" +
-    (near0 ? near0.id : "");
+  var sig = mxSInst.kind + "|" + (mxSInst.compId || "") + "|" + (near0 ? near0.id : "");
   if (sig === mxSHudSig && !el.classList.contains("hidden")) return;
   mxSHudSig = sig;
-  var def = mxSInst.compId ? companionDef(mxSInst.compId) : null;
   var near = mxSNearAct();
+  // fx3-7：社交 HUD 只剩一排掣，唔再用大面板遮畫面；聊天用正常「交談」掣
   el.innerHTML =
-    '<div class="t">' + (mxSInst.kind === "tea" ? "江湖茶館 · 安全社交區"
-      : "同遊中 · " + escapeHtml(mxSInst.spot.name)) + "</div>" +
-    '<div class="d">' + (def ? "同行：" + escapeHtml(def.name) + " · 好感 " +
-      mxSFavor(def.id) + "/100<br>" : "") +
-    (mxSInst.kind === "tea" ? "撳茶桌／說書台／棋桌／留言板即玩，門口返原地。"
-      : "撳黃圈活動點即玩，唔使企啱位；行近有提示掣。") +
-    (near ? "<br>附近活動：" + escapeHtml(near.name) : "") + "</div>" +
     '<div class="row">' +
     (mxSInst.kind === "tea"
-      ? '<button type="button" class="primary" data-mxs-hud="tea">茶館活動</button>'
+      ? '<button type="button" data-mxs-hud="tea">茶館活動</button>'
       : (near ? '<button type="button" class="primary" data-mxs-hud="near">玩' +
           escapeHtml(near.name) + "</button>" : "") +
         '<button type="button" data-mxs-hud="acts">活動</button>' +
@@ -4405,8 +4417,8 @@ return (recruited.length? recruited: COMPANION_DEFS.slice(0, 4)).slice(0, 6);
 }
 function mxSTeaMenu() {
 openDialogue("江湖茶館",
-"茶香、書聲、棋聲。江湖朋友聚集喺度，唔打唔殺，慢慢玩。",
-[{ label: "茶桌閒聊（揀一位江湖友人）", fn: function () { mxSTeaChatMenu();}},
+"茶香、書聲、棋聲。江湖朋友聚集喺度，唔打唔殺，慢慢玩。想傾偈就行到佢身邊，撳「交談」。",
+[{ label: "行去搵江湖友人傾偈", ghost: true, fn: closeDialogue},
 { label: "聽書（說書先生講古）", fn: function () { mxSTeaStory();}},
 { label: "棋局小遊戲（同棋客對弈）", fn: function () { mxSTeaChess();}},
 { label: "留言板（睇／留字）", fn: function () { mxSBoardMenu();}},
@@ -4428,18 +4440,13 @@ var MXS_STORIES = [
 "說書先生講莫高飛天：「畫師畫咗半世飛天，最後畫咗自己朋友嘅笑臉。千年之後，笑臉仲喺度。」"
 ];
 function mxSTeaStory() {
-var m = mxS();
+// fx3-7：說書先生就係說書先生，唔再隨機抽一位江湖人做對話介面
 var story = MXS_STORIES[Math.floor(Math.random() * MXS_STORIES.length)];
-var gathered = mxSTeaGathered();
-var def = gathered[Math.floor(Math.random() * gathered.length)];
-var gain = 0;
-if (m.daily.teaFavor < 2) { m.daily.teaFavor++; gain = mxSAddFavor(def.id, 1, "茶館聽書");}
-sfx("quest"); persist();
-mxSDialogue(def.id, story + "\n\n" + def.name + "聽到入神，細聲講：「講得好。江湖唔止打打殺殺。」" +
-(gain? "\n\n" + def.name + "好感 +" + gain: ""),
-[{ label: "返茶館活動", fn: function () { mxSTeaMenu();}},
-{ label: "同" + def.name + "閒聊", fn: function () { mxSChatMenu(def.id);}},
-{ label: "繼續坐吓", ghost: true, fn: closeDialogue}], "微笑");
+sfx("quest");
+openDialogue("說書先生", story,
+[{ label: "再聽一段", fn: function () { mxSTeaStory();}},
+{ label: "返茶館活動", fn: function () { mxSTeaMenu();}},
+{ label: "繼續坐吓", ghost: true, fn: closeDialogue}]);
 }
 function mxSTeaChess() {
 openDialogue("棋客老棋",
@@ -4956,7 +4963,8 @@ m6Drawables = function (drawables, time, saver) {
     var isActive = activeParty().some(function (mem) { return mem.id === def.id; });
     if (def && rt && !isActive) {
       drawables.push({ baseY: rt.y, draw: function () {
-        drawCharacter(ctx, rt.x, rt.y, rt.facing, rt.phase, rt.moving, false,
+        drawPersonNew(rt.x, rt.y, rt.facing, rt.phase, rt.moving,
+          npcLookFor(def.name, def),
           { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
         drawNameTag(ctx, rt.x, rt.y - 82, def.name + " · 同遊", "#ffe9a8", true);
       } });
@@ -4970,11 +4978,13 @@ m6Drawables = function (drawables, time, saver) {
         if (seated) {
           ctx.save();
           ctx.translate(x, y); ctx.scale(1, 0.84); ctx.translate(-x, -y);
-          drawCharacter(ctx, x, y, "down", time * 2 + i * 1.7, false, false,
+          drawPersonNew(x, y, "down", time * 2 + i * 1.7, false,
+            npcLookFor(def.name, def),
             { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
           ctx.restore();
         } else {
-          drawCharacter(ctx, x, y, "down", time * 2 + i * 1.7, false, false,
+          drawPersonNew(x, y, "down", time * 2 + i * 1.7, false,
+            npcLookFor(def.name, def),
             { robe: def.robe, sash: def.sash, skin: "#f2c79b", hair: "#2b2118" });
         }
         drawNameTag(ctx, x, y - 82, def.name, "#ffe9a8", true);
@@ -5130,10 +5140,21 @@ window.__mxSocial = {
 };
 
 
-applySettings();
-renderTitle();
-renderChat();
-if (char) renderAll();
+// fx3-38 開機守衛：個別存檔狀態令某一步出錯，唔准成頁卡喺封面；
+// 逐步試，邊步失敗記低，其餘照行，最後照完成開機俾玩家入遊戲。
+var mxBootErrors = [];
+[["applySettings", applySettings], ["renderTitle", renderTitle],
+ ["renderChat", renderChat],
+ ["renderAll", function () { if (char) renderAll(); }],
+ ["layout", layout]].forEach(function (step) {
+  try { step[1](); } catch (e) {
+    mxBootErrors.push(step[0] + ": " + (e && e.message));
+    if (window.console) console.error("[boot]", step[0], e);
+  }
+});
 finishMxBoot();
-layout();
+if (mxBootErrors.length) {
+  var bt = document.getElementById("mxBootText");
+  if (bt) bt.textContent = "部分載入出錯（" + mxBootErrors[0] + "），照入遊戲試下";
+}
 requestAnimationFrame(frame);
