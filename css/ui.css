@@ -3,8 +3,9 @@
     --serif:'Noto Serif TC','Songti TC','PMingLiU',serif;
     --sans:'Noto Sans TC','PingFang TC','Microsoft JhengHei','Noto Sans CJK TC',system-ui,sans-serif;
     --ink:#2b2118; --paper:#f6ecd2; --gold:#d9a441; --gold2:#f2d16b; --dim:#c9b48a; --red:#c0392b;
-    --safeL:calc(env(safe-area-inset-left,0px) + var(--u)*11px);
-    --safeR:calc(env(safe-area-inset-right,0px) + var(--u)*11px);
+    /* fx3-108：異形屏 inset 封頂 36px＋8u 設計間距，唔好成條安全區留白（鏡頭側仍避開） */
+    --safeL:calc(min(env(safe-area-inset-left,0px),36px) + var(--u)*8px);
+    --safeR:calc(min(env(safe-area-inset-right,0px),36px) + var(--u)*8px);
     --safeT:calc(env(safe-area-inset-top,0px) + var(--u)*8px);
     --safeB:calc(env(safe-area-inset-bottom,0px) + var(--u)*10px);
   }
@@ -3913,3 +3914,303 @@ border:1.5px solid #8a6a42;background:transparent;color:var(--paper);font-weight
 .mxEqStage33 .mxEqModalHead{justify-content:flex-end;padding:calc(var(--u)*6px) calc(var(--u)*10px) 0}
 .mxEqStage33 .mxEqModalHead .mxEqPopTag{margin-right:auto}
 .mxEqStage33 .mxEqPopBody{padding-top:calc(var(--u)*4px)}
+
+/* fx3-42 換裝頁細執（真機截圖）：掣縮細、文字排齊、裝備圖加大加闊可撳放大、
+   彈窗開住收起後面角色頁關閉掣（先閂背包頁再閂角色頁） */
+#panel.mxEqFull.mxEqModalOpen #closePanel{display:none!important}
+.mxEqPopCols .mxEqAlt .mxBtn{min-height:calc(var(--u)*30px);font-size:calc(var(--u)*12px);
+  border-radius:calc(var(--u)*9px)}
+.mxEqPopCols .mxEqActions .mxBtn{min-height:calc(var(--u)*32px);font-size:calc(var(--u)*12px);
+  border-radius:calc(var(--u)*9px)}
+.mxEqPopCols .mxEqDetailIco{width:calc(var(--u)*104px);height:calc(var(--u)*88px);
+  border-radius:calc(var(--u)*14px)}
+.mxEqPopCols .mxEqAltIco{width:calc(var(--u)*88px);height:calc(var(--u)*74px);
+  border-radius:calc(var(--u)*12px)}
+.mxGearZoom{cursor:zoom-in}
+.mxEqPopCols .mxEqAlt{gap:calc(var(--u)*6px);padding:calc(var(--u)*10px)}
+.mxEqPopCols .mxEqAltName{display:flex;flex-wrap:wrap;justify-content:center;
+  align-items:baseline;gap:calc(var(--u)*5px);text-align:center;line-height:1.3}
+.mxEqPopCols .mxEqAltMeta{text-align:left;line-height:1.55;font-size:calc(var(--u)*11.5px)}
+.mxEqPopCols .mxEqDetailMeta{line-height:1.5}
+#mxGearZoom{position:fixed;inset:0;z-index:200;display:flex;align-items:center;
+  justify-content:center;background:rgba(18,12,5,.72)}
+#mxGearZoom.hidden{display:none}
+.mxGearZoomBox{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*10px)}
+.mxGearZoomImg{width:min(52vw,calc(var(--u)*340px));height:min(52vh,calc(var(--u)*300px));
+  border:3px solid;border-radius:calc(var(--u)*18px);overflow:hidden;
+  display:flex;align-items:center;justify-content:center}
+.mxGearZoomName{font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*22px);
+  text-shadow:0 2px 8px rgba(0,0,0,.7)}
+.mxGearZoomHint{color:#e8dcc0;font-size:calc(var(--u)*12px);font-weight:700}
+
+/* fx3-43 換裝頁善用空間（真機截圖）：裝備圖改橫幅大圖食滿卡寬，
+   詳情圖置頂橫幅、chips 兩欄齊排，唔再細圖加大量留白 */
+.mxEqPopCols .mxEqDetailTop{flex-direction:column;align-items:stretch;gap:calc(var(--u)*8px)}
+.mxEqPopCols .mxEqDetailIco{width:100%!important;height:calc(var(--u)*148px)!important;
+  border-radius:calc(var(--u)*14px)}
+.mxEqPopCols .mxEqDetailIco .mxGearImg{transform:scale(1.12)}
+.mxEqPopCols .mxEqDetailName{font-size:calc(var(--u)*19px)}
+.mxEqPopCols .mxEqChips{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*6px)}
+.mxEqPopCols .mxEqChip{justify-content:flex-start}
+.mxEqPopCols .mxEqAltIco{width:100%!important;height:calc(var(--u)*104px)!important;
+  border-radius:calc(var(--u)*12px)}
+.mxEqPopCols .mxEqAltIco .mxGearImg{transform:scale(1.12)}
+.mxEqPopCols .mxEqAlt{padding:calc(var(--u)*8px);gap:calc(var(--u)*5px)}
+.mxEqPopCols .mxEqAltName{font-size:calc(var(--u)*14.5px)}
+
+/* fx3-44 換裝頁再排（真機截圖）：關閉掣唔再佔一行（絕對定位右上）、
+   詳情圖左名同屬性右、背包對比數值格仔對齊 */
+.mxEqStage33 .mxEqPop{position:absolute}
+.mxEqStage33 .mxEqModalHead{position:absolute;top:calc(var(--u)*6px);right:calc(var(--u)*8px);
+  z-index:9;padding:0}
+.mxEqStage33 .mxEqModalHead .mxEqPopTag{position:absolute;right:calc(var(--u)*44px);top:calc(var(--u)*4px)}
+.mxEqStage33 .mxEqPopBody{padding-top:calc(var(--u)*10px)}
+.mxEqPopCols .mxEqDetail{display:grid;grid-template-columns:calc(var(--u)*118px) minmax(0,1fr);
+  column-gap:calc(var(--u)*12px);row-gap:calc(var(--u)*7px);align-items:start}
+.mxEqPopCols .mxEqDetailTop{display:contents}
+.mxEqPopCols .mxEqDetailIco{grid-column:1;grid-row:1/span 3;
+  width:calc(var(--u)*118px)!important;height:calc(var(--u)*118px)!important}
+.mxEqPopCols .mxEqDetailTop>div{grid-column:2;min-width:0}
+.mxEqPopCols .mxEqChips{grid-column:2}
+.mxEqPopCols .mxEqActions{grid-column:1/-1}
+.mxEqPopCols .mxEqDetail .mxSrcBtn{grid-column:1/-1}
+.mxEqAltKey{display:block;text-align:center;font-weight:800;color:#5a4630;
+  padding-bottom:calc(var(--u)*4px);border-bottom:1px dashed rgba(160,124,44,.4)}
+.mxCmpGrid{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*3px) calc(var(--u)*10px);
+  padding-top:calc(var(--u)*4px)}
+.mxCmpLab{grid-column:1/-1;font-size:calc(var(--u)*10.5px);color:#8a6a42;font-weight:800}
+.mxCmpCell{display:flex;justify-content:space-between;align-items:baseline;gap:calc(var(--u)*6px)}
+.mxCmpCell .k{color:#6a5636}
+.mxCmpCell b{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* fx3-45 跟用戶參考圖排版：詳情圖左名右、屬性 chips 全寬兩欄；
+   背包卡圖左名右、數值喺下面全寬、掣喺底 */
+.mxEqPopCols .mxEqDetail{grid-template-columns:calc(var(--u)*104px) minmax(0,1fr)}
+.mxEqPopCols .mxEqDetailIco{grid-row:1;width:calc(var(--u)*104px)!important;
+  height:calc(var(--u)*104px)!important}
+.mxEqPopCols .mxEqChips{grid-column:1/-1}
+.mxEqPopCols .mxEqAlt{display:grid;grid-template-columns:calc(var(--u)*76px) minmax(0,1fr);
+  column-gap:calc(var(--u)*10px);row-gap:calc(var(--u)*6px);align-items:center;
+  justify-items:stretch;text-align:left}
+.mxEqPopCols .mxEqAltIco{grid-column:1;grid-row:1;justify-self:start;
+  width:calc(var(--u)*76px)!important;height:calc(var(--u)*76px)!important}
+.mxEqPopCols .mxEqAltMain{grid-column:2;grid-row:1;min-width:0}
+.mxEqPopCols .mxEqAltName{justify-content:flex-start;text-align:left;
+  flex-direction:column;align-items:flex-start;gap:calc(var(--u)*2px)}
+.mxEqPopCols .mxEqAltMeta{grid-column:1/-1}
+.mxEqAltKey{text-align:left}
+.mxEqPopCols .mxEqAlt .mxBtn{grid-row:auto}
+.mxEqPopCols .mxEqAltShortcut{display:flex;flex-direction:row;align-items:center;
+  justify-content:flex-start;gap:calc(var(--u)*10px);text-align:left}
+
+/* fx3-46 背包卡結構修正：main 拆開，名喺圖右、數值全寬喺下、掣喺底；
+   對比格標籤唔准直排 */
+.mxEqPopCols .mxEqAltMain{display:contents}
+.mxEqPopCols .mxEqAltName{grid-column:2;grid-row:1;align-self:center}
+.mxEqPopCols .mxEqAltMeta{grid-column:1/-1;grid-row:2}
+.mxEqPopCols .mxEqAlt .mxBtn{grid-row:3}
+.mxEqPopCols .mxEqAltIco{align-self:center}
+.mxCmpGrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.mxCmpCell .k{white-space:nowrap}
+.mxEqPopCols .mxEqAltShortcut .mxIco{flex:none}
+
+/* fx3-54 社交獨立全屏頁（同裝備頁 mxEqFull 一樣分拆） */
+#panel.mxSocialFull{top:0;left:0;right:0;bottom:0;transform:none;
+  width:auto;height:auto;max-width:none;max-height:none;border-radius:0}
+#panel.mxSocialFull #panelHead{position:absolute;top:0;right:0;z-index:30;
+  background:transparent;border:0;padding:calc(var(--u)*8px)}
+#panel.mxSocialFull #panelHead>*:not(#closePanel){display:none!important}
+#panel.mxSocialFull #closePanel{width:calc(var(--u)*40px);height:calc(var(--u)*40px);
+  font-size:calc(var(--u)*20px)}
+#panel.mxSocialFull #panelSubHead{display:none!important}
+#panel.mxSocialFull #panelFoot{display:none!important}
+#panel.mxSocialFull #tabContent{height:100%}
+#panel.mxSocialFull .mxScroll{height:100%;padding:calc(var(--u)*10px) calc(var(--u)*14px);
+  overflow-y:auto}
+
+/* fx3-55 社交掣＋社交頁介面認真修 */
+#socialBtn{position:relative;width:calc(var(--u)*44px);height:calc(var(--u)*44px);
+  border-radius:50%;border:2px solid rgba(43,33,24,.85);
+  background:rgba(243,234,208,.94);color:#2b2118;font-weight:900;
+  font-size:calc(var(--u)*13px);box-shadow:0 4px 12px rgba(43,33,24,.35);cursor:pointer}
+#socialMailBadge{position:absolute;top:calc(var(--u)*-4px);right:calc(var(--u)*-4px);
+  min-width:calc(var(--u)*18px);height:calc(var(--u)*18px);border-radius:999px;
+  background:#b03a2e;color:#fff;font-size:calc(var(--u)*11px);font-weight:900;
+  display:flex;align-items:center;justify-content:center;padding:0 calc(var(--u)*4px)}
+#socialMailBadge.hidden{display:none}
+#panel.mxSocialFull .mxScroll{padding:calc(var(--u)*12px) calc(var(--u)*16px) calc(var(--u)*16px)}
+#panel.mxSocialFull .mxHead{padding-right:calc(var(--u)*64px)}
+#panel.mxSocialFull .mx27InnerTabs{margin-top:calc(var(--u)*8px)}
+#panel.mxSocialFull .mxSubTab{min-height:calc(var(--u)*42px);
+  font-size:calc(var(--u)*15px);font-weight:800}
+#panel.mxSocialFull .mxNote{font-size:calc(var(--u)*13.5px);line-height:1.6}
+#panel.mxSocialFull .mxSGrid{grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*320px),1fr));
+  gap:calc(var(--u)*12px);margin-top:calc(var(--u)*12px)}
+#panel.mxSocialFull .mxSCard{padding:calc(var(--u)*14px);border-radius:calc(var(--u)*14px);
+  display:flex;flex-direction:column}
+#panel.mxSocialFull .mxSCard .t{font-size:calc(var(--u)*16px)}
+#panel.mxSocialFull .mxSCard .d{font-size:calc(var(--u)*13px);line-height:1.65}
+#panel.mxSocialFull .mxSBtns{margin-top:auto;padding-top:calc(var(--u)*10px);
+  display:flex;flex-wrap:wrap;gap:calc(var(--u)*8px)}
+#panel.mxSocialFull .mxSBtns .mxChip{min-height:calc(var(--u)*36px);
+  padding:calc(var(--u)*6px) calc(var(--u)*14px);font-size:calc(var(--u)*13.5px);font-weight:800}
+#panel.mxSocialFull .mxBar{height:calc(var(--u)*8px);margin-top:calc(var(--u)*10px)}
+#panel.mxSocialFull .mxSAlbum{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*260px),1fr));
+  gap:calc(var(--u)*12px)}
+
+/* fx3-56 社交掣對齊選單掣、唔折行 */
+#socialBtn{width:calc(var(--u)*48px);height:calc(var(--u)*48px);
+  white-space:nowrap;font-size:calc(var(--u)*12.5px);line-height:1}
+
+/* fx3-57 幫會未創幫掣置中 */
+#panel.mxSocialFull .mxCard.mxEmpty .mxSBtns{justify-content:center}
+
+/* fx3-61 實測清單：裝備頁右欄一屏/對比/觸控 + 社交高亮 */
+#panel.mxEqFull .mxEqSide33{gap:calc(var(--u)*5px);padding:calc(var(--u)*9px) calc(var(--u)*12px);
+  scrollbar-width:thin;scrollbar-color:rgba(242,209,107,.65) transparent;
+  box-shadow:inset 0 -18px 14px -12px rgba(242,209,107,.45)}
+#panel.mxEqFull .mxEqStatRow{padding:calc(var(--u)*3.5px) 0;font-size:calc(var(--u)*13.5px)}
+#panel.mxEqFull .mxEqStatRow b{font-size:calc(var(--u)*15px)}
+#panel.mxEqFull .mxEqSetFx{padding-top:calc(var(--u)*5px)}
+#panel.mxEqFull .mxEqSetFxLine{line-height:1.35;font-size:calc(var(--u)*11.5px)}
+#panel.mxEqFull #closePanel,#panel.mxSocialFull #closePanel{width:max(36px,calc(var(--u)*40px));height:max(36px,calc(var(--u)*40px))}
+.mxEqModalX{width:max(34px,calc(var(--u)*34px))!important;height:max(34px,calc(var(--u)*34px))!important}
+.mxEqPop .mxBtn,.mxEqAltCard .mxBtn{min-height:max(34px,calc(var(--u)*34px))}
+.mxEqPop .mxBtnRow,.mxEqAltCard .mxBtnRow{gap:calc(var(--u)*10px)}
+.mxLvTag{font-size:max(9.5px,calc(var(--u)*8px))!important}
+.mxEqStage33 .mxLvTag.tier0,.mxEqStage33 .mxLvTag{background:rgba(20,15,8,.72);color:#f6ecd2;border-color:rgba(246,236,210,.55)}
+.mxEqStage33 .mxLvTag.tier1{background:#e8e2d5;color:#2b2118}
+.mxEqStage33 .mxLvTag.tier2{background:#7cc4ff;color:#14222e}
+.mxEqStage33 .mxLvTag.tier3{background:#ffd166;color:#2b2118}
+.mxEqStage33 .mxSockDots{margin-left:6px}
+.mxEqStage33 .mxSockDots i{border-color:rgba(246,236,210,.75)!important}
+.mxBtn.primary:disabled,.mxBtn:disabled{background:#4a4034!important;color:#f6ecd2!important;opacity:.85}
+.mxChipReady{background:linear-gradient(180deg,#c0392b,#96281b)!important;color:#ffe9a8!important;
+  border-color:#f2d16b!important;box-shadow:0 0 10px rgba(242,209,107,.55);font-weight:900}
+.mxChipDim{opacity:.55}
+#panel.mxSocialFull .mxScroll{padding-right:calc(var(--u)*52px)}
+.mxSPhoto{display:flex;gap:calc(var(--u)*10px);align-items:flex-start;text-align:left}
+.mxSPhoto .cap{flex:1;min-width:0;text-align:left}
+
+/* fx3-62 收尾：掣高按 uiScale 縮放後仍達標（預放大）、品質字下限、右欄再收緊 */
+.mxEqPop .mxBtn,.mxEqAltCard .mxBtn,.mxEqPop button{min-height:44px!important;padding-top:6px;padding-bottom:6px}
+.mxEqModalX{margin-right:10px}
+.mxEqStage33 .mxSlotLab{font-size:max(11px,calc(var(--u)*11px))!important}
+#panel.mxEqFull .mxEqStatRow{padding:calc(var(--u)*2.2px) 0}
+#panel.mxEqFull .mxEqSide33{gap:calc(var(--u)*3px)}
+#panel.mxEqFull .mxEqSetFxLine{line-height:1.25}
+.mxEqSide33::after{content:"↓ 套裝效果";position:sticky;bottom:0;align-self:flex-end;
+  font-size:11px;font-weight:900;color:#f2d16b;background:rgba(20,15,8,.85);
+  padding:2px 8px;border-radius:999px;border:1px solid rgba(242,209,107,.5)}
+.mxEqStage33 .mxLvTag{padding:0 3px}
+.mxEqStage33 .mxSlotName{font-size:calc(var(--u)*15px)!important;letter-spacing:0}
+#panel.mxSocialFull #closePanel{background:rgba(246,236,210,.96);border-radius:50%;
+  box-shadow:0 2px 8px rgba(43,33,24,.35)}
+#panel.mxSocialFull .mxScroll{padding-top:calc(var(--u)*54px)}
+body.panel-open #toast{top:calc(env(safe-area-inset-top,0px) + 6px)}
+
+/* fx3-63 角色頁收尾：提示膠囊移除改漸層、彈窗✕正圓、掣高/細字下限、藥丸留白 */
+.mxEqSide33::after{content:none}
+.mxEqModalX{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;
+  max-height:40px!important;margin-right:14px;flex:none}
+#panel .mxChip,#panel .smallBtn,#panel .mxBtn{min-height:40px}
+#panel .mxNote,#panel .mxCard .d,#panel .mxSecT{font-size:max(11px,calc(var(--u)*11px))}
+#panelSubHead .mxChip,#panelHead .mxChip{padding-left:calc(var(--u)*10px);padding-right:calc(var(--u)*10px);
+  flex:0 0 auto;white-space:nowrap}
+#panel .mxScroll{padding-right:calc(var(--u)*30px);font-variant-numeric:tabular-nums}
+#panel .mxCard{padding-right:calc(var(--u)*12px)}
+#panel.mxEqFull .mxScroll{padding-right:calc(var(--u)*12px)}
+
+/* fx3-64 背包收尾：數量膠囊唔遮名、詳情掣唔裁、✕正圓、細字下限 */
+.mxCell{padding-right:calc(var(--u)*46px)!important}
+.mxCell .mxQty{top:auto;bottom:calc(var(--u)*4px)}
+.mxBagDetailCol{max-height:calc(100dvh - calc(var(--u)*120px))!important}
+.mxStickyTabs{padding-top:2px;padding-bottom:2px}
+.mxEqPop button.mxEqModalX{width:44px!important;height:44px!important;min-width:44px!important;
+  min-height:44px!important;max-width:44px!important;max-height:44px!important;margin-right:16px}
+#panel .mxCellMeta,#panel .mxNote,#panel small{font-size:max(11px,calc(var(--u)*11px))!important}
+#panelSubHead,#panelHead{padding-right:calc(var(--u)*16px)}
+.mxProfRow .mxNote{white-space:nowrap;padding-right:8px}
+
+/* fx3-65 招式頁收尾：窄屏保持雙欄、來源掣收入右邊、背包掣 sticky 底 */
+@media (max-width:820px){
+  .mxBagGridWrap.mxSplit,.mxSkillWrap.mxSplit{grid-template-columns:54% 1fr!important}
+  .mxSkillWrap,.mxBagGridWrap{grid-template-columns:54% 1fr!important}
+}
+.mxSrcBtn{width:min(46%,calc(var(--u)*420px))!important;margin-left:auto;min-height:40px!important}
+.mxBagDetailBtns{position:sticky;bottom:0;background:rgba(43,33,24,.96);padding:6px 0;z-index:3}
+.mxCell{padding-right:calc(var(--u)*40px)!important}
+.mxCell .mxCellName{white-space:nowrap;font-size:calc(var(--u)*14px)}
+.mxBagStat .k,.mxSkillStat .k{white-space:nowrap}
+body.panel-open #toast{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
+#panel .mxNote,#panel .mxCellMeta{font-size:max(11px,calc(var(--u)*11px))!important}
+
+/* fx3-66 任務頁收尾：來源掣分頁限定、主線卡避書籤、細字下限 */
+.mxBagDetailCol .mxSrcBtn,.mxBagGridWrap .mxSrcBtn{width:100%!important;margin-left:0;white-space:nowrap}
+.mxSkillDetailCol .mxSrcBtn{width:100%!important;margin-left:0;white-space:nowrap}
+.mxHeroCard{padding-right:calc(var(--u)*64px)!important}
+.mxHeroCard .mxChip{padding-left:calc(var(--u)*9px);padding-right:calc(var(--u)*9px)}
+#panel .mxNote,#panel .mxCard .d{font-size:max(11px,calc(var(--u)*11px))!important}
+.mxBagDetailCard{padding-bottom:calc(var(--u)*52px)}
+
+/* fx3-67 功能表7分頁、打造獨立頁、地圖圖例收緊 */
+#panelHead .tabBtn{flex:1}
+.mx27MapLegend{padding-top:2px!important;padding-bottom:2px!important;font-size:max(11px,calc(var(--u)*11px))}
+.mx27MapRight .mxMapArt,.mx27MapRight .mxZoneArt{max-height:calc(var(--u)*90px)!important}
+#panel .mxNote{font-size:max(11px,calc(var(--u)*11px))!important}
+.mxBagDetailBtns{background:transparent}
+
+/* fx3-68 地圖節點收緊、隊伍細字/陣位/招募頭像 */
+@media (max-width:820px){
+  .mx27Route{gap:calc(var(--u)*7px) calc(var(--u)*14px)!important;padding:calc(var(--u)*5px)!important}
+  .mx27Route .mxNode{min-height:calc(var(--u)*62px)!important;padding:calc(var(--u)*4px) calc(var(--u)*2px)!important}
+}
+.mx27MapLegend{max-height:30px;overflow:hidden}
+body.panel-open #toast{bottom:calc(env(safe-area-inset-bottom,0px) + 52px)}
+.mxFormation .mxFPos{width:calc(var(--u)*56px)}
+.mxFormation .mxFPos .mxFName{font-size:max(10px,calc(var(--u)*9px))!important;margin-top:3px}
+#panel .mxTag22,#panel .mxSCard .d,#panel .mxCard .d{font-size:max(11px,calc(var(--u)*11px))!important}
+.mxRecruitDetail .mxExprCard,.mxPartyDetail .mxExprCard{transform:scale(.87);transform-origin:top center}
+
+/* fx3-69 設定頁收尾 */
+#settingsSection .switch{min-height:44px;min-width:52px}
+#settingsSection button{min-height:44px}
+#settingsSection .mxCard:first-child{grid-column:1/-1}
+.mxTag22{font-size:max(12px,calc(var(--u)*12px))!important}
+body.panel-open #toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 54px)}
+
+/* fx3-70 打造獨立頁 */
+#panel.mxCraftFull #panelHead{display:none!important}
+#craftRate{color:#9a5a00!important}
+.craftFilterBtn,.craftTab{min-height:44px!important}
+#settingsSection button,#panel .mxSetBtn{min-height:46px!important}
+body.panel-open #toast{top:calc(env(safe-area-inset-top,0px) + 8px);max-width:46vw}
+
+/* fx3-71 打造關閉掣、篩選單行 */
+#panel.mxCraftFull #craftClose{display:flex!important;position:absolute;top:8px;right:10px;z-index:60;width:48px;height:48px;border-radius:50%;align-items:center;justify-content:center;font-size:20px}
+.mxCraftFilters{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto}
+.mxCraftFilters button{flex:none;min-height:44px!important;white-space:nowrap}
+
+/* fx3-72 打造頂列避關閉掣、篩選上下兩行 */
+#panel.mxCraftFull #craftHead{padding-right:62px}
+.mxCraftGearHead{flex-direction:column!important;align-items:stretch!important;gap:4px}
+.mxCraftFilters{width:100%}
+.mxCraftGearSec{display:flex!important;flex-direction:column!important}
+.mxCraftSecHead{flex:none}
+
+/* fx3-81 toast層級、圖例唔折行 */
+#toast{z-index:40!important}
+.mx27MapLegend{flex-wrap:nowrap!important;white-space:nowrap;gap:6px!important;font-size:max(10px,calc(var(--u)*10px))!important}
+#toast{z-index:32!important}
+
+/* fx3-83 開選單時收埋提示條（#toast 喺 #hud 外，降 z-index 仍壓選單） */
+body.panel-open #toast{opacity:0!important;pointer-events:none!important}
+
+/* fx3-94 陣位圓微縮，配合 dpos 縱向放寬唔疊字 */
+.mxFormation .mxFPos .mxFPort{width:calc(var(--u)*32px);height:calc(var(--u)*32px)}
+
+/* fx3-108 HUD 改位：小地圖右上角、菜單/社交喺佢左邊、線上人數喺成行下方右對齊 */
+#topRight{flex-direction:column;align-items:flex-end;gap:calc(var(--u)*6px)}
+#topRightRow{display:flex;gap:calc(var(--u)*6px);align-items:flex-start}
+#mxOnlineSlot{display:flex;justify-content:flex-end}
+#mxOnlineBtn{white-space:nowrap}

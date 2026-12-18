@@ -624,8 +624,8 @@ function lzDrawGround(ctx, zone, camX, camY, vw, vh) {
   var left = ids.length;
   function done() {
     if (--left > 0) return;
-    lzPrerender("city");
-    lzPrerender("wild");
+    if (typeof zone !== "undefined" && (zone === "city" || zone === "wild")) lzPrerender(zone);
+    else lzPrerender("city");
     LZ_READY = true;
     if (typeof unstuckPlayer === "function") unstuckPlayer();
   }
@@ -1593,9 +1593,8 @@ function b2Minimap(g, size, s, oy, zone, monsters) {
   var left = ids.length;
   function done() {
     if (--left > 0) return;
-    ["zhengzhou", "huanghe", "qinling", "longmen",
-     "yumen", "mingsha", "taer", "huaqing",
-     "mogao", "shaolin", "kaifeng", "taishan", "baima", "nandaihe"].forEach(b2Prerender);
+    // fx3-79 唔預建全區地面，onArriveZone 按需建，避免開機記憶體峰值
+    if (typeof zone !== "undefined" && B2_ZONES[zone]) b2Prerender(zone);
     B2_READY = true;
     if (typeof unstuckPlayer === "function") unstuckPlayer();
   }
@@ -2233,11 +2232,18 @@ function drawCharacter(ctx, x, y, facing, phase, moving, running, style) {
   }
   ctx.restore();
 }
+var mxTagWidthCache = {}; // fx3-103：名牌闊度快取（字體固定，逐幀唔再 measureText）
+var mxTagWidthCount = 0;
 function drawNameTag(ctx, x, y, text, color, priority, force) {
   ctx.font = "700 15px 'Noto Sans TC','PingFang TC',sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
-  const w = ctx.measureText(text).width + 10;
+  var w = mxTagWidthCache[text];
+  if (w == null) {
+    if (mxTagWidthCount > 256) { mxTagWidthCache = {}; mxTagWidthCount = 0; }
+    w = mxTagWidthCache[text] = ctx.measureText(text).width + 10;
+    mxTagWidthCount++;
+  }
   if (!force) {
     var placed = placeLabel(x, y - 9.25, w, 18.5, !!priority);
     if (placed === null) return null;
@@ -2250,7 +2256,9 @@ function drawNameTag(ctx, x, y, text, color, priority, force) {
   ctx.fillText(text, x, y - 2.5);
   return y;
 }
-function drawMinimap(ctx, size, player, npcs, zone, monsters, questMark) {
+var mxMinimapCache = {}; // fx3-105：小地圖靜態層（地格＋物件）每區畫一次快取，
+// 舊版每 160ms 重畫近千格 fillRect＋全部物件，係周期性卡頓來源
+function drawMinimapStatic(ctx, size, zone) {
   const s = size / mapW(zone);
   const h = mapH(zone) * s;
   ctx.clearRect(0, 0, size, size);
@@ -2262,13 +2270,8 @@ function drawMinimap(ctx, size, player, npcs, zone, monsters, questMark) {
     ctx.fillRect(250 * s, (size - h) / 2 + 210 * s, (MAP_W - 500) * s, (MAP_H - 330) * s);
     ctx.strokeStyle = "#8c2b21"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(MAP_W / 2 * s, (size - h) / 2 + 800 * s, 250 * s, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "#c0392b";
-    for (const m of (monsters || [])) {
-      if (m.dead) continue;
-      ctx.beginPath(); ctx.arc(m.x * s, (size - h) / 2 + m.y * s, m.big ? 3.6 : 2.5, 0, Math.PI * 2); ctx.fill();
-    }
   } else if (B2_ZONES[zone]) {
-    b2Minimap(ctx, size, s, (size - h) / 2, zone, monsters);
+    b2Minimap(ctx, size, s, (size - h) / 2, zone, []);
   } else if (fdef) {
     ctx.fillStyle = fdef.path;
     ctx.fillRect(0, (size - h) / 2 + 720 * s, size, 160 * s);
@@ -2284,11 +2287,6 @@ function drawMinimap(ctx, size, player, npcs, zone, monsters, questMark) {
     (fdef.buildings || []).forEach(function (b) {
       ctx.fillRect(b.x * s, (size - h) / 2 + b.y * s, b.w * s, b.h * s);
     });
-    ctx.fillStyle = "#c0392b";
-    for (const m of (monsters || [])) {
-      if (m.dead) continue;
-      ctx.beginPath(); ctx.arc(m.x * s, (size - h) / 2 + m.y * s, m.boss ? 4.6 : m.big ? 3.4 : 2.4, 0, Math.PI * 2); ctx.fill();
-    }
   } else if (zone === "wild" || zone === "city") {
     // 蘭州城／蘭州郊：跟實際地面格＋物件畫，唔再用舊簡化圖
     var oy = (size - h) / 2;
@@ -2343,13 +2341,32 @@ function drawMinimap(ctx, size, player, npcs, zone, monsters, questMark) {
       ctx.beginPath(); ctx.arc(pt[0] * s, oy + pt[1] * s, 5, 0, Math.PI * 2); ctx.stroke();
     });
     if (zone === "wild") {
-      ctx.fillStyle = "#c0392b";
-      for (const m of (monsters || [])) {
-        if (m.dead) continue;
-        ctx.beginPath();
-        ctx.arc(m.x * s, oy + m.y * s, (m.type === "big" || m.type === "wolf") ? 3.4 : 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    }
+  }
+}
+
+function drawMinimap(ctx, size, player, npcs, zone, monsters, questMark) {
+  const s = size / mapW(zone);
+  const h = mapH(zone) * s;
+  var cacheKey = zone + "|" + size;
+  var bg = mxMinimapCache[cacheKey];
+  if (!bg) {
+    bg = document.createElement("canvas");
+    bg.width = size; bg.height = size;
+    drawMinimapStatic(bg.getContext("2d"), size, zone);
+    mxMinimapCache[cacheKey] = bg;
+  }
+  ctx.clearRect(0, 0, size, size);
+  ctx.drawImage(bg, 0, 0);
+  // 動態點：怪物／NPC／任務／玩家
+  if (zone !== "city") {
+    ctx.fillStyle = "#c0392b";
+    for (const m of (monsters || [])) {
+      if (m.dead) continue;
+      ctx.beginPath();
+      ctx.arc(m.x * s, (size - h) / 2 + m.y * s,
+        m.boss ? 4.6 : (m.big || m.type === "big" || m.type === "wolf") ? 3.4 : 2.4, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
   ctx.fillStyle = "#d6336c";
@@ -2378,6 +2395,7 @@ function drawMinimap(ctx, size, player, npcs, zone, monsters, questMark) {
   ctx.lineWidth = 2.4;
   ctx.stroke();
 }
+
 
 
 // ===== M2 蘭州郊：野外地圖、怪、閘門 =====
@@ -2791,7 +2809,8 @@ var DEFAULT_SETTINGS = {
   leftHand: false, joystickSize: 1, skillOpacity: 0.92,
   damageNumbers: true, vibration: true, quality: "full", sound: true, autoNav: false, autoBattle: false,
   cameraZoom: 0.6, zoomV2: false, uiScale: 0.75, uiScaleV2: false, uiScaleV3: false, uiScaleV4: false, joyHintSeen: false,
-  hitStop: true, screenShake: true, titleAnim: true, portraitAnim: true
+  hitStop: true, screenShake: true, titleAnim: true, portraitAnim: true,
+  worldOnline: true
 };
 function clampZoom(z) {
   z = Number(z);
@@ -2866,10 +2885,10 @@ var PASSIVE_DEFS = [
 // ===== M5 打造：品質／石／材料／套裝／成功率（表驅動）=====
 // 規矩跟大綱第 8 節：組合會碎石、強化唔碎裝、成功率公開、錯石拒絕、分解二次確認。
 var QUALITY_DEFS = [
-  { id: "white", name: "白", color: "#4a4034", mult: 1, sockets: 1 },
-  { id: "green", name: "綠", color: "#3d7a2e", mult: 1.12, sockets: 2 },
-  { id: "blue", name: "藍", color: "#2e6e9e", mult: 1.28, sockets: 2 },
-  { id: "purple", name: "紫", color: "#7a4a9e", mult: 1.5, sockets: 3 }
+  { id: "white", name: "白", color: "#4a4034", bright: "#E8E2D5", mult: 1, sockets: 1 },
+  { id: "green", name: "綠", color: "#3d7a2e", bright: "#6EE787", mult: 1.12, sockets: 2 },
+  { id: "blue", name: "藍", color: "#2e6e9e", bright: "#7CC4FF", mult: 1.28, sockets: 2 },
+  { id: "purple", name: "紫", color: "#7a4a9e", bright: "#D4A5FF", mult: 1.5, sockets: 3 }
 ];
 function gearBaseQuality(def) {
   var lv = (def && def.lv) || 1;

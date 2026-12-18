@@ -46,23 +46,23 @@
 </style>
 <meta name="color-scheme" content="light" />
 <meta name="theme-color" content="#171208" />
-<link rel="preload" as="image" href="assets/title-poster.jpg?v=2026.12.17-fx3-41" fetchpriority="high" />
+<link rel="preload" as="image" href="assets/title-poster-moran.webp?v=2026.12.17-a3" fetchpriority="high" />
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="墨香江湖" />
+<meta name="apple-mobile-web-app-title" content="墨染江湖" />
 <link rel="icon" href="data:," />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&family=Ma+Shan+Zheng&family=LXGW+WenKai+TC:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&family=Ma+Shan+Zheng&family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet" /></noscript>
-<title>墨香 Online 橫屏瀏覽器版</title>
+<title>墨染江湖 Online 橫屏瀏覽器版</title>
 <script>
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.17-fx3-41";
+window.BUILD_VERSION = "2026.12.17-fx3-113";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -171,21 +171,22 @@ window.BUILD_VERSION = "2026.12.17-fx3-41";
   setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
-<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-41"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-41"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-41"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-41"></script>
-<script defer src="js/01-core.js?v=2026.12.17-fx3-41"></script>
-<script defer src="js/02-data.js?v=2026.12.17-fx3-41"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-41"></script>
-<script defer src="js/04-combat.js?v=2026.12.17-fx3-41"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-41"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-41"></script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-113"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-113"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-113"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-113"></script>
+<script defer src="js/01-core.js?v=2026.12.17-fx3-113"></script>
+<script defer src="js/02-data.js?v=2026.12.17-fx3-113"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-113"></script>
+<script defer src="js/04-combat.js?v=2026.12.17-fx3-113"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-113"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-113"></script>
+<script defer src="js/07-online.js?v=2026.12.17-fx3-113"></script>
 </head>
 <body>
 
-<div id="mxBoot" role="status" aria-live="polite" aria-label="墨香江湖載入中">
-  <img src="assets/title-poster.jpg?v=2026.12.17-fx3-41" alt="" fetchpriority="high" decoding="async" />
+<div id="mxBoot" role="status" aria-live="polite" aria-label="墨染江湖 Online 載入中">
+  <img src="assets/title-poster-moran.webp?v=2026.12.17-a3" alt="" fetchpriority="high" decoding="async" />
   <div class="mxBootShade"></div>
   <div id="mxBootHint"><span class="port">請將手機橫放</span><span class="land">江湖載入中</span></div>
   <div id="mxBootLoad"><i></i><span id="mxBootText">水墨載入中…</span></div>
@@ -256,7 +257,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-41";
   }
   var idlePreloaded = false;
   function preloadIdle() {
-    var href = "assets/title-idle.mp4?v=2026.12.17-fx3-41";
+    var href = "assets/title-loop-moran.mp4?v=2026.12.17-a3";
     if (!href || idlePreloaded) return;
     idlePreloaded = true;
     var link = document.createElement("link");
@@ -307,7 +308,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-41";
 })();
 </script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
-<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-41">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-113">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -992,7 +993,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 /* ---------- 直屏提示／轉場：同一張水墨圖 ---------- */
 #rotate{background:#e6d7b4;color:#2b2118}
 #rotate::before{content:"";position:absolute;inset:0;
-  background:url(assets/title-base.webp?v=2026.12.17-fx3-41) center 42%/cover no-repeat}
+  background:url(assets/title-base.webp?v=2026.12.17-a1) center 42%/cover no-repeat}
 #rotate::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(43,32,18,.10),transparent 34%,transparent 58%,rgba(43,32,18,.34))}
 #rotate>*{position:relative;z-index:2}
@@ -1019,7 +1020,22 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 #titleMedia{position:absolute;inset:0;z-index:0;overflow:hidden;background:#171208}
 #titleMedia img,#titleMedia video{position:absolute;inset:0;width:100%;height:100%;
   object-fit:cover;object-position:center;display:block}
-#titleMedia video{opacity:0;transition:opacity .55s ease;pointer-events:none}
+#titleMedia video{opacity:0;transition:opacity .4s ease;pointer-events:none}
+#titleSkipBtn{position:absolute;z-index:4;top:calc(var(--safeT) + var(--u)*14px);right:calc(var(--safeR) + var(--u)*14px);
+  padding:calc(var(--u)*7px) calc(var(--u)*16px);border-radius:999px;border:1px solid rgba(240,217,168,.55);
+  background:rgba(23,18,8,.66);color:#f7ecd2;font-family:var(--kai);font-size:calc(var(--u)*14px);font-weight:900;
+  letter-spacing:calc(var(--u)*2px);cursor:pointer}
+#title:not(.gate) #titleSkipBtn{display:none}
+#mxZoneTrans{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:0;transition:opacity .3s ease;background:#171208}
+#mxZoneTrans.on{opacity:1}
+#mxZoneTrans img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+#mxZoneTrans .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,14,8,.18),transparent 35%,transparent 62%,rgba(20,14,8,.55))}
+#mxZoneTrans .nm{position:absolute;left:0;right:0;bottom:16%;text-align:center;color:#f7ecd2;
+  font-family:var(--serif);font-size:calc(var(--u)*40px);font-weight:900;letter-spacing:calc(var(--u)*12px);
+  text-indent:calc(var(--u)*12px);text-shadow:0 2px 14px rgba(0,0,0,.65)}
+#mxZoneTrans .hint{position:absolute;left:0;right:0;bottom:10.5%;text-align:center;color:#f0d9a8;
+  font-family:var(--kai);font-size:calc(var(--u)*14px);font-weight:900;letter-spacing:calc(var(--u)*4px);
+  text-shadow:0 1px 8px rgba(0,0,0,.7)}
 #titleMedia video.on{opacity:1}
 #titleLoad{position:absolute;z-index:4;left:50%;top:calc(var(--safeT) + var(--u)*54px);
   transform:translateX(-50%);display:flex;align-items:center;gap:calc(var(--u)*9px);
@@ -1922,6 +1938,126 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
 #mxAutoBtns{flex-wrap:wrap;max-width:min(64vw,calc(var(--u)*430px));row-gap:calc(var(--u)*5px)}
 #mxAutoStatus{white-space:normal;max-width:min(52vw,calc(var(--u)*300px));line-height:1.25}
 #buffBar{max-width:min(46vw,calc(var(--u)*330px))}
+/* ================= fx3-92 全頁面 UI 統一重新設計 =================
+   設計骨架（全遊戲共用，唔再逐頁自創）：
+   主分頁 44u／次分頁 38u／內層分頁 34u／主操作掣 42u／次操作掣 38u／
+   chip 26u；內容間距 gap 8u、卡 padding 9/11u、圓角 9u；
+   列表＋詳情頁一律左 56% 右 44%（背包／招式／招募／地圖／主線），
+   陣法係圖＋卡鏡像 44/56；左右各自獨立捲動，右詳情固定唔跟碌。
+   來源掣改詳情欄內一行小掣，唔准單掣佔一整行。
+   名稱一律 nowrap＋省略號，唔逐字斷行。 */
+:root{--mx-gap:calc(var(--u)*8px);--mx-pad:calc(var(--u)*9px) calc(var(--u)*11px);
+  --mx-radius:calc(var(--u)*9px);--mx-tab-h:calc(var(--u)*44px);
+  --mx-subtab-h:calc(var(--u)*38px);--mx-inner-h:calc(var(--u)*34px);
+  --mx-btn-h:calc(var(--u)*42px);--mx-btn2-h:calc(var(--u)*38px)}
+/* ---- 頂欄骨架 ---- */
+#panelHead .tabBtn{min-height:var(--mx-tab-h)}
+#panelSubHead{padding:calc(var(--u)*7px) calc(var(--u)*12px)}
+#panelSubHead .mxPageHead{gap:calc(var(--u)*10px)}
+.mxPageTabs .mxSubTab,.mxCharTabs .mxCharTab,.mxStickyTabs .mxSubTab{
+  min-height:var(--mx-subtab-h)}
+.mx27InnerTabs{margin-top:calc(var(--u)*6px)}
+.mx27InnerTabs .mxSubTab{min-height:var(--mx-inner-h);font-size:calc(var(--u)*13px)}
+.mx27InnerTabs .lab{font-size:calc(var(--u)*12px)}
+#panelFoot{padding:calc(var(--u)*7px) calc(var(--u)*12px) calc(var(--u)*9px)}
+/* ---- 按鈕分級 ---- */
+#panel .mxBtn{min-height:var(--mx-btn2-h);padding:0 calc(var(--u)*12px);
+  white-space:nowrap}
+#panel .mxBtn.primary{min-height:var(--mx-btn-h)}
+#panel .mxChip{min-height:calc(var(--u)*26px)}
+.mxGuideLine{display:flex;align-items:center;gap:calc(var(--u)*6px);flex-wrap:wrap}
+.mxGuideLine>span{flex:1 1 auto;min-width:0}
+.mxGuideLine .mxBtn{flex:0 0 auto}
+/* 來源掣：一行小掣靠右，唔全闊、唔逐字排 */
+#panel .mxSrcBtn{display:inline-flex!important;align-items:center;gap:calc(var(--u)*5px);
+  width:auto!important;max-width:100%;min-height:var(--mx-btn2-h)!important;
+  padding:0 calc(var(--u)*12px);margin:calc(var(--u)*6px) 0 0 auto;
+  white-space:nowrap;word-break:keep-all;border-radius:999px;cursor:pointer}
+#panel .mxSrcBtn .mxSrcName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mx92SrcRow{display:flex;justify-content:flex-end}
+.mxScroll>.mxSrcBtn{display:flex!important;width:fit-content}
+.mxBagDetailCard>.mxSrcBtn,.mxSkillDetailCol .mxCard>.mxSrcBtn{align-self:flex-end}
+.mxSetCard>.mxSrcBtn{grid-column:1/-1;justify-self:end}
+.mxBagDetailCol .mxSrcBtn,.mxSkillDetailCol .mxSrcBtn{width:auto!important;margin-left:auto}
+/* ---- 名稱唔折行 ---- */
+.mxCellName,.mxBagDetailName,.mxSKName,.mxCardTitle,.mxBName,.mxCompName,
+.mxSlotName,.mxSetPiece .pn,.mxGuideName,.mx27RecruitRow .nm,.mxNodeName,
+.mxStoryName,.mxProfName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  word-break:keep-all;max-width:100%}
+.mxCell{padding-right:calc(var(--u)*10px)!important}
+.mxCellTx{min-width:0;max-width:100%}
+/* ---- 捲動區：上下留白，卡唔半截吊邊 ---- */
+.mxScroll{padding:calc(var(--u)*8px) calc(var(--u)*12px) calc(var(--u)*20px);
+  scroll-padding:calc(var(--u)*8px) 0 calc(var(--u)*20px)}
+.mxBagListCol,.mxSkillListCol,.mxBagDetailCol,.mxSkillDetailCol{
+  padding-top:calc(var(--u)*2px);padding-bottom:calc(var(--u)*16px);
+  scroll-padding:calc(var(--u)*6px) 0 calc(var(--u)*16px)}
+.mxCard,.mxBounty,.mxSkillCard,.mxComp,.mxSetCard,.mxFormCard,.mxSCard{
+  border-radius:var(--mx-radius);scroll-margin:calc(var(--u)*8px) 0}
+/* ---- 列表＋詳情 56/44，左右獨立捲 ---- */
+.mxBagGridWrap.mxSplit,.mxSkillWrap.mxSplit{
+  grid-template-columns:minmax(0,56fr) minmax(0,44fr)!important;gap:var(--mx-gap)}
+.mx27RecruitGrid{grid-template-columns:minmax(0,56fr) minmax(0,44fr);gap:var(--mx-gap)}
+.mx27MapGrid{grid-template-columns:minmax(0,56fr) minmax(0,44fr);gap:var(--mx-gap)}
+.mxQuestHero{grid-template-columns:minmax(0,56fr) minmax(0,44fr);gap:var(--mx-gap)}
+.mxPartyTop{grid-template-columns:minmax(0,44fr) minmax(0,56fr);gap:var(--mx-gap)}
+/* 招募／地圖／主線／陣法：成頁填滿，左右各自捲，底欄固定 */
+.mxScroll:has(>.mx27RecruitGrid),.mxScroll:has(>.mx27MapGrid),
+.mxScroll:has(>.mxQuestHero),.mxScroll:has(>.mxPartyTop){
+  display:flex;flex-direction:column;overflow:hidden}
+.mxScroll>.mx27RecruitGrid,.mxScroll>.mx27MapGrid,
+.mxScroll>.mxQuestHero,.mxScroll>.mxPartyTop{
+  flex:1;min-height:0;align-items:stretch}
+.mx27RecruitList,.mx27RecruitDetail,.mx27MapLeft,.mx27MapRight,
+.mxQuestHero>*{min-height:0;overflow-y:auto;touch-action:pan-y;
+  overscroll-behavior:contain;padding-bottom:calc(var(--u)*14px)}
+.mx27RecruitDetail{position:static}
+.mxScroll>.mx27MapLegend{flex:0 0 auto;margin-top:var(--mx-gap)}
+.mxPartyTop>*{min-height:0}
+.mxPartyTop>*:last-child{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;
+  padding-bottom:calc(var(--u)*14px)}
+.mxFormation{height:100%;min-height:calc(var(--u)*210px)}
+.mxFormGrid{grid-template-columns:1fr 1fr;gap:var(--mx-gap)}
+.mxFormCard{min-height:calc(var(--u)*56px);padding:var(--mx-pad)}
+.mxFormCard .fdesc{white-space:normal;overflow:visible}
+/* ---- 任務卡：獎勵同操作同一框架，卡等高 ---- */
+.mxBountyGrid{gap:var(--mx-gap);align-items:stretch}
+.mxBounty{display:flex;flex-direction:column;gap:calc(var(--u)*6px);padding:var(--mx-pad)}
+.mxBFoot{margin-top:auto;display:flex;align-items:center;gap:calc(var(--u)*6px);flex-wrap:wrap}
+.mx16Strip{margin-bottom:var(--mx-gap)}
+/* ---- 招式：卡做清單，詳情同背包同一框架 ---- */
+.mxSkillStrip{margin-bottom:var(--mx-gap);padding:var(--mx-pad)}
+.mxSkillGrid{gap:var(--mx-gap)}
+.mxSkillCard{display:flex;flex-direction:column;gap:calc(var(--u)*6px);padding:var(--mx-pad)}
+.mxSKChips{display:flex;gap:calc(var(--u)*4px);flex-wrap:wrap;margin-top:auto}
+.mxSkillDetailCol>.mxCard{padding:var(--mx-pad)}
+.mxPassiveGrid{gap:var(--mx-gap)}
+/* ---- 背包：格仔填滿左欄，右詳情唔留白 ---- */
+.mxBagGridWrap .mxGrid{grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*150px),1fr));
+  gap:var(--mx-gap)}
+.mxBagDetailCard{padding:var(--mx-pad);padding-bottom:calc(var(--u)*12px)}
+.mxBagDetailBtns{position:static;padding:0}
+.mxBagDetailBtns .mxBtn{min-height:var(--mx-btn-h)}
+/* ---- 套裝：列表＋卡同其他卡片頁一致 ---- */
+.mxSetGrid{gap:var(--mx-gap)}
+.mxSetCard{padding:var(--mx-pad)}
+.mxSetsWrap .mxGroup{margin-top:var(--mx-gap)}
+/* ---- 角色各頁／隊友／社交／設定：同一 gap 同卡 padding ---- */
+.mxCompGrid,.mxSGrid,.mxAttrGrid,.mxProfCards,.mxTrainCards,.mxStoryGrid{gap:var(--mx-gap)}
+.mxComp,.mxSCard{padding:var(--mx-pad)}
+.mxSBtns{display:flex;gap:calc(var(--u)*5px);flex-wrap:wrap;margin-top:auto}
+.mxSBtns .mxChip{min-height:var(--mx-btn2-h);padding:0 calc(var(--u)*12px);cursor:pointer}
+.mx27SetNav button{min-height:var(--mx-tab-h)}
+.mx27SetPane.on{gap:var(--mx-gap)}
+#settingsSection .row,#settingsSection .sliderRow{padding:var(--mx-pad)}
+/* ---- 打造／裝備獨立頁掣高跟主頁一致 ---- */
+.craftTab,.mxCraftFilter{min-height:var(--mx-subtab-h)!important}
+#panel .craftSubBtn{min-height:var(--mx-btn2-h)}
+@media (max-width:820px){
+  .mxBagGridWrap.mxSplit,.mxSkillWrap.mxSplit,.mx27RecruitGrid,.mx27MapGrid,
+  .mxQuestHero{grid-template-columns:minmax(0,54fr) minmax(0,46fr)!important}
+  .mxPartyTop{grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
+}
 </style>
 
 <div id="rotate" class="hidden" role="alert">
@@ -1955,15 +2091,17 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
     </g>
   </svg>
   <div id="titleMedia" aria-hidden="true">
-    <img id="titlePoster" src="assets/title-poster.jpg?v=2026.12.17-fx3-41" alt="" fetchpriority="high" decoding="async" />
-    <video id="titleIdleVideo" muted loop playsinline preload="none" poster="assets/title-poster.jpg?v=2026.12.17-fx3-41" disablepictureinpicture></video>
-    <video id="titleIntroVideo" src="assets/title-intro.mp4?v=2026.12.17-fx3-41" muted playsinline preload="auto" poster="assets/title-poster.jpg?v=2026.12.17-fx3-41" disablepictureinpicture></video>
+    <img id="titlePoster" src="assets/title-poster-moran.webp?v=2026.12.17-a3" alt="" fetchpriority="high" decoding="async" />
+    <video id="titleIdleVideo" muted playsinline preload="none" poster="assets/title-bg-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
+    <video id="titleIdleVideo2" muted playsinline preload="none" poster="assets/title-bg-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
+    <video id="titleIntroVideo" src="assets/title-opening-moran.mp4?v=2026.12.17-a3" muted playsinline preload="auto" poster="assets/title-poster-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
   </div>
   <div id="titleLoad" role="status" aria-live="polite"><i></i><span id="titleLoadText">影片背景載入中…</span></div>
   <div id="titleFsHint" class="off" aria-hidden="true">撳畫面全屏觀賞</div>
   <button id="titleEnterBtn" class="titleBtn" type="button" aria-label="進入遊戲">進入遊戲</button>
+  <button id="titleSkipBtn" type="button" aria-label="跳過開場動畫">跳過開場</button>
   <div class="inner">
-    <h1>墨香江湖</h1>
+    <h1>墨染江湖 ONLINE</h1>
     <div class="ver">橫屏瀏覽器版 · 化境／極魔 · 等級上限 Lv.60 · <span id="buildVer"></span></div>
     <div id="titleCharInfo" class="hidden"></div>
     <div id="titleBtns">
@@ -1983,12 +2121,12 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
 
 <div id="createOverlay" class="overlay hidden">
   <div class="createScene" role="dialog" aria-label="創建角色">
-    <img class="createBg" src="assets/create-inn-bg.webp?v=2026.12.17-fx3-41" alt="" />
+    <img class="createBg" src="assets/create-inn-bg.webp?v=2026.12.17-a1" alt="" />
     <div class="createGlow g1"></div><div class="createGlow g2"></div>
     <div class="createRain"></div>
     <div class="createHeroWrap">
       <canvas id="createHeroCv" width="866" height="1471" aria-label="角色預覽"></canvas>
-      <img class="hidden" id="createHeroImg" src="assets/create-hero-male.webp?v=2026.12.17-fx3-41" alt="" />
+      <img class="hidden" id="createHeroImg" src="assets/create-hero-male.webp?v=2026.12.17-a1" alt="" />
     </div>
     <div class="createTitle">創建角色</div>
     <div class="createPanel createLeft">
@@ -2092,11 +2230,15 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
   </div>
 
   <div id="topRight">
-    <div id="minimapWrap">
-      <div id="minimapBox"><canvas id="minimap" width="192" height="192" aria-label="小地圖"></canvas></div>
-      <div class="cap" id="minimapCap">蘭州城</div>
+    <div id="topRightRow">
+      <button id="menuBtn" type="button" aria-label="開啟選單">≡<span id="pointsBadge" class="hidden"></span></button>
+      <button id="socialBtn" type="button" aria-label="開啟社交">社交<span id="socialMailBadge" class="hidden"></span></button>
+      <div id="minimapWrap">
+        <div id="minimapBox"><canvas id="minimap" width="192" height="192" aria-label="小地圖"></canvas></div>
+        <div class="cap" id="minimapCap">蘭州城</div>
+      </div>
     </div>
-    <button id="menuBtn" type="button" aria-label="開啟選單">≡<span id="pointsBadge" class="hidden"></span></button>
+    <div id="mxOnlineSlot"></div>
   </div>
 
   <div id="cluster">
@@ -2138,7 +2280,6 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
       <button class="tabBtn" type="button" data-tab="skills" aria-pressed="false">招式</button>
       <button class="tabBtn" type="button" data-tab="quest" aria-pressed="false">任務</button>
       <button class="tabBtn" type="button" data-tab="map" aria-pressed="false">地圖</button>
-      <button class="tabBtn" type="button" data-tab="craft" aria-pressed="false">打造</button>
       <button class="tabBtn" type="button" data-tab="party" aria-pressed="false">隊伍</button>
       <button class="tabBtn" type="button" data-tab="settings" aria-pressed="false">設定</button>
       <button id="closePanel" type="button" aria-label="關閉面板">✕</button>
@@ -2200,6 +2341,11 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
         <button class="switch" id="swPortraitAnim" type="button" role="switch" aria-checked="true" aria-label="頭像動畫"><i></i></button>
       </div>
 
+      <div class="row">
+        <div><div class="lab">持久世界</div><div class="desc">入遊戲預設連接江湖世界：蘭州城／蘭州郊同區見到朋友行走同聊天，朋友列表睇在線、血量同身處地點；唔同步怪物，要組隊打怪就開房。關咗就純單機，完全零影響</div></div>
+        <button class="switch" id="swWorldOnline" type="button" role="switch" aria-checked="true" aria-label="持久世界"><i></i></button>
+      </div>
+
       <div class="sliderRow">
         <div class="lab">畫質</div>
         <div class="desc">「省」會減少粒子、陰影同江湖人數量</div>
@@ -2247,7 +2393,7 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
         <button id="pwaCheckSettingsBtn" class="hidden" type="button" aria-label="檢查 PWA 更新">檢查更新</button>
       </div>
       <div class="qualityRow">
-        <button id="forceUpdateSettingsBtn" type="button" aria-label="強制更新，清舊快取保留存檔">強制更新（清舊快取 · 保留存檔）</button>
+        <button id="forceUpdateSettingsBtn" type="button" aria-label="強制更新，清舊快取保留存檔">清舊快取並重新載入（保留存檔）</button>
         <button id="updateNotesBtn" type="button" aria-label="查看更新詳情">更新詳情</button>
       </div>
       <div id="settingsNote">江湖內容：莫高窟、少林、開封、泰山、白馬寺、南戴河，第六章黑姬、Lv.40 化境／極魔儀式（不可逆）、真招、輕功三級、五合歸元、試煉塔、江湖 BOSS、幫會，等級上限 Lv.60。角色、境界、隊友、排名、裝備加號鑲石、材料同設定自動儲存喺呢部機嘅瀏覽器。死亡扣本級所需經驗 5%（唔跌級）；試煉塔同比武倒下唔扣經驗。</div>

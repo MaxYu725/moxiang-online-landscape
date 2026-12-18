@@ -1334,7 +1334,7 @@ function mx18SideCardHtml(def) {
       '<div class="mxGuideLine">' + mxIcon("eye") + "<span>" +
       escapeHtml("接任務：去" + mxGuideZoneName(def.zone) + "搵「" + def.giver + "」（頭上有「支」標記）") +
       "</span>" +
-      mxGuideBtn({ kind: "nav", zone: def.zone, x: giverPos.x, y: giverPos.y, name: def.giver, label: "前往接任務" }) +
+      mxGuideBtn({ kind: "nav", zone: def.zone, x: giverPos.x, y: giverPos.y, name: def.giver, label: "前往" }) +
       "</div>";
   }
   return '<div class="mxBounty' + (st ? " active" : "") + '">' +
@@ -2031,7 +2031,7 @@ function mx27SettingsInit() {
   });
   var panes = { game: [], display: [], sound: [], save: [], system: [] };
   function put(cat, node) { if (node) panes[cat].push(node); }
-  ["自動導航（輔助）", "自動戰鬥（輔助）", "左手模式", "搖桿大小", "命中停頓", "震屏", "測試武器"]
+  ["自動導航（輔助）", "自動戰鬥（輔助）", "左手模式", "搖桿大小", "命中停頓", "震屏", "測試武器", "持久世界"]
     .forEach(function (name) { put("game", byLab[name]); });
   put("game", testQuality);
   ["視角縮放", "介面大小", "技能掣透明度", "傷害數字", "畫質", "開場動畫", "頭像動畫"]
@@ -2050,7 +2050,7 @@ function mx27SettingsInit() {
   put("system", pwaQuality);
   panes.system.push(dangerBox("脫困（唔小心撳都冇損失）",
     [byId.homeBtn, byId.homeDesc]));
-  panes.system.push(dangerBox("強制更新（清舊快取 · 保留存檔）", [forceQuality]));
+  panes.system.push(dangerBox("強制更新", [forceQuality]));
   put("system", byId.settingsNote);
   others.forEach(function (node) { panes.system.push(node); });
   Object.keys(byId).forEach(function (id) {
@@ -2168,10 +2168,32 @@ var mx27OrigSetPanel = setPanel;
 setPanel = function (open, tab) {
   if (!open) { craftOpen = false; mx27RescueCraft(); }
   mx27OrigSetPanel(open, tab);
+  try { document.getElementById("panel").classList.toggle("mxCraftFull", !!(open && tab === "craft")); } catch (e) {}
   if (!open) { craftOpen = false; mx27RescueCraft(); }
 };
 openCraft = function (tab) {
   if (!char || dead) return;
+  // fx3-67 打造獨立頁：必須喺鐵匠 NPC 身邊開啟
+  var smithHere = null;
+  try {
+    var lst = zone === "city"
+      ? NPC_DEFS.map(function (n) { return { name: n.name, role: n.role, x: n.homeX, y: n.homeY }; })
+      : ((MAP_DEFS[zone] && MAP_DEFS[zone].npcs) || []);
+    for (var si = 0; si < lst.length; si++)
+      if (lst[si].role === "smith" &&
+          Math.hypot(lst[si].x - player.x, lst[si].y - player.y) < 340) { smithHere = lst[si]; break; }
+  } catch (e) {}
+  if (!smithHere) {
+    setPanel(false);
+    var smithNear = null;
+    try { smithNear = (zone === "city" ? NPC_DEFS.filter(function(n){return n.role==="smith";})[0]
+      : ((MAP_DEFS[zone] && MAP_DEFS[zone].npcs) || []).filter(function(n){return n.role==="smith";})[0]) || null; } catch (e) {}
+    openDialogue("鐵匠鋪 · 打造", smithNear
+      ? "打造要去鐵匠身邊先開得。呢度嘅鐵匠係「" + smithNear.name + "」，行到佢身邊撳「交談」揀打開打造。"
+      : "打造要去鐵匠鋪搵鐵匠先開得。蘭州城西南有鐵匠老魯，其他城鎮亦有鐵匠，行到佢身邊撳「交談」揀打開打造。",
+      [{ label: "知道，去搵鐵匠", fn: closeDialogue }]);
+    return;
+  }
   if (zone === "arena") {
     showToast("演武場唔可以打造，考完試先。", 3000);
     return;
@@ -4049,7 +4071,7 @@ function mxSStartTour(compId, spotId) {
   rec.memory = "同" + def.name + "去" + spot.name + "，風景好，人更好。";
   m.totalTours++; m.spotsVisited[spot.id] = true; m.lastTalk[compId] = todayStr();
   mxSAlbumAdd(compId, spot.name, rec.memory, "微笑");
-  pushChat("[同遊] 同" + def.name + "到" + spot.name + "。安全區無怪無 PK，賞景品茶釣魚對詩投壺，慢慢玩。");
+  pushChat("[同遊] 同" + def.name + "到" + spot.name + "。安全區無怪無 PK，賞景品茶釣魚對詩投壺放風箏猜燈謎，慢慢玩。");
   showToast("同遊開始：" + def.name + " · " + spot.name, 3800);
   sfx("quest"); persist(); renderHud(); mxSHudRender();
   mxSCheckAch();
@@ -4124,7 +4146,7 @@ function mxSInviteMenu(compId) {
   mxSDialogue(compId,
     (mxSRecruited(compId) ? "邀請我去遊玩？好呀，唔使等咩故事，想去邊就去邊。"
       : "我哋未正式同行過，不過試遊一次無妨。揀個地方，唔打怪嗰種。") +
-    "\n\n安全景點無怪無 PK，賞景、品茶、釣魚、對詩、投壺都有。",
+    "\n\n安全景點無怪無 PK，賞景、品茶、釣魚、對詩、投壺、放風箏、猜燈謎都有。",
     opts, "微笑");
 }
 function mxSSpotMenu(spotId) {
@@ -4658,8 +4680,9 @@ mxCompFace(def) + '<div style="min-width:0"><div class="t">' + escapeHtml(def.na
 (!recruited && m.trial[def.id]? " disabled": "") + ">" +
 (recruited? "邀請同遊": "試遊一次") + "</button>" +
 (recruited? '<button type="button" class="mxChip" data-mxs-mail="' + def.id + '">飛鴿傳書</button>' +
-'<button type="button" class="mxChip" data-mxs-rel="' + def.id + '">' +
-(rel? "關係": relDef.kind) + "</button>": "") +
+'<button type="button" class="mxChip' + (!rel && favor >= relDef.need ? " mxChipReady" : "") +
+'" data-mxs-rel="' + def.id + '">' +
+(rel? "關係": relDef.kind + (favor >= relDef.need ? " ●可進階" : "（好感" + relDef.need + "）")) + "</button>": "") +
 "</div></div>";
 });
 return html + "</div>";
@@ -4667,7 +4690,7 @@ return html + "</div>";
 function mxSTourHtml() {
 var m = mxS();
 var html = '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">' +
-"安全遊玩地圖：無怪無 PK，唔使好感門檻。活動：賞景、品茶、釣魚、對詩閒聊、投壺。" +
+"安全遊玩地圖：無怪無 PK，唔使好感門檻。活動：賞景、品茶、釣魚、對詩閒聊、投壺、放風箏、猜燈謎。" +
 "已去景點 " + Object.keys(m.spotsVisited).length + "/" + MXS_SPOTS.length + "。</div>" +
 '<div class="mxSGrid">';
 MXS_SPOTS.forEach(function (s) {
@@ -4696,8 +4719,8 @@ html += '<div class="mxSCard mxSMail' + (mail.read? "": " unread") + '">' +
 (mail.read? "": ' <span class="mxTag22 ready">未讀</span>') +
 (mail.replied? ' <span class="mxTag22">已回覆</span>': "") + "</div>" +
 '<div class="d">' + escapeHtml(mail.date) + "<br>「" + escapeHtml(mail.text) + "」</div>" +
-'<div class="mxSBtns"><button type="button" class="mxChip" data-mxs-openmail="' +
-mail.id + '">開信回覆</button></div></div>';
+ '<div class="mxSBtns"><button type="button" class="mxChip' + (mail.replied? " mxChipDim": "") + '" data-mxs-openmail="' +
+mail.id + '">' + (mail.replied? "重溫信件": "開信回覆") + "</button></div></div>";
 });
 return html + "</div>";
 }
@@ -4775,6 +4798,7 @@ return '<div class="mxSPhoto">' +
 // ---- 接入現有系統 ----
 // 社交主分頁掣
 (function mxSAddTab() {
+  return; // fx3-67 社交獨立頁，功能表唔再出社交分頁
   var head = document.getElementById("panelHead");
   if (!head || head.querySelector("[data-tab='social']")) return;
   var btn = document.createElement("button");
@@ -4794,15 +4818,34 @@ return '<div class="mxSPhoto">' +
   });
 })();
 function mxSBadge() {
-  var badge = document.getElementById("mxSMailBadge");
-  if (!badge || !char) return;
-  var n = mxSUnreadMail();
-  badge.textContent = n > 9 ? "9+" : String(n);
-  badge.classList.toggle("hidden", !n);
+  var n = char ? mxSUnreadMail() : 0;
+  ["mxSMailBadge", "socialMailBadge"].forEach(function (bid) {
+    var badge = document.getElementById(bid);
+    if (!badge) return;
+    badge.textContent = n > 9 ? "9+" : String(n);
+    badge.classList.toggle("hidden", !n);
+  });
 }
+// fx3-55 社交掣拆出嚟：遊戲畫面右上直接撳，唔使入選單
+(function mxSSocialBtn() {
+  var btn = document.getElementById("socialBtn");
+  if (!btn || btn.getAttribute("data-bound")) return;
+  btn.setAttribute("data-bound", "1");
+  btn.addEventListener("click", function () {
+    if (!char || dead) return;
+    sfx("click");
+    panelTab = "social";
+    mxScrollReset = true;
+    setPanel(true, "social");
+  });
+})();
 var mxSOrigRenderPanel = renderPanel;
 renderPanel = function () {
   mxSOrigRenderPanel();
+  // fx3-54 社交獨立全屏頁（同裝備頁一樣分拆，唔理頂主分頁列）
+  var panelEl = document.getElementById("panel");
+  if (panelEl) panelEl.classList.toggle("mxSocialFull",
+    panelOpen && panelTab === "social");
   mxSBadge();
   if (!char || panelTab !== "social" || !panelOpen) return;
   if (typeof mxExprPreload === "function") mxExprPreload(); // 名錄頭像預載
@@ -4874,7 +4917,11 @@ mxMapHtml = function () {
     }).join("") +
     '<div class="mxSCard"><div class="t">江湖茶館</div><div class="d">安全社交地圖：茶桌閒聊、聽書、棋局、留言板。</div>' +
     '<div class="mxSBtns"><button type="button" class="mxChip" data-mxs-tea="1">入茶館</button></div></div></div>';
-  return html + extra;
+  // fx3-93：景點入左欄捲動區底，唔同主 56/44 split 爭高度
+  var doc = mx27Parse(html);
+  var left = doc.querySelector(".mx27MapLeft");
+  if (left) { left.insertAdjacentHTML("beforeend", extra); return doc.innerHTML; }
+  return html + '<details class="mxHelp"><summary>▸ 安全同遊景點（無怪無 PK）</summary>' + extra + "</details>";
 };
 // 關係被動（小加成，封頂 +2%）
 var mxSOrigDerived = derived;
@@ -4972,6 +5019,9 @@ m6Drawables = function (drawables, time, saver) {
   } else if (mxSInst.kind === "tea") {
     var seats = mxSTeaSeats();
     mxSTeaGathered().forEach(function (def, i) {
+      var _lk = npcLookFor(def.name, def); // fx3-42 入茶館預載江湖人圖，入到即刻本人樣
+      if (_lk && _lk.jh) heroSpriteFrom("jhwalk|" + _lk.jh + "|front-idle",
+        "assets/hero-" + _lk.jh + "-front-idle.webp?v=" + (window.BUILD_VERSION || ""), null, null, true);
       var seat = seats[i % seats.length];
       var x = seat[0], y = seat[1], seated = seat[2];
       drawables.push({ baseY: y, draw: function () {
@@ -5158,3 +5208,1201 @@ if (mxBootErrors.length) {
   if (bt) bt.textContent = "部分載入出錯（" + mxBootErrors[0] + "），照入遊戲試下";
 }
 requestAnimationFrame(frame);
+
+// ===== social-5（fx3-47）：性格喜好、送禮反應、對話選擇、江湖事件 =====
+// 每位江湖人有喜好／忌諱：送啱禮好感大升，送錯會跌；閒聊之後有回應選擇，
+// 啱性格加好感，潑冷水會扣；江湖事件係小故事抉擇，結果有加有減有獎勵。
+var MXS2_GIFTS = [
+  { id: "potion", name: "金瘡藥 ×1", test: function () { return char.potions >= 1; },
+    take: function () { char.potions--; } },
+  { id: "herb", name: "藥草 ×2", test: function () { return (char.mats.herb || 0) >= 2; },
+    take: function () { char.mats.herb -= 2; } },
+  { id: "fish", name: "河魚 ×2", test: function () { return (char.mats.river_fish || 0) >= 2; },
+    take: function () { char.mats.river_fish -= 2; } },
+  { id: "enh1", name: "初級強化石 ×1", test: function () { return (char.mats.enh1 || 0) >= 1; },
+    take: function () { char.mats.enh1--; } },
+  { id: "jade", name: "玉屑 ×1", test: function () { return (char.mats.jade_shard || 0) >= 1; },
+    take: function () { char.mats.jade_shard--; } },
+  { id: "silk", name: "天蠶絲 ×1", test: function () { return (char.mats.silk_thread || 0) >= 1; },
+    take: function () { char.mats.silk_thread--; } },
+  { id: "iron", name: "碎鐵 ×2", test: function () { return (char.mats.iron_scrap || 0) >= 2; },
+    take: function () { char.mats.iron_scrap -= 2; } },
+  { id: "silver", name: "銀兩 500 文", test: function () { return char.silver >= 500; },
+    take: function () { char.silver -= 500; } }
+];
+// reply: 啱性格嘅回應風格（warm 體貼 / fun 打趣 / wu 論武 / calm 沉穩）
+var MXS2_PREF = {
+  atie:        { love: ["fish"], like: ["potion", "iron"], hate: ["jade"], reply: "fun" },
+  qingyi:      { love: ["jade"], like: ["silk", "herb"], hate: ["silver"], reply: "warm" },
+  changqiang:  { love: ["iron"], like: ["potion", "enh1"], hate: ["silk"], reply: "wu" },
+  tiequan:     { love: ["fish"], like: ["potion", "silver"], hate: ["jade"], reply: "fun" },
+  xiaoyan:     { love: ["silk"], like: ["fish", "jade"], hate: ["iron"], reply: "fun" },
+  wuying:      { love: ["iron"], like: ["enh1", "herb"], hate: ["silver"], reply: "calm" },
+  suwen:       { love: ["herb"], like: ["jade", "silk"], hate: ["fish"], reply: "warm" },
+  xuanseng:    { love: ["herb"], like: ["jade"], hate: ["silver", "fish"], reply: "calm" },
+  huashi:      { love: ["jade"], like: ["silk"], hate: ["iron"], reply: "warm" },
+  butou:       { love: ["enh1"], like: ["iron", "potion"], hate: ["silver"], reply: "wu" },
+  taishanjianke:{ love: ["enh1"], like: ["jade", "iron"], hate: ["silver"], reply: "wu" }
+};
+var MXS2_GIFT_LINES = {
+  love: ["呢個……正係我最鍾意嘅！你點知㗎？多謝你，真係多謝。",
+    "嘩！呢份禮送到我心坎入面啦。記住你呢份心意。"],
+  like: ["多謝，啱用。我收下啦，你有心。", "唔錯，係我用得著嘅嘢。多謝你。"],
+  ok: ["多謝你嘅心意，我收下啦。", "嗯，收到。多謝。"],
+  hate: ["……呢個我真係唔鍾意。下次唔使破費啦。", "心意我領，但呢樣嘢……唉，算啦。"]
+};
+function mxS2Pref(id) { return MXS2_PREF[id] || { love: [], like: [], hate: [], reply: "warm" }; }
+function mxS2Mood(id) {
+  var s = todayStr() + id, h = 0;
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return ["心情低落", "心情平常", "心情平常", "心情唔錯", "心情大好"][h % 5];
+}
+function mxS2State() {
+  var m = mxS();
+  if (!m.s2 || typeof m.s2 !== "object") m.s2 = { events: {}, giftSeen: {} };
+  if (!m.s2.events) m.s2.events = {};
+  if (!m.s2.giftSeen) m.s2.giftSeen = {};
+  return m.s2;
+}
+// 好感增減都要出聲（原本只報加）
+var mxS2OrigAddFavor = mxSAddFavor;
+mxSAddFavor = function (id, n, why) {
+  var before = mx16Comp(id).favor;
+  var gain = mxS2OrigAddFavor(id, n, why);
+  if (gain < 0) {
+    var def = companionDef(id);
+    pushChat("[社交] " + (def ? def.name : id) + " 好感 " + gain +
+      "（" + mx16Comp(id).favor + "/100）" + (why ? " · " + why : ""));
+  }
+  return gain;
+};
+function mxS2GiftMenu(id) {
+  var def = companionDef(id), gc = mx16Comp(id);
+  if (gc.giftDate !== todayStr()) { gc.giftDate = todayStr(); gc.gifts = 0; }
+  var seen = mxS2State().giftSeen[id] || {};
+  var opts = MXS2_GIFTS.map(function (g) {
+    var mark = seen[g.id] === "love" ? " ♥最愛" : seen[g.id] === "like" ? " ♡喜歡"
+      : seen[g.id] === "hate" ? " ✕唔鍾意" : "";
+    return { label: "送" + g.name + mark, disabled: !g.test() || gc.gifts >= 3,
+      fn: function () { mxS2DoGift(id, g.id); } };
+  });
+  opts.push({ label: "返去傾偈", ghost: true, fn: function () { mxSChatMenu(id); } });
+  mxSDialogue(id, "送禮俾我？今日仲可以送 " + Math.max(0, 3 - gc.gifts) +
+    " 次。送啱心頭好，好感升得快；送錯……我會唔開心㗎。", opts, "微笑");
+}
+function mxS2DoGift(id, giftId) {
+  var def = companionDef(id), gc = mx16Comp(id), pref = mxS2Pref(id);
+  var gift = MXS2_GIFTS.filter(function (g) { return g.id === giftId; })[0];
+  if (!gift || !gift.test()) { showToast("冇呢樣嘢送。", 2600); return; }
+  if (gc.giftDate !== todayStr()) { gc.giftDate = todayStr(); gc.gifts = 0; }
+  if (gc.gifts >= 3) { showToast("今日送夠喇，聽日再送。", 3000); return; }
+  gift.take(); gc.gifts++;
+  var tier = pref.love.indexOf(giftId) >= 0 ? "love"
+    : pref.like.indexOf(giftId) >= 0 ? "like"
+    : pref.hate.indexOf(giftId) >= 0 ? "hate" : "ok";
+  var base = { love: 6, like: 3, ok: 1, hate: -2 }[tier];
+  var mood = mxS2Mood(id);
+  if (base > 0 && mood === "心情大好") base += 1;
+  if (base > 0 && mood === "心情低落") base = Math.max(1, base - 1);
+  var st = mxS2State();
+  if (!st.giftSeen[id]) st.giftSeen[id] = {};
+  st.giftSeen[id][giftId] = tier;
+  var gain = mxSAddFavor(id, base, "送禮・" + gift.name);
+  var lines = MXS2_GIFT_LINES[tier];
+  var line = lines[Math.floor(Math.random() * lines.length)];
+  sfx(tier === "hate" ? "click" : "coin"); persist(); renderHud();
+  if (panelOpen) renderPanel();
+  mxSDialogue(id, "「" + line + "」\n\n好感 " + (gain > 0 ? "+" : "") + gain +
+    "（" + mx16Comp(id).favor + "/100）· " + mood,
+    [{ label: "再送其他", fn: function () { mxS2GiftMenu(id); } },
+     { label: "返去傾偈", fn: function () { mxSChatMenu(id); } },
+     { label: "講完啦", ghost: true, fn: closeDialogue }],
+    tier === "love" ? "大笑" : tier === "like" ? "微笑" : tier === "hate" ? "落淚" : "平靜");
+}
+// ---- 閒聊回應選擇 ----
+var MXS2_REPLIES = [
+  { id: "warm", label: "體貼回應：「我明白你嘅感受。」" },
+  { id: "fun", label: "打趣回應：「哈哈，你又嚟啦！」" },
+  { id: "wu", label: "論武回應：「講起武功，我都有心得。」" },
+  { id: "calm", label: "沉穩回應：「嗯，我喺度聽住。」" },
+  { id: "cold", label: "潑冷水：「呢啲小事唔使講啦。」" }
+];
+var MXS2_REPLY_LINES = {
+  good: "「你真係明我。今日同你傾偈，好開心。」",
+  ok: "「嗯，傾得幾開心。」",
+  bad: "「……算啦，當我冇講過。」"
+};
+var mxS2OrigDoChat = mxSDoChat;
+mxSDoChat = function (id, topicIdx) {
+  var def = companionDef(id), topic = MXS_TOPICS[topicIdx];
+  var opts = MXS2_REPLIES.map(function (r) {
+    return { label: r.label, fn: function () { mxS2ChatReply(id, topicIdx, r.id); } };
+  });
+  mxSDialogue(id, "「" + MXS_LINES[id].chat[topicIdx] + "」", opts, topic.expr);
+  return true;
+};
+function mxS2ChatReply(id, topicIdx, replyId) {
+  var m = mxS(), used = m.daily.chat[id] || 0, gain = 0;
+  var pref = mxS2Pref(id);
+  var delta = replyId === "cold" ? -2 : replyId === pref.reply ? 2 : 1;
+  if (used < 3) {
+    m.daily.chat[id] = used + 1;
+    gain = mxSAddFavor(id, delta, "閒聊・" + MXS_TOPICS[topicIdx].name);
+  } else if (delta < 0) {
+    gain = mxSAddFavor(id, delta, "閒聊潑冷水");
+  } else m.lastTalk[id] = todayStr();
+  sfx("click"); persist();
+  if (panelOpen) renderPanel();
+  var kind = delta >= 2 ? "good" : delta < 0 ? "bad" : "ok";
+  mxSDialogue(id, MXS2_REPLY_LINES[kind] + "\n\n好感 " + (gain > 0 ? "+" : "") + gain +
+    "（" + mx16Comp(id).favor + "/100）" +
+    (used >= 3 && delta > 0 ? "（今日閒聊好感已滿）" : ""),
+    [{ label: "再傾其他話題", fn: function () { mxSChatMenu(id); } },
+     { label: "送禮", fn: function () { mxS2GiftMenu(id); } },
+     { label: "邀請同遊", fn: function () { mxSInviteMenu(id); } },
+     { label: "講完啦", ghost: true, fn: closeDialogue }],
+    kind === "good" ? "大笑" : kind === "bad" ? "落淚" : "微笑");
+}
+// ---- 江湖事件：每位 2 個小故事抉擇 ----
+function mxS2Ev(title, text, choices) { return { title: title, text: text, choices: choices }; }
+function mxS2Ch(label, favor, reply, reward) {
+  return { label: label, favor: favor, reply: reply, reward: reward || null };
+}
+var MXS2_EVENTS = {
+  atie: [
+    mxS2Ev("刀鋒缺口", "阿鐵望住自己把刀，刀鋒有個缺口：「上次斬怪崩嘅。磨唔磨好呢，磨咗就冇咗嗰段回憶。」",
+      [mxS2Ch("「磨啦，刀要利先護到人。」", 3, "「啱！回憶喺心入面，刀要利。」佢即刻磨刀，笑得好開心。"),
+       mxS2Ch("「留住啦，係你嘅戰績。」", 2, "「哈哈，你明我！呢個缺口係勳章。」"),
+       mxS2Ch("「一把刀啫，換過把啦。」", -2, "「……呢把刀跟咗我十年。你唔明就算。」")]),
+    mxS2Ev("市集糾紛", "市集有檔主同阿鐵拗燒餅細咗。阿鐵擼起衫袖，你點做？",
+      [mxS2Ch("拉住佢：「講道理，唔好郁手。」", 3, "「……好，聽你嘅。」檔主賠咗多個燒餅，皆大歡喜。", { silver: 300 }),
+       mxS2Ch("企喺佢身邊撐場", 2, "「有你撐我，邊個都唔驚！」"),
+       mxS2Ch("「為個燒餅，值咩？」", -2, "「唔係燒餅嘅問題，係公道！」佢嬲咗半日。")])
+  ],
+  qingyi: [
+    mxS2Ev("劍穗心事", "青衣摸住劍穗出神：「師姐嗰條同我一樣。唔知佢而家喺邊……」",
+      [mxS2Ch("「我陪你搵，江湖再大都搵到。」", 3, "「……多謝你。有你呢句，我安心好多。」"),
+       mxS2Ch("靜靜陪佢企一陣", 2, "佢冇講嘢，但企近咗你少少。"),
+       mxS2Ch("「諗咁多做咩，練劍啦。」", -3, "「……係我多愁善感，唔好意思。」佢收起劍穗，唔再出聲。")]),
+    mxS2Ev("壁畫之約", "青衣話莫高窟壁畫夜晚發光：「你信唔信？」",
+      [mxS2Ch("「信，幾時帶我去睇？」", 3, "「一言為定！」佢眼睛都亮咗。", { mat: "jade_shard", n: 1 }),
+       mxS2Ch("「半信半疑，要親眼睇。」", 1, "「好，親眼睇過你就知。」"),
+       mxS2Ch("「邊有咁嘅事，呃人嘅。」", -2, "「……你唔信就算啦。」")])
+  ],
+  changqiang: [
+    mxS2Ev("守關舊事", "長槍趙望住遠山：「守關三年，最怕唔係敵人，係夜晚靜到聽到自己心跳。」",
+      [mxS2Ch("「而家唔使一個人守啦。」", 3, "「係啊……而家有你哋。」佢拍拍你膊頭。"),
+       mxS2Ch("「敬你一杯，守關嘅人。」", 2, "「好！呢杯，我飲晒！」"),
+       mxS2Ch("「過去啦，唔好諗。」", -1, "「……嗯，過去啦。」佢唔再講落去。")]),
+    mxS2Ev("槍法傳人", "有後生仔想拜長槍趙為師，佢問你意見。",
+      [mxS2Ch("「教啦，槍法要有人傳。」", 3, "「好！就等你呢句。」", { skill: 2 }),
+       mxS2Ch("「睇佢資質同品性先。」", 2, "「穩陣，同我諗法一樣。」"),
+       mxS2Ch("「教徒弟好麻煩㗎。」", -2, "「麻煩？我當年師父都冇嫌我麻煩。」")])
+  ],
+  tiequan: [
+    mxS2Ev("薑茶之約", "鐵拳嫂拎住壺薑茶：「我煲嘅，辣到飛起，敢唔敢飲？」",
+      [mxS2Ch("一啖飲晒：「好茶！」", 3, "「夠膽！以後你就係我親人！」", { mat: "herb", n: 2 }),
+       mxS2Ch("細細啖慢慢飲", 1, "「慢慢嚟，辣味要品㗎。」"),
+       mxS2Ch("「唔飲啦，驚辣。」", -2, "「哼，冇膽鬼。薑茶都唔敢飲，點闖江湖？」")]),
+    mxS2Ev("個仔來信", "鐵拳嫂收到個仔封信，睇到眼濕濕：「佢話喺外面一切安好……」",
+      [mxS2Ch("「你教得好，佢先咁懂事。」", 3, "「係咩？哈哈……多謝你。」佢抹吓眼角，笑咗。"),
+       mxS2Ch("陪佢坐吓，唔出聲", 2, "佢拍拍你隻手，冇講嘢，但好感激。"),
+       mxS2Ch("「安好咪得囉，喊咩？」", -3, "「你唔做人阿媽，你唔明！」佢拎住封信走咗。")])
+  ],
+  xiaoyan: [
+    mxS2Ev("白鷺蛋", "小燕拉住你：「樹上白鷺生咗蛋，細細聲，唔好嚇親佢哋。」",
+      [mxS2Ch("踮起腳尖，靜靜睇", 3, "「你睇，幾得意！」佢壓低聲，笑得好甜。"),
+       mxS2Ch("「等佢哋大個，我哋再嚟。」", 2, "「一言為定，唔准唔記得！」"),
+       mxS2Ch("大聲講：「邊度呀？」", -3, "白鷺嚇飛咗。小燕嬲到唔出聲：「你……你走啦。」")]),
+    mxS2Ev("射箭比試", "小燕舉起弓：「比吓邊個射得準？輸嘅請飲茶！」",
+      [mxS2Ch("「嚟！輸咗我請十杯。」", 3, "「爽快！」結果佢贏咗，笑到見牙唔見眼。", { silver: -200 }),
+       mxS2Ch("「我認輸，你最準。」", 1, "「哼，算你識做。」"),
+       mxS2Ch("「唔比啦，冇意思。」", -2, "「冇意思？同我玩冇意思？」佢扁住嘴走開。")])
+  ],
+  wuying: [
+    mxS2Ev("黑市消息", "無影壓低聲：「有人喺黑市買你嘅行蹤。我查到係邊個，你想點？」",
+      [mxS2Ch("「唔好打草驚蛇，睇住佢。」", 3, "「……同我諗法一樣。你好冷靜。」", { mat: "iron_scrap", n: 2 }),
+       mxS2Ch("「多謝你話我知，小心啲就得。」", 2, "「嗯。我會睇住你背後。」"),
+       mxS2Ch("「邊個？即刻去打佢！」", -2, "「衝動。咁樣會害死你自己。」佢搖頭走開。")]),
+    mxS2Ev("冇名嘅人", "無影望住月亮：「如果有一日我唔見咗，冇人會記得我。」",
+      [mxS2Ch("「我記得。無影，我朋友。」", 3, "佢沉默咗好耐，先細聲講：「……多謝。」"),
+       mxS2Ch("「唔好講呢啲，飲茶。」", 1, "「嗯。飲茶。」"),
+       mxS2Ch("「做暗器手係咁㗎啦。」", -3, "「……係咁㗎啦。」佢轉身消失喺夜色入面。")])
+  ],
+  suwen: [
+    mxS2Ev("藥圃新苗", "素問蹲喺藥圃邊：「新苗出咗，呢味藥救人好靈。你幫我淋水好唔好？」",
+      [mxS2Ch("小心翼翼幫手淋水", 3, "「你好溫柔，苗都鍾意你。」", { mat: "herb", n: 3 }),
+       mxS2Ch("「我睇住你淋，學吓嘢。」", 1, "「好呀，慢慢學。」"),
+       mxS2Ch("「淋水咁小事，自己嚟啦。」", -2, "「……嗯，我自己嚟。」佢低頭唔出聲。")]),
+    mxS2Ev("救唔到嘅人", "素問望住藥箱出神：「上個月有個病人，我救唔到……」",
+      [mxS2Ch("「你盡咗力，唔好怪自己。」", 3, "「多謝你……有你呢句，我好啲啦。」"),
+       mxS2Ch("靜靜陪佢坐", 2, "佢靠住你膊頭，休息咗一陣。"),
+       mxS2Ch("「生死有命，睇開啲啦。」", -2, "「睇開……講就易。」佢收起藥箱走咗。")])
+  ],
+  xuanseng: [
+    mxS2Ev("袈裟補丁", "玄僧補緊袈裟：「補丁多，袈裟先有故事。施主點睇？」",
+      [mxS2Ch("「補嘅係布，修嘅係心。」", 3, "「阿彌陀佛，施主有慧根。」", { skill: 2 }),
+       mxS2Ch("幫手穿針引線", 2, "「多謝施主。針腳齊，心就齊。」"),
+       mxS2Ch("「買件新嘅啦，補嚟做咩？」", -2, "「施主未明。善哉，慢慢悟啦。」")]),
+    mxS2Ev("放生之魚", "玄僧買咗條魚準備放生，問你去唔去河邊。",
+      [mxS2Ch("「去，我陪你放生。」", 3, "「功德無量。魚兒多謝你。」"),
+       mxS2Ch("「你去啦，我喺度等。」", 1, "「好，貧僧去去就返。」"),
+       mxS2Ch("「放生不如煮咗食。」", -3, "「施主！……阿彌陀佛，罪過罪過。」佢抱住條魚走快兩步。")])
+  ],
+  huashi: [
+    mxS2Ev("未完成嘅飛天", "畫師望住幅未畫完嘅飛天：「總係差少少，佢唔識笑。」",
+      [mxS2Ch("「諗吓開心嘅事，先落筆。」", 3, "「開心嘅事……同你睇山水嗰日！」佢即刻落筆，飛天笑咗。", { mat: "jade_shard", n: 1 }),
+       mxS2Ch("「慢慢嚟，唔好急。」", 1, "「嗯，急唔嚟嘅。」"),
+       mxS2Ch("「畫唔到就唔好畫啦。」", -3, "「唔畫？我畫咗半世……你唔明。」佢收起畫筆。")]),
+    mxS2Ev("畫像邀請", "畫師拎起筆：「企定，我幫你畫幅像，唔收錢。」",
+      [mxS2Ch("企定任佢畫，仲擺個靚姿勢", 3, "「好！呢幅畫我要留一世。」"),
+       mxS2Ch("「畫得唔好唔准笑我。」", 2, "「放心，我畫嘅人冇唔靚嘅。」"),
+       mxS2Ch("「唔畫啦，浪費時間。」", -2, "「浪費……好啦，當我冇講。」")])
+  ],
+  butou: [
+    mxS2Ev("冤案心結", "捕頭望住卷宗：「當年嗰宗冤案，我差啲害咗好人。諗起都心寒。」",
+      [mxS2Ch("「你知錯能改，先係好捕頭。」", 3, "「……多謝你。呢句說話，我等咗好耐。」"),
+       mxS2Ch("「而家查案準咗，就係補償。」", 2, "「啱，慢慢補償，查到底。」"),
+       mxS2Ch("「過去啦，唔好再提。」", -1, "「……嗯，唔提啦。」佢合上卷宗。")]),
+    mxS2Ev("夜市巡邏", "捕頭邀你一齊巡夜市：「太平唔係天跌落嚟嘅，係巡出嚟嘅。」",
+      [mxS2Ch("「去！我陪你巡到天光。」", 3, "「好膽識！今晚夜市，邊個都唔敢搞事。」", { silver: 400 }),
+       mxS2Ch("「巡一陣就好，唔好太夜。」", 1, "「好，巡一陣。」"),
+       mxS2Ch("「巡邏咁悶，唔去啦。」", -2, "「悶？太平就係咁悶出嚟嘅。」佢自己去咗。")])
+  ],
+  taishanjianke: [
+    mxS2Ev("雪夜悟劍", "泰山劍客望住山巔：「師父走嗰晚落雪，我企咗成晚，悟到一劍。」",
+      [mxS2Ch("「嗰一劍，教我。」", 3, "「好。呢一劍，唔傳外人——你唔係外人。」", { skill: 3 }),
+       mxS2Ch("「師父喺天之靈會安慰。」", 2, "「……多謝你。」"),
+       mxS2Ch("「企成晚唔凍咩？」", -2, "「……你關注嘅點，幾特別。」佢唔再講落去。")]),
+    mxS2Ev("比劍之約", "劍客拔劍：「同我比一場，唔用內力，純劍招。」",
+      [mxS2Ch("「嚟！輸咗我請飲酒。」", 3, "打到難分難解，佢收劍大笑：「痛快！酒我請！」", { silver: 300 }),
+       mxS2Ch("「我認輸，你劍法高。」", 1, "「未打先認輸，唔係劍客所為。不過算啦。」"),
+       mxS2Ch("「唔比啦，驚傷到你。」", -2, "「驚傷到我？你好大口氣。」佢收劍走人。")])
+  ]
+};
+function mxS2EventMenu(id) {
+  var def = companionDef(id), st = mxS2State();
+  var evs = MXS2_EVENTS[id] || [];
+  var today = todayStr();
+  var avail = evs.map(function (ev, i) { return { ev: ev, i: i }; }).filter(function (x) {
+    var rec = st.events[id + ":" + x.i];
+    return !rec || rec !== today;
+  });
+  if (!avail.length) {
+    mxSDialogue(id, "今日已經發生過事啦，聽日再嚟搵我，江湖每日都有新故事。",
+      [{ label: "返去傾偈", fn: function () { mxSChatMenu(id); } },
+       { label: "講完啦", ghost: true, fn: closeDialogue }], "微笑");
+    return;
+  }
+  var pick = avail[Math.floor(Math.random() * avail.length)];
+  var ev = pick.ev;
+  var opts = ev.choices.map(function (ch) {
+    return { label: ch.label, fn: function () { mxS2EventChoice(id, pick.i, ch); } };
+  });
+  mxSDialogue(id, "【江湖事件・" + ev.title + "】\n" + ev.text, opts, "平靜");
+}
+function mxS2EventChoice(id, evIdx, ch) {
+  var st = mxS2State();
+  st.events[id + ":" + evIdx] = todayStr();
+  var gain = mxSAddFavor(id, ch.favor, "江湖事件");
+  var rewardTxt = "";
+  if (ch.reward) {
+    if (ch.reward.silver) {
+      char.silver = Math.max(0, char.silver + ch.reward.silver);
+      rewardTxt = ch.reward.silver > 0 ? "銀兩 +" + ch.reward.silver + " 文"
+        : "銀兩 " + ch.reward.silver + " 文";
+    }
+    if (ch.reward.mat) {
+      addMat(ch.reward.mat, ch.reward.n || 1);
+      rewardTxt = (MAT_DEFS[ch.reward.mat] ? MAT_DEFS[ch.reward.mat].name : ch.reward.mat) +
+        " ×" + (ch.reward.n || 1);
+    }
+    if (ch.reward.skill) {
+      char.skillPoints += ch.reward.skill;
+      rewardTxt = "技能點 +" + ch.reward.skill;
+    }
+  }
+  var ev = (MXS2_EVENTS[id] || [])[evIdx];
+  if (ev && gain > 0) mxSAlbumAdd(id, "江湖事件", ev.title + "：" + ch.reply,
+    gain >= 3 ? "大笑" : "微笑");
+  sfx(gain >= 0 ? "quest" : "click"); persist(); renderHud();
+  if (panelOpen) renderPanel();
+  mxSDialogue(id, ch.reply + "\n\n好感 " + (gain > 0 ? "+" : "") + gain +
+    "（" + mx16Comp(id).favor + "/100）" + (rewardTxt ? " · " + rewardTxt : ""),
+    [{ label: "返去傾偈", fn: function () { mxSChatMenu(id); } },
+     { label: "講完啦", ghost: true, fn: closeDialogue }],
+    gain >= 3 ? "大笑" : gain > 0 ? "微笑" : gain < 0 ? "落淚" : "平靜");
+}
+// ---- 閒聊選單加入送禮／事件／心情 ----
+var mxS2OrigChatMenu = mxSChatMenu;
+mxSChatMenu = function (id) {
+  var def = companionDef(id);
+  if (!def) return;
+  var m = mxS(), used = m.daily.chat[id] || 0;
+  var opts = MXS_TOPICS.map(function (t, i) {
+    return { label: t.name + (used >= 3 ? "（今日好感已滿，照傾）" : ""),
+      fn: function () { mxSDoChat(id, i); } };
+  });
+  opts.push({ label: "送禮（今日仲送得 " +
+    Math.max(0, 3 - ((mx16Comp(id).giftDate === todayStr()) ? mx16Comp(id).gifts : 0)) + " 次）",
+    fn: function () { mxS2GiftMenu(id); } });
+  opts.push({ label: "江湖事件（小故事抉擇）", fn: function () { mxS2EventMenu(id); } });
+  if (mxSInst && mxSInst.kind === "tour" && mxSInst.compId === id)
+    opts.push({ label: "返活動", fn: function () { mxSActMenu(); } });
+  opts.push({ label: "講完啦", ghost: true, fn: closeDialogue });
+  mxSDialogue(id,
+    def.name + "今日" + mxS2Mood(id) + "。想傾咩？今日閒聊好感 " +
+    Math.min(used, 3) + "/3，好感 " + mx16Comp(id).favor + "/100。",
+    opts, "微笑");
+};
+
+// ===== social-6（fx3-48）：其他 AI 投稿審批通過後整合（事件續寫／和好／里程碑／飛鴿）=====
+MXS2_EVENTS.atie.push(mxS2Ev("烤魚爭奪戰","阿鐵喺河邊架起火堆，一條烤得金黃嘅河魚啱啱出爐，佢望住你吞咗啖口水：「我唔客氣啦——定你都想分半條？」",[mxS2Ch("「一人一半，邊個搶輸邊個洗鍋！」",3,"「哈哈，夠爽快！我就係鍾意同你呢啲唔扮嘢嘅拍檔！」",{"mat": "river_fish", "n": 1}),mxS2Ch("「你先食啦，我晏啲再釣。」",1,"「咁唔客氣囉，唔好話我食獨食。」",null),mxS2Ch("「河魚咁腥，唔如換塊玉屑抵佢？」",-2,"「食飯講乜鬼玉屑？你係咪專登嚟掃興？」",null)]));
+MXS2_EVENTS.atie.push(mxS2Ev("舊護腕","阿鐵甩低個甩咗線嘅皮護腕喺檯面，眉頭一皺：「當年結義兄弟送嘅，綁唔實啦。」",[mxS2Ch("「我幫你搵皮繩縫返好，唔使丟。」",3,"「夠義氣！有呢條舊繩綁住，斬怪都有力啲。」",{"silver": 200}),mxS2Ch("「掛喺腰間做個紀念都好呀。」",1,"「嗯，總算唔會唔見。」",null),mxS2Ch("「破成咁仲留？買對新嘅咪算。」",-2,"「……嘢舊唔緊要，情義唔係銀兩買到。」",null)]));
+MXS2_EVENTS.qingyi.push(mxS2Ev("斷絃舊琴","青衣喺窗邊輕撫一把斷咗一絃嘅古琴，眼神微垂：「昔日故人教我彈呢首曲，可惜如今曲未終……」",[mxS2Ch("「唔急，等你得閒我陪你搵返條合適嘅絃。」",3,"「多謝你……你總係唔會逼我講唔想講嘅事。」",{"mat": "jade_shard", "n": 1}),mxS2Ch("「斷咗一絃都仲有六絃，靜靜坐低聽下風聲吧。」",1,"「係呀，有時留白都係一種音律。」",null),mxS2Ch("「我畀你幾百兩去買把新琴咪得。」",-3,"「……我講緊故人，唔係講銀兩。收返你啲錢。」",null)]));
+MXS2_EVENTS.qingyi.push(mxS2Ev("雨夜燈籠","落緊微雨，青衣撐住油紙傘企喺茶館門廊，望住燈籠啲光：「每逢落雨，舊事特別多。」",[mxS2Ch("「我陪你企多陣，等雨細啲先走。」",3,"「有你喺度，呢場雨好似冇咁凍。」",{"skill": 1}),mxS2Ch("「要唔要入去叫壺熱茶暖下身？」",2,"「好呀，坐低唞陣。」",null),mxS2Ch("「落雨行快啲啦，企喺度感傷做乜？」",-2,"「係我多愁善感，打擾你趕路喇。」",null)]));
+MXS2_EVENTS.changqiang.push(mxS2Ev("關口夜巡","長槍趙抹乾淨槍尖嘅露水，望住城牆外：「今晚風向唔對，賊人可能想摸夜入關。」",[mxS2Ch("「我幫你睇住西角，你守正門，互相照應。」",3,"「好配合！守關最緊要就係陣勢唔亂。」",{"mat": "iron_scrap", "n": 2}),mxS2Ch("「要唔要加多盞烽火燈照清楚啲？」",1,"「可行，多一雙眼總係穩陣。」",null),mxS2Ch("「不如用條天蠶絲拉個花哨網仔擋住？」",-2,"「戰場講硬碰硬，拉埋啲軟綿綿嘅絲做乜？」",null)]));
+MXS2_EVENTS.changqiang.push(mxS2Ev("槍術瓶頸","長槍趙收槍企定，長長吐咗口氣：「近排回馬槍收勢慢咗半拍，唔知係重心定步法問題。」",[mxS2Ch("「你腰馬夠穩，試下收槍嗰陣先鬆前手。」",3,"「一語道破！啱啱試過，果然快咗唔少！」",{"skill": 2}),mxS2Ch("「可能練得太密，唞返一晚再試。」",1,"「嗯，急則亂，係我太心急。」",null),mxS2Ch("「慢少少咪慢少少，打得贏就得啦。」",-2,"「高手過招，半拍足以決定生死。你唔明就唔好亂講。」",null)]));
+MXS2_EVENTS.tiequan.push(mxS2Ev("街坊阿弟發燒","鐵拳嫂急急腳打包兩碗熱粥，見到你即刻叫住：「巷尾阿弟燒到面紅，你幫唔幫手拎碗薑茶過去？」",[mxS2Ch("「冇問題！順便幫你兜條新鮮河魚煲粥。」",3,"「乖！你個嘴咁甜，等我煮完請你食大餐！」",{"silver": 250}),mxS2Ch("「我幫你行一轉，順手睇下仲缺乜嘢。」",2,"「好呀，有你搭把手我就放心晒。」",null),mxS2Ch("「你日日管閒事，唔攰咩？」",-2,"「街坊鄰里互相照應，你呢啲冇人情味嘅講咩啫。」",null)]));
+MXS2_EVENTS.tiequan.push(mxS2Ev("砂袋穿窿","鐵拳嫂一拳打落練功砂袋，入面啲鐵砂漏晒出嚟，佢雙手叉腰：「哎呀，今日先補過又穿！」",[mxS2Ch("「阿嫂你隻拳重過鐵錘，砂袋都驚咗你。」",3,"「哈哈！識貨！咁先證明我冇偷懶！」",{"mat": "river_fish", "n": 2}),mxS2Ch("「我幫你掃埋啲砂，搵塊厚布補返實。」",2,"「真係細心，多謝晒呀。」",null),mxS2Ch("「係咪你買錯爛貨？貪平就係咁。」",-2,"「唓，係我拳勁太猛啫，唔識嘢就咪亂噏。」",null)]));
+MXS2_EVENTS.xiaoyan.push(mxS2Ev("新買嘅弓絃飾物","小燕舉起條織咗雀仔圖案嘅弓絃結，眼中閃閃發亮：「好睇唔好睇？我編咗成個下晝㗎！」",[mxS2Ch("「靚到啲麻雀都唔敢飛埋嚟啦！」",3,"「嘻嘻！你講到咁誇張，我都唔好意思啦。」",{"mat": "silk_thread", "n": 1}),mxS2Ch("「手工幾細緻，幾襯你把弓。」",2,"「係呀？咁下次我編多個送俾你。」",null),mxS2Ch("「整啲花哩胡哨嘢，仲重過塊碎鐵。」",-2,"「哼！你完全唔識欣賞！唔睬你喇！」",null)]));
+MXS2_EVENTS.xiaoyan.push(mxS2Ev("箭靶連中三環","小燕氣鼓鼓收起把弓：「今日風咁大，射十支有七支偏咗去右邊，真係唔忿氣！」",[mxS2Ch("「我幫你插支小旗測風向，下次包你百發百中。」",3,"「呢個主意正！你快啲幫我插好佢！」",{"skill": 1}),mxS2Ch("「風大本身就難瞄，抖一陣再射。」",1,"「好啦，飲啖水再嚟過。」",null),mxS2Ch("「你準頭唔掂就認啦，賴乜鬼風。」",-3,"「你……你試下射呀！講就天下無敵！」",null)]));
+MXS2_EVENTS.wuying.push(mxS2Ev("影子破綻","無影企喺屋簷暗處，頭都唔回：「你跟咗我三條街，左腳落得太重。」",[mxS2Ch("「請師父指點，收力嗰陣腳跟點落先無聲。」",3,"「嗯……肯問，仲有得教。睇清楚。」",{"mat": "iron_scrap", "n": 2}),mxS2Ch("「我下次再放慢啲呼吸試下。」",1,"「尚可。」",null),mxS2Ch("「呢啲銀兩當學費，師父教我絕招。」",-3,"「收起。我門下唔賣武功。」",null)]));
+MXS2_EVENTS.wuying.push(mxS2Ev("磨損飛鏢","無影低頭檢視一排舊飛鏢，其中一枚鋒口卷咗：「呢枚唔再用得。」",[mxS2Ch("「留低比我練準頭，唔好浪費師父心血。」",3,"「……你倒懂得珍惜舊物。」",{"skill": 2}),mxS2Ch("「我幫你收起，免得割傷手。」",1,"「放埋一邊。」",null),mxS2Ch("「扔咗佢啦，再買十打新嘅仲方便。」",-2,"「唔識器物之道，點控暗器。」",null)]));
+MXS2_EVENTS.suwen.push(mxS2Ev("晾曬當歸","素問蹲喺藥架前逐條翻開曬乾嘅藥草，額頭滲咗汗：「呢批當歸最怕回潮，遲半日收就會發霉。」",[mxS2Ch("「我幫你睇住個天色，一轉陰即刻幫你搬入屋。」",3,"「有你幫手，我真係鬆咗一口氣。」",{"mat": "herb", "n": 2}),mxS2Ch("「你坐低飲杯花茶，剩低我同你一齊收。」",2,"「多謝，唔好整到你隻手呀。」",null),mxS2Ch("「成日整啲草，不如去街市買條河魚煮好過。」",-2,"「……我最怕嗰陣腥味，你係唔係唔記得咗。」",null)]));
+MXS2_EVENTS.suwen.push(mxS2Ev("失眠藥方","素問合埋本醫書，輕聲嘆氣：「近排好多街坊話夜晚瞓唔著，我喺度諗緊有冇溫和啲嘅方子。」",[mxS2Ch("「你可能自己都熬夜太密，記得配返劑安神茶。」",3,"「被你睇穿添……好啦，今晚我早啲歇。」",{"mat": "herb", "n": 1}),mxS2Ch("「試下加減少少酸棗仁？或者溫和啲。」",2,"「嗯，正合我意，多謝提醒。」",null),mxS2Ch("「瞓唔著數綿羊啦，開咩鬼藥方。」",-2,"「疾苦唔係講笑，希望你唔好咁隨便。」",null)]));
+MXS2_EVENTS.xuanseng.push(mxS2Ev("掃地落葉","玄僧喺寺前慢慢掃住秋葉，掃完一陣風吹又跌返幾片：「風又吹亂咗，掃嚟做乜呢？」",[mxS2Ch("「葉落係自然，掃係修行，心靜就唔會覺得白費。」",3,"「善哉，你倒悟到少少禪意。」",{"mat": "herb", "n": 2}),mxS2Ch("「掃乾淨當強身健體都唔錯呀。」",1,"「嗯，動靜皆宜，亦是一法。」",null),mxS2Ch("「我畀錢請個小工幫你掃，唔好浪費時間。」",-3,"「修行豈可假手於人。收起銀兩，阿彌陀佛。」",null)]));
+MXS2_EVENTS.xuanseng.push(mxS2Ev("木魚裂痕","玄僧捧住個有細紋嘅木魚，眉目平靜：「師兄話敲咗十幾年，聲音冇咁脆。」",[mxS2Ch("「敲嘅係念頭，聲沉反而更有定力。」",3,"「施主……啊唔係，徒弟，講得好。」",{"skill": 1}),mxS2Ch("「我幫你小心擺好，唔好再撞裂。」",1,"「有心了。」",null),mxS2Ch("「木魚啫，配個河魚飯一齊供奉算啦。」",-3,"「……休得對佛門失敬！」",null)]));
+MXS2_EVENTS.huashi.push(mxS2Ev("缺咗嘅群青色","莫高畫師對住幅未完成嘅山水畫皺眉：「雲海缺咗一抹青，調極都差少少神韻。」",[mxS2Ch("「唔急，等你得閒我陪你去山谷睇一次日出搵靈感。」",3,"「知我者莫若你！大漠同山谷嘅光影，真係唔同。」",{"mat": "jade_shard", "n": 1}),mxS2Ch("「要唔要試下混少少玉屑粉，睇下個光澤？」",2,"「妙！玉屑帶靈氣，呢筆肯定點睛！」",null),mxS2Ch("「唔好咁執著啦，畫啲碎鐵塊頂住先。」",-2,"「……鐵鏽氣會破壞整幅畫嘅意境，算啦。」",null)]));
+MXS2_EVENTS.huashi.push(mxS2Ev("寫生風大","畫紙被風吹得沙沙響，莫高畫師單手壓住畫板，另一手仲想落筆：「呢道暮色轉瞬即逝！」",[mxS2Ch("「我企喺迎風位幫你擋住，你專心畫！」",3,"「多謝！有你呢道『屏風』，呢幅暮色一定傳神！」",{"silver": 300}),mxS2Ch("「幫你搵兩舊石頭壓實四隻角。」",2,"「聰明，唔阻住我起筆。」",null),mxS2Ch("「風咁大仲畫？求其影落腦度返去畫算啦。」",-2,"「光影一刻千金，你唔會明錯過咗就再冇。」",null)]));
+MXS2_EVENTS.butou.push(mxS2Ev("巷口可疑腳印","開封捕頭蹲喺泥地度比劃腳印深淺：「呢個賊仔步幅大、左腳深，肯定揹住重嘢逃走。」",[mxS2Ch("「我沿屋頂追，你封住南巷口，包抄佢！」",3,"「配合天衣無縫！行動！」",{"mat": "enh1", "n": 1}),mxS2Ch("「要唔要順便問下附近更夫有冇見過？」",1,"「穩妥，查案最緊要人證物證。」",null),mxS2Ch("「捉到賊仔，係咪可以同佢私下收啲銀兩放生？」",-3,"「胡鬧！公門中人豈可貪贓枉法！」",null)]));
+MXS2_EVENTS.butou.push(mxS2Ev("夜審筆錄","開封捕頭檯面疊高高案卷，揉一揉太陽穴：「案情仲差一條線，點樣都串唔埋。」",[mxS2Ch("「講一次經過畀我聽，當切磋推敲，或者漏咗細節。」",3,"「好，結義兄弟信得過，我就同你由頭捋一次。」",{"mat": "enh1", "n": 1}),mxS2Ch("「先食碗麵頂下肚，唔好捱壞身子。」",1,"「嗯，查案都要有體力。」",null),mxS2Ch("「隨便拉個嫌疑人簽名結案咪算囉。」",-3,"「冤假錯案係捕快大忌，呢種說話以後唔好再講！」",null)]));
+MXS2_EVENTS.taishanjianke.push(mxS2Ev("試劍石上嘅舊痕","泰山劍客撫過一塊刻滿劍痕嘅大石：「呢道最深嘅痕，係先師當年留落。」",[mxS2Ch("「劍勢厚重而唔失銳氣，請師父教我先師嘅起手式。」",3,"「眼力尚可！肯敬師承，我先教你三成。」",{"mat": "enh1", "n": 1}),mxS2Ch("「呢道劍意的確凌厲，令後輩佩服。」",1,"「嗯，知道差距就係進步嘅開端。」",null),mxS2Ch("「我畀錢買呢套劍譜，唔使拜咁多禮。」",-3,"「放肆！泰山一脈唔係街邊攤檔！」",null)]));
+MXS2_EVENTS.taishanjianke.push(mxS2Ev("拂曉練劍","天未光，泰山劍客已經喺崖邊出劍三百次：「劍鋒唔穩，係因為你心浮。」",[mxS2Ch("「請師父再演示一次，我盯住師父腕力點收。」",3,"「好，睇緊！呢一劍唔會有第二次。」",{"skill": 2}),mxS2Ch("「我再企多半個時辰馬步穩住下盤。」",1,"「去吧，基本功最難呃人。」",null),mxS2Ch("「天咁早邊個有心機練，晏晝先啦。」",-2,"「貪圖安逸，永遠摸唔到劍道門檻。」",null)]));
+var MXS2_REPAIR = {};
+MXS2_REPAIR.atie = mxS2Ev("遲來嘅一壺酒","阿鐵見你行埋嚟，收斂咗平時笑容，別過頭：「哦，係你呀。搵我有事？」",[mxS2Ch("「上次係我講錯嘢，我帶咗你最鍾意嘅烤河魚嚟賠罪。」",3,"「……哼，算你有啲誠意。坐低啦，下不為例。」",{"mat": "river_fish", "n": 1}),mxS2Ch("「係我唔啱，得罪咗老友。」",1,"「嗯，認錯就係漢子，翻篇啦。」",null),mxS2Ch("「你咁小氣，仲話自己豪爽？」",-2,"「你走啦，唔想見到你。」",null)]);
+MXS2_REPAIR.qingyi = mxS2Ev("寂靜茶席","青衣正喺度慢慢沖茶，見到你連頭都冇擡：「呢壺茶淡咗，可能唔合你胃口。」",[mxS2Ch("「對唔住，上次我太急躁，傷咗你心。我陪你靜靜坐陣。」",3,"「……唔緊要喇。茶仲暖，坐低飲一杯吧。」",null),mxS2Ch("「唔好介意，我今次唔會再亂講。」",1,"「嗯，我知道。」",null),mxS2Ch("「我都未話你，你反而擺款？」",-2,"「請回吧，我唔想再爭拗。」",null)]);
+MXS2_REPAIR.changqiang = mxS2Ev("關口前嘅沉默","長槍趙直直站喺槍架前，聲線冷硬：「守關緊要，閒雜事唔好阻住我。」",[mxS2Ch("「上次我輕視武道，對唔住。今日我專登嚟幫你打磨槍頭認錯。」",3,"「……知錯能改，尚算有骨氣。過嚟遞布。」",{"mat": "iron_scrap", "n": 1}),mxS2Ch("「係我失言，望兄弟唔好放喺心上。」",1,"「罷了，以後說話要謹慎。」",null),mxS2Ch("「守個關口啫，擺咁大架子做乜？」",-2,"「退下！此處唔歡迎你。」",null)]);
+MXS2_REPAIR.tiequan = mxS2Ev("冷咗嘅湯","鐵拳嫂喺廚房忙緊，背向住你：「今日冇多餘飯菜，你去街口食啦。」",[mxS2Ch("「阿嫂我錯喇！我特登買咗條新鮮河魚，幫我哋兩個重新煲鍋好唔好？」",3,"「……哎呀，衰鬼知錯就好啦，快啲去洗乾淨條魚！」",{"silver": 150}),mxS2Ch("「上次我口快快，對唔住阿嫂。」",1,"「唔係唔原諒你，只係唔想你學壞啫。」",null),mxS2Ch("「唔煮咪唔煮囉，大不了我去第度食。」",-2,"「走呀！唔好喺我廚房阻地方！」",null)]);
+MXS2_REPAIR.xiaoyan = mxS2Ev("轉身就走","小燕一見到你即刻拎起弓轉身：「哼！邊個叫你行埋嚟㗎？」",[mxS2Ch("「我知錯喇，帶咗你最鍾意嘅天蠶絲嚟賠罪，幫我編多條飾物好唔好？」",3,"「……哼，唔係因為條絲我先唔睬你……算啦，只此一次！」",{"mat": "silk_thread", "n": 1}),mxS2Ch("「對唔住，上次係我唔識讚你。」",1,"「好啦，聽住下次唔准再亂講！」",null),mxS2Ch("「你仲咁細路仔，唔氹你喇。」",-2,"「走開呀！以後都唔好同我講嘢！」",null)]);
+MXS2_REPAIR.wuying = mxS2Ev("影子冷淡","無影企喺窗邊，完全當你透明，連一絲氣息都冇轉過嚟。",[mxS2Ch("「師父，上次徒弟失禮。呢包碎鐵係我搵嚟嘅，唔係收買，係誠意。」",3,"「……放喺檯面。明日寅時，照舊。」",null),mxS2Ch("「徒弟知錯，請師父責罰。」",1,"「記住今日教訓。」",null),mxS2Ch("「算啦，畀兩錠銀你當賠罪。」",-3,"「滾。再犯，永不錄用。」",null)]);
+MXS2_REPAIR.suwen = mxS2Ev("熄咗半盞嘅燈","素問垂眼整理藥包，語氣禮貌但疏離：「如果係拎藥，擺低名就得。」",[mxS2Ch("「素問，上次我講得太隨便，唔該你唔好嬲。我帶咗啱曬乾嘅藥草嚟。」",3,"「……你肯返嚟解釋，我其實已經好開心。坐低啦。」",{"mat": "herb", "n": 1}),mxS2Ch("「係我唔夠體貼，唔好意思。」",1,"「無妨，我只係唔想見你咁唔愛惜自己。」",null),mxS2Ch("「醫者唔係應該最寬容咩，仲記仇？」",-2,"「診所尚有病人，請你先走。」",null)]);
+MXS2_REPAIR.xuanseng = mxS2Ev("木魚唔再響","玄僧合十，目光望向地面：「施主若無他事，貧僧要繼續做早課。」",[mxS2Ch("「師父，上次係弟子無禮，願留低靜心掃地三日贖過。」",3,"「知錯即改，善哉。攞起掃把，由大門開始。」",null),mxS2Ch("「弟子冒犯了，望師父見諒。」",1,"「心無掛礙，便無怨恨。去吧。」",null),mxS2Ch("「和尚都記仇？咁修乜嘢禪！」",-3,"「緣淺則散，請施主自行離去。」",null)]);
+MXS2_REPAIR.huashi = mxS2Ev("捲起嘅畫卷","莫高畫師將桌上面嘅畫紙一卷卷收起：「冇咩靈感，今日唔見客。」",[mxS2Ch("「上次我唔識珍惜你嘅心血，呢盒玉屑粉我特登搵返嚟，希望補到少少。」",3,"「……你真係記得我鍾意嘅色？好吧，陪我再坐一陣。」",{"mat": "jade_shard", "n": 1}),mxS2Ch("「抱歉，係我太俗氣，講錯說話。」",1,"「嗯，既然誠心，我唔會一直放在心上。」",null),mxS2Ch("「一幅畫啫，發咩脾氣。」",-2,"「你走吧，道不同不相為謀。」",null)]);
+MXS2_REPAIR.butou = mxS2Ev("案頭冷眼","開封捕頭望住你企喺門口，冷冷放下毛筆：「呢度係公門，唔係茶館。」",[mxS2Ch("「兄弟我上次講錯話，失咗原則，特登嚟同你負荊請罪。」",3,"「……正直人最難得係認得低威。坐低，幫我對份口供！」",{"mat": "enh1", "n": 1}),mxS2Ch("「我知錯，以後唔會再踩你底線。」",1,"「好，我希望呢次你講真。」",null),mxS2Ch("「大家相識一場，洗唔洗咁絕？」",-2,"「公事公辦，你唔好令我難做。」",null)]);
+MXS2_REPAIR.taishanjianke = mxS2Ev("收劍歸鞘","泰山劍客合上劍鞘，眼神如霜：「我泰山門下，唔收唔識規矩嘅人。」",[mxS2Ch("「師父息怒，弟子上次輕狂，願罰企馬步兩個時辰認錯。」",3,"「……還算有幾分骨氣。馬步紮穩，唔准晃！」",null),mxS2Ch("「弟子知罪，請師父再畀一次機會。」",1,"「念你初犯，下不為例。」",null),mxS2Ch("「唔教咪唔教囉，大把人教我！」",-3,"「即刻落山，唔好再提泰山之名。」",null)]);
+var MXS2_MILESTONE = {"atie": ["嘿，你呢個人唔錯，傾得埋！", "有咩大鑊嘢叫我阿鐵，絕對唔會縮沙！", "生死結義，呢條命交畀你背脊，我絕對放心！"], "qingyi": ["你係少數唔會亂問我往事嘅人。", "喺呢個嘈雜江湖，有你喺側邊特別安心。", "知己難求。無論去到邊，我都願意等你講完你嘅故事。"], "changqiang": ["你身手有基礎，唔似一般混江湖嘅。", "守關咁多年，能同你並肩係我榮幸。", "結義之名，重如泰山。只要你叫一聲，槍出如龍！"], "tiequan": ["睇你眉清目秀，似個實誠人。", "你已經係我屋企人咁，得閒就要返嚟報平安！", "以後阿嫂個門永遠為你開，出面受氣即刻返嚟！"], "xiaoyan": ["你幾好笑喎，我鍾意同你一齊玩！", "如果冇你喺度，好多地方都唔好玩喇。", "哼，你係我最信得過嘅拍檔，唔准拋低我去第度！"], "wuying": ["……尚可。至少唔煩。", "你嘅腳步聲，我唔會認錯。", "……你係唯一配得上我全數相授之人。莫負。"], "suwen": ["你每次都好配合醫囑，真係省心。", "每次見你平平安安返嚟，我就安心晒。", "唔管風雨幾大，只要你需要，素問嘅燈長亮。"], "xuanseng": ["施主……嗯，你很有慧根。", "能與你同行一段，亦是前世修來之緣。", "一師一徒，相契於心。願你往後平安自在。"], "huashi": ["你睇畫嘅眼光，比好多文人都準。", "好多時候未落筆，我已經知你會點評。", "你唔止係我嘅知己，仲係我筆下永遠唔會褪色嘅靈感。"], "butou": ["你查案嗰種直覺，有我幾分影子。", "有你幫忙，開封城少咗好多未破之案。", "結義之情銘記於心。正邪路上，我永撐你！"], "taishanjianke": ["基礎尚算紮實，冇丟我泰山面子。", "今日你嗰一劍，竟然令我睇到少少當年先師嘅神韻。", "衣缽相傳，此生無憾。以後泰山一脈，由你發揚。"]};
+MXS_MAIL_LINES.daily.push.apply(MXS_MAIL_LINES.daily,["今日喺河邊釣咗條成手臂長嘅大魚，差啲甩鉤。可惜你唔喺度，唔係肯定分你一半。記住得閒返嚟開餐！", "茶館窗外隻桂花開咗，香氣飄到我桌前。寫封信問下你近排順唔順利，唔好淨係顧住趕路，間中都要唞下。", "呢兩日轉季，好多人傷風。我幫你留咗一包潤肺花茶喺茶館，經過記住嚟拎，唔好成日忘記飲水。", "今日捉咗個喺街市扒銀包嘅滑頭賊，佢仲話識你個名添！查清楚原來亂噏，放心。得閒返嚟飲杯茶，有單舊案想同你傾。", "今早落霜，我喺崖邊練咗百式泰山劍。比昨日順咗半分。你呢？唔好因為江湖太平就荒廢功課。"]);
+MXS_MAIL_LINES.invite.push.apply(MXS_MAIL_LINES.invite,["喂！聽日市集有雜耍同放風箏呀，我已經留好兩隻靚紙鳶！快啲嚟，遲到罰你請食糖葫蘆！", "黃昏山崖嘅雲彩肯定會變紫紅色，難得一見。可唔可以抽個時辰陪我去寫生？冇你喺側邊，呢幅畫總似少咗點神韻。", "明日換防，下晝得兩個時辰空檔。如果你唔忙，過嚟校場同我過幾招槍法，比一個人對住草靶有用得多。", "子時。茶館後巷老地方。有樣暗器收勢問題，你上次未睇清。唔嚟隨你。", "阿嫂今日燉咗老火湯，仲整咗你鍾意嗰味小菜！黃昏早啲返嚟茶館，遲咗俾阿鐵嗰班掃光㗎！"]);
+MXS_MAIL_LINES.festival.push.apply(MXS_MAIL_LINES.festival,["今晚明月照空院，師父煮咗清茶，唔知你身在何方。無論行到邊度，記得擡頭望下月色，阿彌陀佛。", "冬至大過年，千祈唔好淨係咬乾糧呀！如果返唔到嚟，記得搵間熱店食碗湯圓，唔好凍親！", "炮竹一響，又係新一年。過去一年辛苦你喇，願你新歲唔止有江湖風雨，仲有安穩嘅歸處。", "新年快樂呀！我幫你折咗隻幸運紙鶴夾喺信入面，記得放喺身邊，今年包你唔會走漏眼！", "大漠月圓大如銀盤，我喺沙丘上面趕緊畫一幅寄返去畀你。到時記住同我講，邊度嘅月色最靚。"]);
+
+function mxS2RepairMenu(id) {
+  var ev = MXS2_REPAIR[id]; if (!ev) return;
+  var opts = ev.choices.map(function (ch) {
+    return { label: ch.label, fn: function () { mxS2RepairChoice(id, ch); } };
+  });
+  mxSDialogue(id, "【和好事件・" + ev.title + "】\n" + ev.text, opts, "落淚");
+}
+function mxS2RepairChoice(id, ch) {
+  var gain = mxSAddFavor(id, ch.favor, "和好事件");
+  var rewardTxt = "";
+  if (ch.reward && gain > 0) {
+    if (ch.reward.silver) { char.silver += ch.reward.silver; rewardTxt = "銀兩 +" + ch.reward.silver; }
+    if (ch.reward.mat) { addMat(ch.reward.mat, ch.reward.n || 1);
+      rewardTxt = (MAT_DEFS[ch.reward.mat] ? MAT_DEFS[ch.reward.mat].name : ch.reward.mat) + " ×" + (ch.reward.n || 1); }
+  }
+  sfx(gain >= 0 ? "quest" : "click"); persist(); renderHud();
+  if (panelOpen) renderPanel();
+  mxSDialogue(id, ch.reply + "\n\n好感 " + (gain > 0 ? "+" : "") + gain +
+    "（" + mx16Comp(id).favor + "/100）" + (rewardTxt ? " · " + rewardTxt : ""),
+    [{ label: "返去傾偈", fn: function () { mxSChatMenu(id); } },
+     { label: "講完啦", ghost: true, fn: closeDialogue }],
+    gain >= 3 ? "微笑" : gain > 0 ? "平靜" : "落淚");
+}
+// 好感里程碑台詞（跨過 25/75/100 觸發）
+var mxS2OrigAddFavor2 = mxSAddFavor;
+mxSAddFavor = function (id, n, why) {
+  var before = mx16Comp(id).favor;
+  var gain = mxS2OrigAddFavor2(id, n, why);
+  var after = mx16Comp(id).favor, lines = MXS2_MILESTONE[id];
+  if (lines && gain > 0) {
+    [25, 75, 100].forEach(function (mark, i) {
+      if (before < mark && after >= mark) {
+        var def = companionDef(id);
+        pushChat("[社交] " + (def ? def.name : id) + " 好感到 " + mark + "：「" + lines[i] + "」");
+        showToast((def ? def.name : id) + " 好感 " + mark + "！", 3600);
+        mxSExpr(id, mark >= 75 ? "大笑" : "微笑");
+      }
+    });
+  }
+  return gain;
+};
+// 低好感時閒聊選單出現和好事件
+var mxS2OrigChatMenu2 = mxSChatMenu;
+mxSChatMenu = function (id) {
+  if (mx16Comp(id).favor < 20 && MXS2_REPAIR[id]) {
+    var def = companionDef(id);
+    mxSDialogue(id, def.name + "好似仲嬲緊你（好感 " + mx16Comp(id).favor +
+      "/100）。要唔要試下和好？",
+      [{ label: "和好事件", fn: function () { mxS2RepairMenu(id); } },
+       { label: "照常傾偈", fn: function () { mxS2OrigChatMenu2(id); } },
+       { label: "講完啦", ghost: true, fn: closeDialogue }], "落淚");
+    return;
+  }
+  mxS2OrigChatMenu2(id);
+};
+
+
+// ===== social-7（fx3-53）：閒聊／飛鴿回覆配對修正（其他 AI 投稿審批通過）=====
+var MXS3_CHAT_REPLIES = {"atie": [[["有你呢句就穩陣！遇到水匪我即刻搵你幫手。", 2], ["收到，經過黃河邊我會多啲留神。", 1], ["水匪扮船家都算新聞？我行江湖唔驚呢啲。", -2]], [["講得好！得閒同我練兩手，幫我睇下個節奏？", 2], ["多謝提點，我之後練招會留意。", 1], ["劈得準有鬼用，招式唔夠型點震到人。", -2]], [["好，飲茶唔再提——不過你師父對你真係唔錯。", 2], ["長輩有時係口硬心軟，唔好放喺心上。", 1], ["咁大個人仲諗返細個俾人鬧，你都幾玻璃心。", -2]], [["哈哈！咁劍客咪要帶把『劍光』先敢行夜路？", 2], ["幾好笑喎，下次講多幾個。", 1], ["好冷呀，笑話唔好笑，刀光又唔係燈籠。", -2]]], "qingyi": [[["好呀，得閒我同你一齊去靜靜睇一次。", 2], ["聽落幾特別，有機會真係想見識下。", 1], ["壁畫識發光？肯定係有人亂傳，晒氣啦。", -2]], [["多謝你，每次心浮聽你講一句就會靜落嚟。", 2], ["明白，心態穩啲的確好緊要。", 1], ["講咁多意境做乜，招式勁咪打得贏囉。", -2]], [["嗰份唔講出口嘅牽掛，先最難忘。我陪你坐陣。", 2], ["師父雖然唔多言，但一定好緊張你。", 1], ["遞把劍就想喊？你師門啲人咁鍾意煽情㗎？", -2]], [["唔講都唔緊要，呢壺茶我陪你慢慢飲。", 2], ["好呀，你快啲趁熱飲杯茶。", 1], ["講到一半又唔講，吊人胃口好玩咩？", -2]]], "changqiang": [[["講得啱，守住呢份太平，辛苦嘅人都值回票價。", 2], ["係呀，太平總好過打仗。", 1], ["太太平平咪好悶，無仗打點顯得我哋威風。", -2]], [["有道理，下盤紮穩先控到長槍重心。", 2], ["明白，基本功的確最緊要。", 1], ["只要夠快夠狠，企唔穩咪一樣捅到人。", -2]], [["呢度一直係你落腳嘅地方，大家唔會散。", 2], ["守關辛苦喇，而家終於可以安安穩穩。", 1], ["三年都唔記得屋企人？你記性咁差㗎？", -2]], [["哈哈，咁叫『橫掃千軍』，阿鐵今次領教到你槍法啦！", 2], ["哈哈，以後轉身記得望清楚後面。", 1], ["你支槍咁麻煩，行路都唔識睇位，抵阿鐵追你。", -2]]], "tiequan": [[["哈哈，阿嫂你一拍檯，佢肯定即刻畀返兩塊大嘅你！", 2], ["係呀，做生意最緊要老實。", 1], ["一塊燒餅啫，為少少嘢嘈唔覺得失禮咩？", -2]], [["阿嫂真係狠人！睇嚟我都要跟住加操唔偷懶先得！", 2], ["嗯，苦練一定有回報。", 1], ["一日打三千拳？你當個手唔係肉造㗎咩？", -2]], [["阿嫂你真係犀利，呢份骨氣夠晒照亮成條街！", 2], ["辛苦晒你，好彩而家一切都順順利利。", 1], ["捱過咪算，唔好日日拎出嚟講自己幾慘。", -2]], [["哈哈，咁下次我去幫襯，阿嫂幫我講價搭多兩棵蔥！", 2], ["哈哈，親切都係好事嚟嘅。", 1], ["唓，乜你讚人都唔識講句好聽嘅。", -2]]], "xiaoyan": [[["嘩，包我躡手躡腳行過去，唔驚走隻白鷺媽媽！", 2], ["好呀，得閒一齊去遠處望下。", 1], ["兩隻鳥蛋有咩好睇，又唔係金蛋。", -2]], [["估唔到小燕弓手仲係個小哲學家，受教啦！", 2], ["有道理，順勢而為的確冇咁易撞板。", 1], ["箭射偏係你技術唔掂，唔好賴風向喎。", -2]], [["係啦係啦，最矮嗰個先係全場最準嘅神箭手！", 2], ["唔好理人點講，你有實力最實際。", 1], ["射得遠又點，身高都係生唔高㗎啦。", -2]], [["咁下次佢飛低，記得幫我叫佢唔好喺我頭頂跌嘢！", 2], ["哈哈，你講得幾可愛喎。", 1], ["燕子飛低係因為要落雨，唔係得閒同你打招呼。", -2]]], "wuying": [[["明白，師父提醒我記住。有異樣我即刻收聲避開。", 2], ["多謝提醒，我呢排會早啲返嚟。", 1], ["行蹤被人買咪買囉，我行得正企得正唔驚。", -2]], [["受教。以後出手前，我必先確認落腳點。", 2], ["嗯，凡事留條後路會穩陣啲。", 1], ["打架諗住點走？咁咪未打已經輸咗氣勢。", -2]], [["嗯，我知道。無論幾時，只要我叫，你都喺度。", 2], ["名字只係稱號，你喺度就夠。", 1], ["咁神秘做乜，連個真名都冇，點叫你呀？", -2]], [["唔使講出嚟我都明。有師父喺度，我自然安心。", 2], ["你唔識講笑都唔緊要，我唔會介意。", 1], ["唔識講笑就唔好夾硬講啦，場面好尷尬。", -2]]], "suwen": [[["多謝素問掛心，我自己會留意，你自己都記得唔好凍親。", 2], ["收到，轉涼係要著多件衫。", 1], ["我身體壯過牛，洗乜成日怕傷風搵你開藥。", -2]], [["有道理，同你傾完計，我覺得個心定咗好多。", 2], ["好，我下次會試下放慢個呼吸。", 1], ["打緊架邊有時間慢慢深呼吸，比人劈中點算。", -2]], [["你已經盡咗全力。如果夜晚心唔安，記得搵我講兩句。", 2], ["世事總有遺憾，唔好咩責任都攬上身。", 1], ["做醫者日日見生離死別，仲唔開心咪太唔專業。", -2]], [["咁多謝素問大夫咁溫柔嘅方子，我一定乖乖照做。", 2], ["哈哈，咁我以後會多啲笑。", 1], ["笑可以醫病咩？你個大夫幾時變咗江湖郎中。", -2]]], "xuanseng": [[["身在鬧市而心不動，確實係更高一層嘅定力。", 2], ["方丈呢句講得幾有道理。", 1], ["咁多遊人嘈到死，仲點靜心唸經呀。", -2]], [["明白，師父講得透徹。弟子會先把心收斂好。", 2], ["嗯，修心比淨練招式更長遠。", 1], ["淨坐喺度修心唔練功，金鐘點會自己響。", -2]], [["講得真好。保留念想，同時唔被困住，已係自在。", 2], ["能睇得咁開，的確唔容易。", 1], ["講到尾仲係記掛住，咁出家嚟做乜？", -2]], [["承師父吉言，心寬自得安穩。", 2], ["多謝，你呢句話聽落好舒服。", 1], ["齋笑就有福報？咁邊個仲肯做善事。", -2]]], "huashi": [[["好想親眼睇下！有你帶路講解，肯定更明白當中神韻。", 2], ["修復壁畫唔容易，有機會真係想見識下。", 1], ["牆上面嘅舊畫啫，翻新完咪都係一堆顏料。", -2]], [["俾畫師咁樣讚，我覺得呢套招式真係冇白練。", 2], ["多謝誇獎，我以後會繼續琢磨。", 1], ["打架係講實力，有『畫意』唔會痛㗎喎。", -2]], [["能夠入到你畫紙，我榮幸至極。幾時得閒我幫你擺好個神態。", 2], ["呢個念頭幾有意思，期待睇到你呢幅新畫。", 1], ["畫飛天咪畫飛天，畫我做乜，咁奇怪。", -2]], [["咁我唔客氣，等住睇大畫師憑記憶畫出嚟嘅傑作！", 2], ["哈哈，記性咁好，真係佩服你。", 1], ["唔畫就唔畫啦，成日講啲唔切實際嘅說話。", -2]]], "butou": [[["放心，越太平越唔可以鬆懈，巡防一樣照足規矩！", 2], ["夜市熱鬧係好事，證明百姓過得安心。", 1], ["成日話太平，其實係你哋懶咗冇捉賊咋嘛。", -2]], [["捕頭講得啱，正氣先係壓陣嘅根本，受教！", 2], ["明白，做人同練武都要企得正。", 1], ["打贏敵人唔使講咁多正邪，快刀斬亂麻先實際。", -2]], [["寧慢勿錯，咁先對得住手上塊令牌同百姓。", 2], ["肯反省又肯改進，呢種心態好難得。", 1], ["查案咁慢，賊仔早走晒啦，驚咁多做乜。", -2]], [["多謝捕頭大人『明察秋毫』！睇嚟我冇入錯行。", 2], ["哈哈，多謝捕頭認可我係好人。", 1], ["乜你做捕頭單憑個樣判斷好人壞人？咁點破案。", -2]]], "taishanjianke": [[["切磋論劍、輸贏灑脫，呢種風範先算真正劍客！", 2], ["聽落幾有意思，有機會都想睇下熱鬧。", 1], ["為咗一餐酒比劍，咁咪好兒戲？", -2]], [["一針見血！請師父指點，點樣平衡出劍嘅速度同準繩？", 2], ["嗯，快與準缺一不可。", 1], ["邊個得閒理莽夫定書生，贏到就係好劍。", -2]], [["師恩如山，呢份傳承師父一定睇到。弟子必不負所託。", 2], ["師父對你意義重大，記得佢嘅教誨就夠。", 1], ["落雪企成晚會凍病㗎，人死不能復生啦。", -2]], [["劍隨心動，能被師父睇出變化，說明弟子又進咗一步。", 2], ["哈哈，原來我笑起嚟會影響劍氣。", 1], ["你講呢啲算乜觀察，硬係要講到咩都同劍有關。", -2]]]};
+var MXS3_MAIL_REPLIES = {"daily": [[["收到你隻信鴿，知道你平安我就安心。你都記得準時食飯唞下。", 2], ["多謝你寫信講近況，得閒返茶館再聚。", 1], ["呢啲雞毛蒜皮事都寄隻鴿過嚟，唔嫌麻煩咩。", -1]], [["天氣成日轉，你喺外面千祈唔好硬撐，返嚟記得飲返杯熱茶。", 2], ["收到，多謝提醒，你都多保重。", 1], ["我都咁大個人，唔使你封封信都提住。", -1]], [["聽你講完我都好似去咗現場一樣！下次有呢啲奇聞記得留起等我返嚟再傾。", 2], ["收到，睇嚟你呢排幾豐富喎。", 1], ["聽落好悶，下次有要緊事再傳書啦。", -1]]], "invite": [[["一定到！我好期待同你一齊去，記得留定個位俾我！", 2], ["收到，得閒我會過去搵你。", 1], ["我咁忙，邊有時間陪你周圍行。", -1]], [["正合我意！準時到場，唔好手下留情！", 2], ["收到，到時見。", 1], ["唔想去啦，你自己一個人搞掂咪得。", -1]], [["你開口點會唔去！記住唔好偷步開動，等埋我嚟！", 2], ["好呀，如果趕得切我就過嚟。", 1], ["下回先啦，淨係坐喺度飲茶好浪費時間。", -1]]], "festival": [[["中秋快樂！就算隔住千里，擡頭見到嘅都係同一輪明月，願你歲歲平安。", 2], ["收到你祝福，祝你中秋快樂。", 1], ["仲有心情寫信過節，我忙到連月餅都冇時間食。", -1]], [["冬至安康！千祈唔好淨係忙住趕路，記住食碗暖湯圓先好返去歇。", 2], ["多謝，冬至快樂，你都添多件衫。", 1], ["年年冬至都講呢句，有冇啲新意。", -1]], [["新歲大吉！多謝過去一年有你同行，願你今年平安順遂、所願皆得！", 2], ["新年快樂，祝你萬事如意。", 1], ["又大一歲有咩好恭喜，睇下封信就算啦。", -1]]]};
+mxSDoChat = function (id, topicIdx) {
+  var topic = MXS_TOPICS[topicIdx];
+  var reps = (MXS3_CHAT_REPLIES[id] || [])[topicIdx];
+  if (!reps) return mxS2OrigDoChat(id, topicIdx);
+  var order = reps.map(function (r, i) { return i; });
+  // 每日固定打亂次序，唔好第一個永遠係啱性格
+  var seed = 0, key = id + topicIdx + todayStr();
+  for (var i = 0; i < key.length; i++) seed = (seed * 31 + key.charCodeAt(i)) % 997;
+  order.sort(function (a, b) { return ((seed + a * 7) % 5) - ((seed + b * 7) % 5); });
+  var opts = order.map(function (i) {
+    return { label: "「" + reps[i][0] + "」",
+      fn: function () { mxS3ChatReply(id, topicIdx, reps[i][1]); } };
+  });
+  mxSDialogue(id, "「" + MXS_LINES[id].chat[topicIdx] + "」", opts, topic.expr);
+  return true;
+};
+function mxS3ChatReply(id, topicIdx, delta) {
+  var m = mxS(), used = m.daily.chat[id] || 0, gain = 0;
+  if (used < 3) {
+    m.daily.chat[id] = used + 1;
+    gain = mxSAddFavor(id, delta, "閒聊・" + MXS_TOPICS[topicIdx].name);
+  } else if (delta < 0) gain = mxSAddFavor(id, delta, "閒聊踩雷");
+  else m.lastTalk[id] = todayStr();
+  sfx("click"); persist();
+  if (panelOpen) renderPanel();
+  var kind = delta >= 2 ? "good" : delta < 0 ? "bad" : "ok";
+  mxSDialogue(id, MXS2_REPLY_LINES[kind] + "\n\n好感 " + (gain > 0 ? "+" : "") + gain +
+    "（" + mx16Comp(id).favor + "/100）" +
+    (used >= 3 && delta > 0 ? "（今日閒聊好感已滿）" : ""),
+    [{ label: "再傾其他話題", fn: function () { mxSChatMenu(id); } },
+     { label: "送禮", fn: function () { mxS2GiftMenu(id); } },
+     { label: "邀請同遊", fn: function () { mxSInviteMenu(id); } },
+     { label: "講完啦", ghost: true, fn: closeDialogue }],
+    kind === "good" ? "大笑" : kind === "bad" ? "落淚" : "微笑");
+}
+var mxS3OrigMailOpen = mxSMailOpen;
+mxSMailOpen = function (mailId) {
+  var m = mxS();
+  var mail = m.mail.filter(function (x) { return x.id === mailId; })[0];
+  if (!mail || mail.replied || !MXS3_MAIL_REPLIES[mail.kind]) return mxS3OrigMailOpen(mailId);
+  mail.read = true;
+  var def = companionDef(mail.from);
+  persist();
+  var groups = MXS3_MAIL_REPLIES[mail.kind];
+  var h = 0; for (var i = 0; i < mail.id.length; i++) h = (h * 31 + mail.id.charCodeAt(i)) % 997;
+  var reps = groups[h % groups.length];
+  var opts = reps.map(function (r) {
+    return { label: "回覆：「" + r[0] + "」",
+      fn: function () { mxSMailReply(mail, r[1], r[0]); } };
+  });
+  if (mail.kind === "invite")
+    opts.push({ label: "應邀同遊", fn: function () { mxSInviteMenu(mail.from); } });
+  opts.push({ label: "閒聊", fn: function () { mxSChatMenu(mail.from); } });
+  opts.push({ label: "收起封信", ghost: true, fn: function () {
+    closeDialogue(); setPanel(true, "social"); } });
+  mxSDialogue(mail.from, "\n\n" + def.name + "：「" + mail.text + "」", opts, "微笑");
+};
+
+// ===== social-8（fx3-56）：其他 AI 實測清單修正（P0/P1/P2）=====
+// 1. 和好事件：只喺曾觸怒先觸發，每日一次，獎勵只首次
+var mxS4OrigAddFavor = mxSAddFavor;
+mxSAddFavor = function (id, n, why) {
+  var gain = mxS4OrigAddFavor(id, n, why);
+  var m = mxS();
+  if (!m.upset) m.upset = {};
+  if (n < 0) m.upset[id] = true;
+  if (mx16Comp(id).favor >= 20) m.upset[id] = false;
+  return gain;
+};
+var mxS4OrigChatMenu = mxSChatMenu;
+mxSChatMenu = function (id) {
+  var m = mxS();
+  var canRepair = m.upset && m.upset[id] && mx16Comp(id).favor < 20 &&
+    MXS2_REPAIR[id] && !(m.daily.repair && m.daily.repair[id]);
+  if (canRepair) {
+    var def = companionDef(id);
+    mxSDialogue(id, def.name + "好似仲嬲緊你（好感 " + mx16Comp(id).favor +
+      "/100）。要唔要試下和好？",
+      [{ label: "和好事件", fn: function () { mxS2RepairMenu(id); } },
+       { label: "照常傾偈", fn: function () { mxS2OrigChatMenu2(id); } },
+       { label: "講完啦", ghost: true, fn: closeDialogue }], "落淚");
+    return;
+  }
+  mxS2OrigChatMenu2(id);
+};
+var mxS4OrigRepairChoice = mxS2RepairChoice;
+mxS2RepairChoice = function (id, ch) {
+  var m = mxS();
+  if (!m.daily.repair) m.daily.repair = {};
+  if (m.daily.repair[id]) { showToast("今日已經和好過，聽日再嚟。", 3000); return; }
+  m.daily.repair[id] = true;
+  if (!m.repairRewarded) m.repairRewarded = {};
+  var ch2 = { label: ch.label, favor: ch.favor, reply: ch.reply,
+    reward: m.repairRewarded[id] ? null : ch.reward };
+  if (ch.reward) m.repairRewarded[id] = true;
+  mxS4OrigRepairChoice(id, ch2);
+  if (ch.favor > 0 && m.upset) m.upset[id] = false;
+  persist();
+};
+// 2. 主動飛鴿每位每日一次
+var mxS4OrigDoSendMail = mxSDoSendMail;
+mxSDoSendMail = function (id, kind) {
+  var m = mxS();
+  if (!m.daily.sendMail) m.daily.sendMail = {};
+  if (m.daily.sendMail[id]) {
+    showToast("今日已經寄過信俾" + companionDef(id).name + "，聽日再傳書。", 3400);
+    return false;
+  }
+  m.daily.sendMail[id] = true;
+  return mxS4OrigDoSendMail(id, kind);
+};
+// 3. 飛鴿專屬信件池（fx3-48 十五封按角色分返，唔再串台）
+var MXS_MAIL_BY_CHAR = {
+  atie: { daily: ["今日喺河邊釣咗條成手臂長嘅大魚，差啲甩鉤。可惜你唔喺度，唔係肯定分你一半。記住得閒返嚟開餐！"] },
+  qingyi: { daily: ["茶館窗外隻桂花開咗，香氣飄到我桌前。寫封信問下你近排順唔順利，唔好淨係顧住趕路，間中都要唞下。"],
+    festival: ["炮竹一響，又係新一年。過去一年辛苦你喇，願你新歲唔止有江湖風雨，仲有安穩嘅歸處。"] },
+  suwen: { daily: ["呢兩日轉季，好多人傷風。我幫你留咗一包潤肺花茶喺茶館，經過記住嚟拎，唔好成日忘記飲水。"] },
+  butou: { daily: ["今日捉咗個喺街市扒銀包嘅滑頭賊，佢仲話識你個名添！查清楚原來亂噏，放心。得閒返嚟飲杯茶，有單舊案想同你傾。"] },
+  taishanjianke: { daily: ["今早落霜，我喺崖邊練咗百式泰山劍。比昨日順咗半分。你呢？唔好因為江湖太平就荒廢功課。"] },
+  xiaoyan: { invite: ["喂！聽日市集有雜耍同放風箏呀，我已經留好兩隻靚紙鳶！快啲嚟，遲到罰你請食糖葫蘆！"],
+    festival: ["新年快樂呀！我幫你折咗隻幸運紙鶴夾喺信入面，記得放喺身邊，今年包你唔會走漏眼！"] },
+  huashi: { invite: ["黃昏山崖嘅雲彩肯定會變紫紅色，難得一見。可唔可以抽個時辰陪我去寫生？冇你喺側邊，呢幅畫總似少咗點神韻。"],
+    festival: ["大漠月圓大如銀盤，我喺沙丘上面趕緊畫一幅寄返去畀你。到時記住同我講，邊度嘅月色最靚。"] },
+  changqiang: { invite: ["明日換防，下晝得兩個時辰空檔。如果你唔忙，過嚟校場同我過幾招槍法，比一個人對住草靶有用得多。"] },
+  wuying: { invite: ["子時。茶館後巷老地方。有樣暗器收勢問題，你上次未睇清。唔嚟隨你。"] },
+  tiequan: { invite: ["阿嫂今日燉咗老火湯，仲整咗你鍾意嗰味小菜！黃昏早啲返嚟茶館，遲咗俾阿鐵嗰班掃光㗎！"],
+    festival: ["冬至大過年，千祈唔好淨係咬乾糧呀！如果返唔到嚟，記得搵間熱店食碗湯圓，唔好凍親！"] },
+  xuanseng: { festival: ["今晚明月照空院，師父煮咗清茶，唔知你身在何方。無論行到邊度，記得擡頭望下月色，阿彌陀佛。"] }
+};
+// 由全局池剔走專屬句，通用池只剩通用句
+Object.keys(MXS_MAIL_BY_CHAR).forEach(function (cid) {
+  Object.keys(MXS_MAIL_BY_CHAR[cid]).forEach(function (kind) {
+    MXS_MAIL_BY_CHAR[cid][kind].forEach(function (line) {
+      var i = MXS_MAIL_LINES[kind].indexOf(line);
+      if (i >= 0) MXS_MAIL_LINES[kind].splice(i, 1);
+    });
+  });
+});
+function mxS4MailLine(id, kind) {
+  var own = MXS_MAIL_BY_CHAR[id] && MXS_MAIL_BY_CHAR[id][kind];
+  var pool = (own && own.length && Math.random() < 0.7) ? own
+    : (MXS_MAIL_LINES[kind] || MXS_MAIL_LINES.daily);
+  var recent = (char && mxS() ? mxS().mail.slice(0, 10).map(function (x) { return x.text; }) : []);
+  var fresh = pool.filter(function (line) {
+    return recent.every(function (t) { return t.indexOf(line) < 0; });
+  });
+  var use = fresh.length ? fresh : pool;
+  return use[Math.floor(Math.random() * use.length)];
+}
+var mxS4OrigMailGen = mxSMailGen;
+mxSMailGen = function (force) {
+  var before = mxS().mail.length;
+  var made = mxS4OrigMailGen(force);
+  // 新生成嘅信改抽專屬池（原函數已入箱，逐封換文案）
+  var m = mxS(), fresh = m.mail.slice(0, Math.max(0, m.mail.length - before));
+  fresh.forEach(function (mail) { mail.text = mxS4MailLine(mail.from, mail.kind); });
+  if (fresh.length) persist();
+  return made;
+};
+// 主動寄信回信同樣用專屬池：攔截入箱後換文案
+var mxS4OrigDoSendMail2 = mxSDoSendMail;
+mxSDoSendMail = function (id, kind) {
+  var ok = mxS4OrigDoSendMail2(id, kind);
+  if (ok) {
+    var m = mxS();
+    if (m.mail[0] && m.mail[0].from === id)
+      m.mail[0].text = "收到你封信啦。" + mxS4MailLine(id, kind);
+    persist();
+  }
+  return ok;
+};
+// 4. 飛鴿回覆：節日按內容揀組、選項打亂、負好感文案同格式
+var mxS4OrigMailOpen = mxSMailOpen;
+mxSMailOpen = function (mailId) {
+  var m = mxS();
+  var mail = m.mail.filter(function (x) { return x.id === mailId; })[0];
+  if (!mail || mail.replied || !MXS3_MAIL_REPLIES[mail.kind])
+    return mxS4OrigMailOpen(mailId);
+  mail.read = true;
+  var def = companionDef(mail.from);
+  persist();
+  var groups = MXS3_MAIL_REPLIES[mail.kind], reps;
+  if (mail.kind === "festival") {
+    var t = mail.text;
+    reps = /冬至|湯圓/.test(t) ? groups[1] :
+      /新年|新歲|炮竹|紙鶴/.test(t) ? groups[2] : groups[0];
+  } else {
+    var h = 0; for (var i = 0; i < mail.id.length; i++)
+      h = (h * 31 + mail.id.charCodeAt(i)) % 997;
+    reps = groups[h % groups.length];
+  }
+  var order = reps.map(function (r, i) { return i; });
+  var seed = 0, key = mail.id;
+  for (var j = 0; j < key.length; j++) seed = (seed * 31 + key.charCodeAt(j)) % 997;
+  order.sort(function (a, b) { return ((seed + a * 7) % 5) - ((seed + b * 7) % 5); });
+  var opts = order.map(function (i) {
+    return { label: "回覆：「" + reps[i][0] + "」",
+      fn: function () { mxSMailReply(mail, reps[i][1], reps[i][0]); } };
+  });
+  if (mail.kind === "invite")
+    opts.push({ label: "應邀同遊", fn: function () { mxSInviteMenu(mail.from); } });
+  opts.push({ label: "閒聊", fn: function () { mxSChatMenu(mail.from); } });
+  opts.push({ label: "收起封信", ghost: true, fn: function () {
+    closeDialogue(); setPanel(true, "social"); } });
+  mxSDialogue(mail.from, def.name + "：「" + mail.text + "」", opts, "微笑");
+};
+mxSMailReply = function (mail, favorGain, text) {
+  if (mail.replied) return false;
+  mail.replied = true; mail.read = true;
+  var m = mxS();
+  m.mailReplied++;
+  var gain = mxSAddFavor(mail.from, favorGain, "飛鴿回覆");
+  pushChat("[飛鴿] 回覆" + companionDef(mail.from).name + "：「" + text +
+    "」好感 " + (gain > 0 ? "+" : "") + gain + "。");
+  sfx("quest"); persist(); mxSCheckAch();
+  var line = favorGain >= 2 ? "收到你回信啦。鴿子飛得快，我心跳得仲快。"
+    : favorGain >= 1 ? "收到，多謝你回信。江湖見。"
+    : "……收到。原來你咁忙，唔打擾你啦。";
+  mxSDialogue(mail.from, line + "\n\n好感 " + (gain > 0 ? "+" : "") + gain +
+    "（" + mx16Comp(mail.from).favor + "/100）",
+    [{ label: "邀請同遊", fn: function () { mxSInviteMenu(mail.from); } },
+     { label: "返收件箱", ghost: true, fn: function () {
+       closeDialogue(); setPanel(true, "social"); } }],
+    favorGain >= 2 ? "羞澀" : favorGain >= 1 ? "微笑" : "落淚");
+  return true;
+};
+// 5. 同遊途中入茶館：確認結束同遊直接入
+var mxS4OrigStartTea = mxSStartTea;
+mxSStartTea = function () {
+  if (mxSInst && mxSInst.kind === "tour") {
+    var def = companionDef(mxSInst.compId);
+    setPanel(false);
+    openDialogue("江湖茶館", "而家同緊" + (def ? def.name : "友人") +
+      "同遊，要唔要結束同遊直接入茶館？",
+      [{ label: "結束同遊，入茶館", fn: function () {
+          mxSEndInst(false); mxS4OrigStartTea(); } },
+       { label: "取消，繼續同遊", ghost: true, fn: closeDialogue }]);
+    return false;
+  }
+  return mxS4OrigStartTea();
+};
+// 6. 未招募口徑對齊（方案 A）：名錄頂部補說明
+var mxS4OrigFriendsHtml = mxSFriendsHtml;
+mxSFriendsHtml = function () {
+  return mxS4OrigFriendsHtml().replace("未招募江湖人可以試遊一次。",
+    "未招募江湖人可以試遊一次，亦可以去江湖茶館偶遇傾偈。");
+};
+// 8. 幫會未創幫加前往隊伍頁掣
+var mxS4OrigGuildHtml = mxSGuildHtml;
+mxSGuildHtml = function () {
+  var html = mxS4OrigGuildHtml();
+  if (!m7().guild)
+    html = html.replace("之後有成員職位、幫會聊天、幫會活動、貢獻排行榜。</div>",
+      "之後有成員職位、幫會聊天、幫會活動、貢獻排行榜。" +
+      '<div class="mxSBtns"><button type="button" class="mxChip" ' +
+      'data-mxs-goparty="1">前往隊伍頁創幫</button></div></div>');
+  return html;
+};
+document.addEventListener("click", function (e) {
+  var t = e.target.closest ? e.target.closest("[data-mxs-goparty]") : null;
+  if (t) { sfx("click"); setPanel(true, "party"); }
+  var p = e.target.closest ? e.target.closest("[data-mxs-private]") : null;
+  if (p) { mxSPrivateTarget = p.getAttribute("data-mxs-private"); sfx("click"); renderPanel(); }
+});
+// 私聊揀對象＋世界頻道友人回覆
+var mxSPrivateTarget = null;
+var mxS4OrigChatHtml = mxSChatHtml;
+mxSChatHtml = function () {
+  var html = mxS4OrigChatHtml();
+  if (mxSChannel === "private") {
+    var recruited = COMPANION_DEFS.filter(function (d) { return mxSRecruited(d.id); });
+    var list = recruited.length ? recruited : COMPANION_DEFS;
+    if (!mxSPrivateTarget) mxSPrivateTarget = list[0].id;
+    var chips = '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">私聊對象：</div>' +
+      '<div class="mxSBtns">' + list.map(function (d) {
+        return '<button type="button" class="mxChip" data-mxs-private="' + d.id +
+          '" aria-pressed="' + String(mxSPrivateTarget === d.id) + '">' +
+          escapeHtml(d.name) + "</button>";
+      }).join("") + "</div>";
+    html = html.replace('<div class="mxSCard">', chips + '<div class="mxSCard">');
+  }
+  return html;
+};
+var mxS4OrigSendChat = mxSSendChat;
+mxSSendChat = function (text, channel) {
+  channel = channel || mxSChannel;
+  if (channel === "private" && mxSPrivateTarget) {
+    var def = companionDef(mxSPrivateTarget);
+    pushChat("[私聊] " + char.name + " → " + def.name + "：" + text);
+    mxS().chatSent++;
+    persist(); mxSCheckAch();
+    setTimeout(function () {
+      if (!char) return;
+      pushChat("[私聊] " + def.name + "：收到你訊息啦。得閒一齊去遊玩，唔好淨係打怪。");
+      mxS().lastTalk[def.id] = todayStr();
+      if (panelOpen && panelTab === "social") renderPanel();
+    }, 600);
+    if (panelOpen && panelTab === "social") renderPanel();
+    return true;
+  }
+  var ok = mxS4OrigSendChat(text, channel);
+  if (ok && channel === "world") {
+    setTimeout(function () {
+      if (!char) return;
+      var recruited = COMPANION_DEFS.filter(function (d) { return mxSRecruited(d.id); });
+      var pool = recruited.length ? recruited : COMPANION_DEFS;
+      var d = pool[Math.floor(Math.random() * pool.length)];
+      var wr = ["講得好，茶館見！唔打怪嗰種。", "收到！得閒一齊去遊玩。",
+        "哈哈，江湖就係要咁熱鬧。", "保重，路上小心，有事叫我。",
+        "好景記得影張相，返嚟俾我睇。"];
+      pushChat("[江湖] " + d.name + "：" + wr[Math.floor(Math.random() * wr.length)]);
+      if (panelOpen && panelTab === "social") renderPanel();
+    }, 1400);
+  }
+  return ok;
+};
+
+// ---- social-9 fx3-59：放風箏/猜燈謎新活動 + 茶館群像5則 + 節日聚首3則 ----
+var MXS9_KITE = {"atie": "嘩！隻大鷹飛高過茶館個屋頂喇！睇我再放多半卷線！", "qingyi": "線喺手度，風喺天度……原來放得太高，反而唔捨得收返。", "changqiang": "順風借力，拉線如控槍，唔使死力先穩。", "tiequan": "哈哈，扯到隻手都酸，好似拖緊個唔肯行嘅百厭仔！", "xiaoyan": "哇哇哇！我隻蝴蝶風箏飛贏你嗰隻啦！唔准扯我條線！", "wuying": "……風向轉東北。收線三尺，否則纏樹。", "suwen": "吹下秋風鬆下肩頸，幾好，記得唔好跑太急。", "xuanseng": "風箏乘風而起，亦因線而定，與人心無異。", "huashi": "呢抹晴空配紙鳶，簡直係活嘅水墨畫！", "butou": "喺半空望落去，成個開封城嘅巷口都一清二楚。", "taishanjianke": "紙鳶借勢而已，但求穩唔求花巧，尚有可取之處。"};
+var MXS9_RIDDLE = {"atie": "繞咁大個彎做乜？直接講答案咪快囉——哎，唔准笑我估錯！", "qingyi": "呢句謎面藏咗雙關，我好似估到少少……你又點睇？", "changqiang": "『有頭無尾，直來直往』……唔係槍頭係乜？", "tiequan": "哈哈，猜中嗰條係『鍋蓋』！阿嫂成日掂廚房點會輸！", "xiaoyan": "唔准偷睇後面呀！呢條我一定自己估中！", "wuying": "……謎底係『影子』。太淺。", "suwen": "原來係一味藥材名，設計燈謎嘅人好用心。", "xuanseng": "謎即是執，破謎即見真，呢盞燈有趣。", "huashi": "燈影搖曳，呢啲字句比畫更令人回味。", "butou": "推敲燈謎同查案一樣，線索永遠喺最唔起眼嗰句。", "taishanjianke": "字面雕蟲小技，但求心機縝密，算你答得快。"};
+var MXS9_GROUPS = [{"title": "河魚定藥草？（阿鐵 × 素問）", "scene": "阿鐵拎住條鮮跳河魚衝入茶館叫掌櫃清蒸，隔籬檯嘅素問即刻蹙眉掩鼻：「魚腥味好影響我聞啲藥香……」兩人互相望住，氣氛有啲尷尬。", "opts": [{"label": "建議坐去茶館後院，阿鐵坐上風位食魚、素問坐屋簷下晾藥。", "deltas": {"atie": 2, "suwen": 2}}, {"label": "笑住幫阿鐵搶過條魚話：「今日我請食清淡豆腐，河魚留返聽日河邊烤。」", "deltas": {"atie": -1, "suwen": 3}}, {"label": "拍檯大笑：「素問你太嬌氣，阿鐵快啲叫掌櫃多落啲薑！」", "deltas": {"atie": 3, "suwen": -2}}]}, {"title": "槍與劍嘅嘴上比試（長槍趙 × 泰山劍客）", "scene": "長槍趙同泰山劍客坐埋一檯飲茶，講起「一寸長一寸強」定「劍走偏鋒快」，兩個人眼神越來越銳利，茶杯都幾乎震起來。", "opts": [{"label": "笑住話：「唔如點到為止，用筷子當兵器較量三招？」", "deltas": {"changqiang": 2, "taishanjianke": 2}}, {"label": "企喺長槍趙嗰邊：「關口實戰，長槍守陣的確穩啲。」", "deltas": {"changqiang": 3, "taishanjianke": -2}}, {"label": "話：「兩位咁嘈，唔如靜靜飲茶啦。」", "deltas": {"changqiang": -1, "taishanjianke": -1}}]}, {"title": "畫稿上嘅箭窿（小燕 × 莫高畫師）", "scene": "小燕喺後院試新箭，唔小心一支流箭擦過莫高畫師啱啱晾開嘅山水畫邊緣。小燕嚇到面青，畫師呆咗望住嗰道缺口。", "opts": [{"label": "體貼打圓場：「呢道缺口啱啱好補隻飛燕，叫《秋山驚燕》！」", "deltas": {"xiaoyan": 3, "huashi": 3}}, {"label": "幫小燕認錯，陪佢去搵新紙同玉屑補畫。", "deltas": {"xiaoyan": 2, "huashi": 1}}, {"label": "笑小燕：「射到畫紙度，仲點算弓手呀！」", "deltas": {"xiaoyan": -2, "huashi": 1}}]}, {"title": "銀兩試探（開封捕頭 × 青衣 × 玄僧）", "scene": "茶館角落有個豪客丟低一大錠銀子話要包場兼請三位飲酒，青衣眼神微冷，玄僧合十唔語，開封捕頭已經準備起身問話。", "opts": [{"label": "沉穩幫佢哋擋低：「三位只飲清茶，呢錠銀請閣下收返。」", "deltas": {"butou": 3, "qingyi": 2, "xuanseng": 2}}, {"label": "笑住接過：「我幫你問清楚係咪正當來歷先再講。」", "deltas": {"butou": 1, "qingyi": -1, "xuanseng": -1}}, {"label": "叫大家唔使客氣，照收當加餸。", "deltas": {"butou": -3, "qingyi": -2, "xuanseng": -3}}]}, {"title": "暗角茶香與母性叮囑（鐵拳嫂 × 無影）", "scene": "無影照舊縮喺茶館最暗嘅角落淨飲白開水，鐵拳嫂睇唔過眼，捧住一大碗熱湯行埋去：「後生仔面青口唇白，飲碗湯先！」無影成個人僵咗一秒。", "opts": [{"label": "平靜幫口：「湯係熱嘅，師父唞一陣再行。」", "deltas": {"tiequan": 2, "wuying": 2}}, {"label": "同鐵拳嫂打趣：「阿嫂你連無影大師都敢管，佢驚你多過驚敵人！」", "deltas": {"tiequan": 3, "wuying": -1}}, {"label": "話：「阿嫂由佢啦，暗器手唔鍾意有人煩佢。」", "deltas": {"tiequan": -2, "wuying": 1}}]}];
+var MXS9_FESTS = [{"name": "中秋", "title": "茶館賞月宴", "scene": "八月十五，茶館掛滿紙燈籠，桂花飄香。眾人難得放低兵器聚首，望住圓月舉杯（有茶有酒，素食清齋另備）。", "lines": {"atie": "人圓月圓，願我哋結義情長，歲歲都咁爽快！", "qingyi": "但願今夜清輝長留，你我心事皆有歸處。", "changqiang": "守關多年，願今年中秋城內城外都平安。", "tiequan": "多食件月餅呀，瘦咗我會心痛㗎！", "xiaoyan": "中秋快樂！睇下邊個嘅燈籠最搶眼！", "wuying": "……月光太亮，今日唔出任務。祝你平安。", "suwen": "入秋涼意重，賞完月記得添衣，身體最緊要。", "xuanseng": "月有陰晴圓缺，願你心燈長明，阿彌陀佛。", "huashi": "今晚銀漢無聲，願你往後所見皆是好風景。", "butou": "願天下太平，少幾宗案，多幾晚似今晚咁安穩。", "taishanjianke": "月下飲茶，難得清靜。望你劍心不染塵。"}}, {"name": "冬至", "title": "茶館團圓湯圓", "scene": "冬至寒風凜凜，茶館熱氣騰騰，大鍋滾住桂花湯圓，大夥圍埋一爐暖手。", "lines": {"atie": "大過年！食多兩碗湯圓，出年力氣仲大！", "qingyi": "寒夜有熱湯，有你陪住，冬日都唔覺冷。", "changqiang": "關外落雪，能返嚟食碗暖湯圓，已係大幸。", "tiequan": "快啲趁熱食！唔夠爐度仲有兩鍋！", "xiaoyan": "嘩，我嗰粒包咗花生餡！祝你甜甜密密呀！", "wuying": "……暖身。留一碗，夠了。", "suwen": "冬至進補啱時候，飲埋啖薑汁湯先好返去。", "xuanseng": "一碗清甜湯圓，暖身亦暖心，冬至吉祥。", "huashi": "雪白湯圓似初雪，願你來歲順遂安康。", "butou": "兄弟圍爐，最難得嘅係安心。冬至快樂！", "taishanjianke": "寒冬正是練志之時。來年再看你進境。"}}, {"name": "新年", "title": "茶館迎春聚首", "scene": "年初一，鞭炮聲仲喺街尾響，茶館門楣貼好新春揮春，眾人齊集拜年。", "lines": {"atie": "新年快樂！願你刀鋒所向無敵，橫財就手！", "qingyi": "新歲初啟，願你歲歲常歡愉，萬事皆如願。", "changqiang": "開春大吉，步步為營，萬事穩妥！", "tiequan": "乖！新一年要健健康康，有咩難處記住返嚟搵阿嫂！", "xiaoyan": "恭喜發財！今年我一定射得比舊年仲準！", "wuying": "……新歲平安。出門小心。", "suwen": "願你來年無病無痛，平安喜樂。", "xuanseng": "一元復始，願你煩惱盡去，自在安然。", "huashi": "春風一吹，萬象更新，願你嘅日子如畫繽紛。", "butou": "新春大吉，願江湖正氣長存，好人有好報！", "taishanjianke": "新歲當有新境界，望你唔好原地踏步。"}}];
+(function () {
+  MXS_ACTS.push({ id: "kite", name: "放風箏", icon: "sun", dx: -260, dy: -120, expr: "大笑" });
+  MXS_ACTS.push({ id: "riddle", name: "猜燈謎", icon: "manual", dx: 260, dy: -60, expr: "驚訝" });
+  Object.keys(MXS9_KITE).forEach(function (id) {
+    if (MXS_LINES[id]) { MXS_LINES[id].kite = MXS9_KITE[id]; MXS_LINES[id].riddle = MXS9_RIDDLE[id]; }
+  });
+})();
+function mxS9DaySeed() {
+  var t = todayStr(), h = 0;
+  for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 9973;
+  return h;
+}
+function mxS9GroupMenu() {
+  var m = mxS();
+  if (m.daily.groupTea) {
+    openDialogue("江湖茶館", "今日茶館已經熱鬧過一輪啦，聽日再嚟睇吓有咩新鮮事。",
+      [{ label: "返茶館活動", fn: function () { mxSTeaMenu(); } },
+       { label: "繼續坐吓", ghost: true, fn: closeDialogue }]);
+    return;
+  }
+  var g = MXS9_GROUPS[mxS9DaySeed() % MXS9_GROUPS.length];
+  openDialogue("茶館群像 · " + g.title, g.scene,
+    g.opts.map(function (o) {
+      return { label: o.label, fn: function () {
+        m.daily.groupTea = true;
+        var notes = [];
+        Object.keys(o.deltas).forEach(function (id) {
+          var gain = mxSAddFavor(id, o.deltas[id], "茶館群像");
+          var def = companionDef(id);
+          notes.push((def ? def.name : id) + " 好感 " + (gain >= 0 ? "+" : "") + gain);
+        });
+        mxSAlbumAdd(Object.keys(o.deltas)[0], "江湖茶館", "茶館群像「" + g.title + "」：" + o.label, "微笑");
+        persist(); mxSHudRender();
+        openDialogue("茶館群像 · " + g.title,
+          "眾人笑住散開，茶香照舊。\n\n" + notes.join("、"),
+          [{ label: "返茶館活動", fn: function () { mxSTeaMenu(); } },
+           { label: "繼續坐吓", ghost: true, fn: closeDialogue }]);
+      } };
+    }).concat([{ label: "唔摻和，靜靜飲茶", ghost: true, fn: function () { mxSTeaMenu(); } }]));
+}
+function mxS9FestMenu() {
+  var m = mxS(), mo = new Date().getMonth() + 1;
+  var idx = (mo === 9 || mo === 10) ? 0 : (mo === 12) ? 1 : (mo <= 2) ? 2 : (mxS9DaySeed() % 3);
+  var f = MXS9_FESTS[idx];
+  var done = !!m.daily.festTea;
+  var lines = Object.keys(f.lines).map(function (id) {
+    var def = companionDef(id);
+    return (def ? def.name : id) + "：「" + f.lines[id] + "」";
+  }).join("\n");
+  openDialogue(f.name + " · " + f.title,
+    f.scene + "\n\n" + lines + (done ? "\n\n（今日已經聚首過，好感聽日再計。）" : ""),
+    [{ label: done ? "返茶館活動" : "同眾人舉杯（全員好感 +1）", fn: function () {
+        if (!done) {
+          m.daily.festTea = true;
+          Object.keys(f.lines).forEach(function (id) { mxSAddFavor(id, 1, "節日聚首"); });
+          mxSAlbumAdd("atie", "江湖茶館", f.name + "茶館聚首「" + f.title + "」，眾人逐位送上祝福。", "大笑");
+          persist(); mxSHudRender();
+        }
+        mxSTeaMenu();
+      } },
+     { label: "繼續坐吓", ghost: true, fn: closeDialogue }]);
+}
+var mxS9OrigTeaMenu = mxSTeaMenu;
+mxSTeaMenu = function () {
+  openDialogue("江湖茶館",
+    "茶香、書聲、棋聲。江湖朋友聚集喺度，唔打唔殺，慢慢玩。想傾偈就行到佢身邊，撳「交談」。",
+    [{ label: "行去搵江湖友人傾偈", ghost: true, fn: closeDialogue },
+     { label: "茶館群像（每日一則）", fn: function () { mxS9GroupMenu(); } },
+     { label: "節日聚首（中秋／冬至／新年）", fn: function () { mxS9FestMenu(); } },
+     { label: "聽書（說書先生講古）", fn: function () { mxSTeaStory(); } },
+     { label: "棋局小遊戲（同棋客對弈）", fn: function () { mxSTeaChess(); } },
+     { label: "留言板（睇／留字）", fn: function () { mxSBoardMenu(); } },
+     { label: "結束返原地", ghost: true, fn: function () { mxSEndInst(true); } },
+     { label: "繼續坐吓", ghost: true, fn: closeDialogue }]);
+};
+
+// ---- fx3-74 地圖+怪物材質全套整合（懶載入，失敗 fallback 程式繪製）----
+var MX74_SPRITES = {};
+function mx74Img(src) {
+  var im = MX74_SPRITES[src];
+  if (!im) { im = new Image(); im.src = src + "?v=2026.12.17-a2"; MX74_SPRITES[src] = im; }
+  return im.complete && im.naturalWidth ? im : null;
+}
+function mx74DrawMob(ctx, m, time) {
+  if (!m || !m.type) return false;
+  // fx3-113：江湖人 type=hero/jianghu 冇 mob 圖（行程式繪製/行走圖），唔好請求 mob-hero-*.webp 404
+  if (m.type === "hero" || m.type === "jianghu" || m.hero) return false;
+  var dir = m.facing === "left" ? "left" : m.facing === "right" ? "right"
+    : m.facing === "up" ? "back" : "front";
+  var frame = m.moving ? (Math.floor(time * 6 + (m.id || 0)) % 2 ? "walk1" : "walk2") : "idle";
+  var im = mx74Img("assets/mob/mob-" + m.type + "-" + dir + "-" + frame + ".webp")
+    || mx74Img("assets/mob/mob-" + m.type + "-" + dir + "-idle.webp")
+    || mx74Img("assets/mob/mob-" + m.type + "-front-idle.webp");
+  if (!im) return false;
+  var boss = im.naturalWidth > 300;
+  var h = boss ? 190 : (m.big || m.type === "big" ? 150 : 118);
+  var w = h * im.naturalWidth / im.naturalHeight;
+  var foot = boss ? 368 / 384 : 240 / 256;
+  ctx.save();
+  ctx.fillStyle = "rgba(50,60,30,0.3)";
+  ctx.beginPath(); ctx.ellipse(m.x, m.y + 4, w * 0.32, w * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+  if (m.flash > 0) ctx.globalAlpha = 0.65;
+  ctx.drawImage(im, m.x - w / 2, m.y - h * foot, w, h);
+  ctx.restore();
+  var topY = m.y - h * (boss ? 0.74 : 0.72) - 6 - ((m.id || 0) % 2) * 13;
+  if (typeof drawNameTag === "function")
+    topY = drawNameTag(ctx, m.x, topY, m.name + " Lv." + m.lv,
+      m.boss ? "#ffe9a8" : "#eaf5d8", m.isTarget || m.boss) || topY;
+  if (m.stun > 0 && typeof drawStunIcon === "function") drawStunIcon(ctx, m.x, topY - 24, time);
+  if (m.hp < m.maxHp || m.isTarget) {
+    var bw = boss ? 92 : 60;
+    ctx.fillStyle = "rgba(43,33,24,0.72)";
+    rr(ctx, m.x - bw / 2, topY + 3, bw, 9, 4.5); ctx.fill();
+    ctx.fillStyle = m.isTarget ? "#ff7a6b" : "#e5484d";
+    if (m.hp > 0) { rr(ctx, m.x - bw / 2 + 1.5, topY + 4.5, (bw - 3) * Math.max(0, m.hp / m.maxHp), 6, 3); ctx.fill(); }
+  }
+  if (m.isTarget) {
+    ctx.strokeStyle = "rgba(242,209,107,0.95)"; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(m.x, m.y + 3, w * 0.42, w * 0.14, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  return true;
+}
+var mx74OrigDrawMonster = drawMonster;
+drawMonster = function (ctx, m, time) {
+  if (!mx74DrawMob(ctx, m, time)) mx74OrigDrawMonster(ctx, m, time);
+};
+if (typeof drawFieldMonster === "function") {
+  var mx74OrigField = drawFieldMonster;
+  drawFieldMonster = function (ctx, m, time) {
+    if (!mx74DrawMob(ctx, m, time)) mx74OrigField(ctx, m, time);
+  };
+}
+var MX74_MAPZONES = ["city","wild","yumen","mingsha","taer","huaqing","huanghe","qinling",
+  "longmen","mogao","shaolin","kaifeng","taishan","baima","nandaihe"];
+var MX74_TEX_DONE = {};
+function mx74GroundTex(ctx, zone, camX, camY, vw, vh) {
+  // fx3-77 效能：紋理一次過合成入預渲染地面畫布，之後每幀零成本
+  if (!zone || MX74_MAPZONES.indexOf(zone) < 0) return;
+  var cv = (typeof LZ_GROUND !== "undefined" && LZ_GROUND[zone]) ||
+           (typeof B2_GROUND !== "undefined" && B2_GROUND[zone]);
+  if (!cv || MX74_TEX_DONE[zone] === cv) return;
+  var g = mx74Img("assets/map/map-" + zone + "-ground.webp");
+  if (!g) return;
+  try {
+    var c2 = cv.getContext("2d");
+    c2.save(); c2.globalAlpha = 0.38;
+    var pat = c2.createPattern(g, "repeat");
+    if (pat) { c2.fillStyle = pat; c2.fillRect(0, 0, cv.width, cv.height); }
+    c2.restore();
+    MX74_TEX_DONE[zone] = cv;
+  } catch (e) {}
+}
+if (typeof lzDrawGround === "function") {
+  var mx74OrigLz = lzDrawGround;
+  lzDrawGround = function (ctx, zone, camX, camY, vw, vh) {
+    var r = mx74OrigLz(ctx, zone, camX, camY, vw, vh);
+    if (r) mx74GroundTex(ctx, zone, camX, camY, vw, vh);
+    return r;
+  };
+}
+if (typeof b2DrawGround === "function") {
+  var mx74OrigB2 = b2DrawGround;
+  b2DrawGround = function (g, zone, camX, camY, vw, vh) {
+    var r = mx74OrigB2(g, zone, camX, camY, vw, vh);
+    mx74GroundTex(g, zone, camX, camY, vw, vh);
+    return r;
+  };
+}
+var mx74OrigGround = drawFieldGround;
+drawFieldGround = function (ctx, camX, camY, vw, vh, time, def) {
+  mx74OrigGround(ctx, camX, camY, vw, vh, time, def);
+  mx74GroundTex(ctx, def && def._zone, camX, camY, vw, vh);
+};
+
+// fx3-76 入區預載當區怪物 front-idle
+if (typeof onArriveZone === "function") {
+  var mx76OrigArrive = onArriveZone;
+  onArriveZone = function (z) {
+    mx76OrigArrive(z);
+    try {
+      var seen = {};
+      (typeof monsters !== "undefined" ? monsters : []).forEach(function (m) {
+        if (m && m.type && m.type !== "hero" && m.type !== "jianghu" && !seen[m.type]) {
+          seen[m.type] = 1;
+          mx74Img("assets/mob/mob-" + m.type + "-front-idle.webp");
+        }
+      });
+      if (z) mx74Img("assets/map/map-" + z + "-ground.webp");
+    } catch (e) {}
+  };
+}
+
+// fx3-78 效能：地面畫布按區懶渲染+釋放、精靈快取上限
+function mx78ReleaseGrounds(keep) {
+  [typeof LZ_GROUND !== "undefined" ? LZ_GROUND : null,
+   typeof B2_GROUND !== "undefined" ? B2_GROUND : null].forEach(function (store) {
+    if (!store) return;
+    Object.keys(store).forEach(function (z) {
+      if (keep.indexOf(z) >= 0) return;
+      try { store[z].width = 0; store[z].height = 0; } catch (e) {}
+      delete store[z];
+      if (MX74_TEX_DONE[z]) delete MX74_TEX_DONE[z];
+    });
+  });
+}
+var mx78PrevZone = null;
+var mx78OrigArrive = onArriveZone;
+onArriveZone = function (z) {
+  mx78OrigArrive(z);
+  // 首次入區先建地面畫布
+  try {
+    if ((z === "city" || z === "wild") && typeof lzPrerender === "function" &&
+        typeof LZ_GROUND !== "undefined" && !LZ_GROUND[z] &&
+        typeof LZ_READY !== "undefined" && LZ_READY) lzPrerender(z);
+    if (typeof b2Prerender === "function" && typeof B2_GROUND !== "undefined" &&
+        !B2_GROUND[z] && typeof B2_READY !== "undefined" && B2_READY &&
+        typeof B2_ZONES !== "undefined" && B2_ZONES[z]) b2Prerender(z);
+  } catch (e) {}
+  mx78ReleaseGrounds([z, mx78PrevZone].filter(Boolean));
+  mx78PrevZone = z;
+};
+// 開機後釋放預建嘅非當前區畫布（等首幀定咗 zone）
+setTimeout(function () {
+  try { mx78ReleaseGrounds([typeof zone !== "undefined" ? zone : "city"]); } catch (e) {}
+}, 4000);
+// 精靈快取上限
+var mx78OrigImg = mx74Img;
+mx74Img = function (src) {
+  if (Object.keys(MX74_SPRITES).length > 180) {
+    var keepTypes = {};
+    try { (typeof monsters !== "undefined" ? monsters : []).forEach(function (m) {
+      if (m && m.type) keepTypes[m.type] = 1; }); } catch (e) {}
+    Object.keys(MX74_SPRITES).forEach(function (k) {
+      var mm = k.match(/mob-(.+)-(front|back|left|right)-/);
+      if (!mm || !keepTypes[mm[1]]) delete MX74_SPRITES[k];
+    });
+  }
+  return mx78OrigImg(src);
+};
+
+// fx3-80 蘭州郊景物擺位試點（純裝飾，唔改碰撞/佈局）；
+// fx3-83 第一批推廣：玉門關／鳴沙山／塔爾寺／華清池（路線順序 2–5，
+// 避水面／主路／出生點／NPC／傳送口／現有景物，純裝飾同試點標準）；
+// fx3-85 第二批推廣：黃河渡口／秦陵／龍門／莫高窟（避現有景物佔地／
+// 石板路／水面／出生點／mx17 分區；渡船、石橋、九層樓同現有地標重複，跳過）；
+// fx3-86 第三批推廣：少林山道／開封／泰山（footprint 核對同上；少林溪橋、
+// 開封汴橋同城門、泰山南天門同石階同現有地標重複／誤導可行，跳過）
+// fx3-87 最後一批推廣：白馬寺／南戴河／蘭州城（footprint 核對同上；
+// 白馬大殿同山門、南戴河棧橋同漁船、蘭州城城門同店鋪同現有地標重複，跳過）
+var MX83_ZONE_PROPS = {
+  wild: [
+    ["hut", 360, 1590, 270], ["poplar", 940, 1420, 300], ["poplar", 2620, 620, 300],
+    ["poplar", 2980, 1680, 300], ["signpost", 1420, 980, 110],
+    ["rocks", 980, 1760, 120], ["rocks", 2380, 1420, 120],
+    ["grass", 620, 1180, 110], ["grass", 1380, 1620, 110], ["grass", 2760, 1080, 110]
+  ],
+  yumen: [
+    ["gate", 1750, 1500, 320], ["inn", 1200, 1700, 320],
+    ["watchtower", 2380, 1480, 330], ["poplar", 1180, 290, 300],
+    ["poplar", 300, 1400, 300], ["rocks", 2150, 1050, 130],
+    ["rocks", 800, 1550, 130], ["grass", 1550, 1080, 120],
+    ["grass", 2150, 1820, 120]
+  ],
+  mingsha: [
+    ["pavilion", 2280, 1180, 300], ["shelter", 1280, 1820, 340],
+    ["poplar", 1150, 300, 300], ["poplar", 2080, 1600, 300],
+    ["camelthorn", 1450, 1500, 150], ["camelthorn", 2620, 1040, 150],
+    ["reed", 1780, 1420, 130], ["rocks", 2400, 650, 130],
+    ["rocks", 600, 1550, 130]
+  ],
+  taer: [
+    ["hall", 1250, 1720, 320], ["stupa", 2550, 1150, 300],
+    ["prayerwheel", 820, 1240, 260], ["flags", 600, 380, 230],
+    ["pine", 2250, 1850, 300], ["pine", 450, 1620, 300],
+    ["rocks", 1580, 1480, 130], ["rocks", 1950, 1550, 130]
+  ],
+  huaqing: [
+    ["bathhouse", 1080, 1500, 360], ["pavilion", 230, 1480, 290],
+    ["crabapple", 1480, 1500, 280], ["crabapple", 2250, 1900, 280],
+    ["lantern", 300, 1200, 170], ["reeds", 1850, 1550, 140],
+    ["rocks", 1300, 1850, 150], ["rocks", 500, 380, 150]
+  ],
+  huanghe: [
+    ["pilings", 620, 480, 180], ["reeds", 180, 620, 140],
+    ["reeds", 2400, 680, 140], ["rocks", 900, 1600, 140],
+    ["rocks", 2050, 1600, 140], ["teahut", 450, 1750, 320],
+    ["willow", 1150, 1800, 300], ["willow", 3150, 1650, 300]
+  ],
+  qinling: [
+    ["balustrade", 1350, 1450, 280], ["burial-mound", 1550, 280, 320],
+    ["dead-tree", 650, 450, 300], ["dead-tree", 2350, 1550, 300],
+    ["eternal-lamp", 1855, 1650, 170], ["eternal-lamp", 660, 1560, 170],
+    ["relics", 1020, 1600, 150], ["relics", 2450, 850, 150],
+    ["tomb-gate", 350, 1550, 340]
+  ],
+  longmen: [
+    ["grass", 1900, 1250, 130], ["grass", 1250, 1850, 130],
+    ["grotto-cliff", 420, 1720, 320], ["pine", 2850, 680, 300],
+    ["rocks", 950, 1550, 150], ["rocks", 2300, 1150, 150],
+    ["shrine-niche", 2550, 950, 300]
+  ],
+  mogao: [
+    ["brazier", 1250, 2150, 180], ["brazier", 2750, 1100, 180],
+    ["camelthorn", 2350, 1350, 150], ["camelthorn", 300, 1850, 150],
+    ["camelthorn", 3280, 560, 150], ["grotto-cliff", 1230, 1880, 300],
+    ["mural-fragments", 2550, 1250, 160], ["mural-fragments", 650, 1250, 160],
+    ["poplar", 1850, 1600, 300]
+  ],
+  shaolin: [
+    ["gate", 3000, 1350, 320], ["pine", 350, 380, 300], ["pine", 1250, 1750, 300],
+    ["training-post", 1450, 1550, 240], ["training-post", 1630, 1550, 240],
+    ["stone-lantern", 1250, 1020, 170], ["stone-lantern", 3050, 1020, 170],
+    ["rocks", 650, 1550, 140], ["rocks", 1700, 300, 140]
+  ],
+  kaifeng: [
+    ["restaurant", 420, 1720, 340], ["market-stall", 780, 1680, 260],
+    ["market-stall", 2000, 1600, 260], ["willow", 1550, 1750, 300],
+    ["willow", 2500, 1350, 300], ["rocks", 1050, 1650, 140],
+    ["rocks", 2400, 600, 140], ["rocks", 2400, 2050, 140]
+  ],
+  taishan: [
+    ["blank-cliff-stele", 620, 1750, 260], ["welcoming-pine", 250, 2100, 280],
+    ["cloud-rocks", 1250, 1950, 170], ["cloud-rocks", 850, 2050, 170],
+    ["cloud-rocks", 2300, 1900, 170], ["stone-lantern", 1250, 1050, 170],
+    ["stone-lantern", 2250, 1350, 170], ["stone-lantern", 650, 1250, 170]
+  ],
+  baima: [
+    ["pagoda", 2350, 420, 340], ["stone-horse", 2250, 1650, 240],
+    ["pine-cypress", 200, 300, 300], ["pine-cypress", 1250, 2250, 300],
+    ["stone-lantern", 950, 1750, 170], ["stone-lantern", 2600, 1550, 170]
+  ],
+  nandaihe: [
+    ["sea-pavilion", 2300, 300, 300], ["reefs", 3200, 1650, 150],
+    ["reefs", 2350, 2250, 150], ["pebbles", 700, 1500, 130],
+    ["pebbles", 200, 2150, 130], ["shells-seaweed", 2050, 900, 140],
+    ["shells-seaweed", 1450, 250, 140]
+  ],
+  city: [
+    ["stall", 2800, 1500, 240], ["elm", 700, 300, 280], ["elm", 1750, 300, 280],
+    ["grass", 800, 1510, 120], ["grass", 2500, 320, 120], ["rocks", 2450, 1050, 140]
+  ]
+};
+function mx83AddZoneProps(drawables, zone) {
+  var list = MX83_ZONE_PROPS[zone];
+  if (!list) return;
+  list.forEach(function (pr) {
+    var im = mx74Img("assets/map/map-" + zone + "-prop-" + pr[0] + ".webp");
+    if (!im) return;
+    drawables.push({ baseY: pr[2], tie: 0, draw: function () {
+      var h = pr[3], w = h * im.naturalWidth / im.naturalHeight;
+      ctx.drawImage(im, pr[1] - w / 2, pr[2] - h * 0.92, w, h);
+    } });
+  });
+}
+if (typeof lzAddDrawables === "function") {
+  var mx83OrigLzAdd = lzAddDrawables;
+  lzAddDrawables = function (drawables, zone) {
+    mx83OrigLzAdd(drawables, zone);
+    mx83AddZoneProps(drawables, zone);
+  };
+}
+if (typeof b2AddDrawables === "function") {
+  var mx83OrigB2Add = b2AddDrawables;
+  b2AddDrawables = function (drawables, zone) {
+    mx83OrigB2Add(drawables, zone);
+    mx83AddZoneProps(drawables, zone);
+  };
+}
+
+// ---- fx3-90 切區風景圖（fx3-91 補齊鄭州，16 區齊）----
+var MX90_TRANS_ZONES = ["city","wild","yumen","mingsha","taer","huaqing","zhengzhou","huanghe",
+  "qinling","longmen","mogao","shaolin","kaifeng","taishan","baima","nandaihe"];
+function mx90TransSrc(z) {
+  return MX90_TRANS_ZONES.indexOf(z) >= 0
+    ? "assets/map/map-" + z + "-transition.webp?v=2026.12.17-a3" : null;
+}
+var mx90TransImgs = {};
+function mx90PreloadTrans(z) {
+  var src = mx90TransSrc(z);
+  if (!src || mx90TransImgs[z]) return;
+  var im = new Image(); im.src = src; mx90TransImgs[z] = im;
+}
+function mx90PreloadAdjacent(z) {
+  var run = function () {
+    mx90PreloadTrans(z);
+    var i = (typeof ROUTE_ZONES !== "undefined") ? ROUTE_ZONES.indexOf(z) : -1;
+    if (i > 0) mx90PreloadTrans(ROUTE_ZONES[i - 1]);
+    if (i >= 0 && i < ROUTE_ZONES.length - 1) mx90PreloadTrans(ROUTE_ZONES[i + 1]);
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 2500 });
+  else setTimeout(run, 600);
+}
+var mx90TransTimer = 0;
+function mx90ShowTransition(z) {
+  var el = document.getElementById("mxZoneTrans");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "mxZoneTrans"; el.setAttribute("aria-hidden", "true");
+    el.innerHTML = '<img alt="" /><div class="shade"></div>' +
+      '<div class="nm"></div><div class="hint">江湖載入中…</div>';
+    document.body.appendChild(el);
+  }
+  var src = mx90TransSrc(z);
+  var img = el.querySelector("img");
+  if (src) { img.style.display = ""; if (img.getAttribute("src") !== src) img.src = src; }
+  else img.style.display = "none"; // 冇圖：純色底+區名，唔阻入區
+  el.querySelector(".nm").textContent =
+    (typeof MAP_DEFS !== "undefined" && MAP_DEFS[z]) ? MAP_DEFS[z].name : z;
+  el.classList.add("on");
+  if (mx90TransTimer) clearTimeout(mx90TransTimer);
+  mx90TransTimer = setTimeout(function () { el.classList.remove("on"); }, 1100);
+}
+if (typeof travelTo === "function") {
+  var mx90OrigTravel = travelTo;
+  travelTo = function (z, x, y, msg) {
+    var changed = z !== zone;
+    var ok = mx90OrigTravel(z, x, y, msg); // 先入區，遮罩只係蓋住過場，唔等圖
+    if (ok && changed) {
+      try { mx90ShowTransition(z); mx90PreloadAdjacent(z); } catch (e) {}
+    }
+    return ok;
+  };
+}
+setTimeout(function () {
+  try { mx90PreloadAdjacent(typeof zone !== "undefined" ? zone : "city"); } catch (e) {}
+}, 1500);

@@ -353,6 +353,10 @@ function normalizeChar(c) {
   c.furyExp = Math.max(0, Number(c.furyExp) || 0);
   if (typeof c.skillPoints !== "number") c.skillPoints = Math.max(0, (c.level - 1) * 8);
   c.skillPoints = Math.max(0, c.skillPoints);
+  c.spFrac = Math.max(0, Math.min(0.999999, Number(c.spFrac) || 0)); // fx3-88 SP 小數累積餘數
+  // fx3-110 連線收益防重複：已入帳事件編號（只留最近 200 個）
+  c.onlineEids = Array.isArray(c.onlineEids)
+    ? c.onlineEids.filter(function (e) { return typeof e === "string"; }).slice(-200) : [];
   if (!c.passives) c.passives = {};
   ["blade", "shield", "light", "crit", "elem", "vital", "guard2", "swift"].forEach(function (id) {
     c.passives[id] = Math.max(0, Math.min(3, Number(c.passives[id]) || 0));
@@ -1560,8 +1564,9 @@ function renderTitle() {
 // 兩段都只顯示「進入遊戲」，撳入先出選單。PWA 已全屏橫屏直接播，唔重播。
 // 全屏俾擋／唔支援就照播開場唔卡死；設定關動畫／減少動態直接去選單頁；
 // 影片載入失敗 fallback 尾格圖，唔黑屏。
-var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-intro.mp4?v=2026.12.17-fx3-41";
-var TITLE_IDLE_SRC = "assets/title-idle.mp4?v=2026.12.17-fx3-41";
+var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-opening-moran.mp4?v=2026.12.17-a3"; // fx3-90 《墨染江湖 Online》開場
+var TITLE_IDLE_SRC = "assets/title-loop-moran.mp4?v=2026.12.17-a3";
+var titleSoundOn = false, titleIdleActive = null, titleIdleSwapping = false;
 var titlePhase = "pending"; // pending | gate | menu
 var titleVideoMode = "none"; // none | intro | idle | poster
 var titlePosterOnly = false, titleIdleFailed = false, titleIntroTimer = 0;
@@ -1570,6 +1575,7 @@ var titleFsReplayed = false;   // 今輪已為全屏由頭播過，失敗重撳�
 var titleFsStartPending = false, titleFsStartTimer = 0;
 function titleIntroVideo() { return $("titleIntroVideo"); }
 function titleIdleVideo() { return $("titleIdleVideo"); }
+function titleIdleVideo2() { return $("titleIdleVideo2"); }
 function setTitleLoad(text, show) {
   var box = $("titleLoad"), label = $("titleLoadText");
   if (label && text) label.textContent = text;
@@ -1585,10 +1591,10 @@ function finishMxBoot() {
 }
 (function syncTitlePoster() {
   var bootImg = document.querySelector("#mxBoot img");
-  var poster = bootImg ? bootImg.getAttribute("src") : "assets/title-poster.jpg?v=2026.12.17-fx3-41";
+  var poster = bootImg ? bootImg.getAttribute("src") : "assets/title-poster-moran.webp?v=2026.12.17-a3";
   var img = $("titlePoster");
   if (img && !img.getAttribute("src") && poster) img.src = poster;
-  [titleIntroVideo(), titleIdleVideo()].forEach(function (v) {
+  [titleIntroVideo()].forEach(function (v) {
     if (v && !v.getAttribute("poster") && poster) v.setAttribute("poster", poster);
   });
 })();
@@ -1629,8 +1635,9 @@ function preloadTitleIdle() {
 var titlePlayRetries = 0;
 function playTitleVideo(v) {
   if (!v) return;
-  v.muted = true;
-  v.defaultMuted = true;
+  // fx3-90：開場片靜音自動播，用戶撳過畫面先開聲（設定音效關就保持靜音）
+  v.muted = !(titleSoundOn && v === titleIntroVideo());
+  v.defaultMuted = v.muted;
   try { v.playsInline = true; } catch (e) {}
   var p = null;
   try { p = v.play(); } catch (e) {}
@@ -1647,7 +1654,7 @@ function playTitleVideo(v) {
   });
 }
 function pauseTitleVideos() {
-  [titleIntroVideo(), titleIdleVideo()].forEach(function (v) {
+  [titleIntroVideo(), titleIdleVideo(), titleIdleVideo2()].forEach(function (v) {
     if (v && !v.paused) { try { v.pause(); } catch (e) {} }
   });
 }
@@ -1658,12 +1665,16 @@ function showTitleIdle() {
     titleVideoMode = "poster";
     if (intro) intro.classList.remove("on");
     if (idle) idle.classList.remove("on");
+    if (titleIdleVideo2()) titleIdleVideo2().classList.remove("on");
     pauseTitleVideos();
     setTitleLoad(titleIdleFailed ? "影片載入失敗，顯示封面" : "", !!titleIdleFailed);
     return;
   }
   titleVideoMode = "idle";
+  titleIdleActive = idle; titleIdleSwapping = false;
+  if (titleIdleVideo2()) { titleIdleVideo2().classList.remove("on"); if (!titleIdleVideo2().paused) { try { titleIdleVideo2().pause(); } catch (e) {} } }
   ensureTitleSrc(idle, TITLE_IDLE_SRC);
+  ensureTitleSrc(titleIdleVideo2(), TITLE_IDLE_SRC); // fx3-90 雙片預備 loop 接位交叉淡化
   if (idle) {
     if (idle.readyState >= 3) idle.classList.add("on");
     else { idle.classList.remove("on"); setTitleLoad("待機畫面載入中…", true); }
@@ -1689,7 +1700,7 @@ function resumeTitleVideo() {
     var intro = titleIntroVideo();
     if (intro && intro.ended) showTitleIdle(); else playTitleVideo(intro);
   } else if (titleVideoMode === "idle") {
-    playTitleVideo(titleIdleVideo());
+    playTitleVideo(titleIdleActive || titleIdleVideo());
   }
 }
 function staggerTitleMenu() {
@@ -1708,8 +1719,9 @@ function startTitleIntroFromHead() {
   titleVideoMode = "intro";
   var intro = titleIntroVideo(), idle = titleIdleVideo();
   if (idle) { idle.classList.remove("on"); if (!idle.paused) { try { idle.pause(); } catch (e) {} } }
-  // 只預載開場片；待機循環等用戶有意撳進入遊戲（pointerdown/focus/hover）先載。
+  if (titleIdleVideo2()) { titleIdleVideo2().classList.remove("on"); if (!titleIdleVideo2().paused) { try { titleIdleVideo2().pause(); } catch (e) {} } }
   ensureTitleSrc(intro, TITLE_INTRO_SRC);
+  preloadTitleIdle(); // fx3-90 開場播緊同時預載 loop，接位唔使等
   if (intro) {
     try { intro.currentTime = 0; } catch (e) {}
     if (intro.readyState >= 3) intro.classList.add("on");
@@ -1830,7 +1842,7 @@ $("titleEnterBtn").addEventListener("click", function () {
   if (!isImmersiveTitle()) { goFullscreen(true); lockLandscape(); }
 });
 (function bindTitleVideos() {
-  var intro = titleIntroVideo(), idle = titleIdleVideo();
+  var intro = titleIntroVideo(), idle = titleIdleVideo(), idle2 = titleIdleVideo2();
   function retryOnce(v, mode, onFail) {
     // 載入出錯先用修正 MIME 嘅來源重載一次，仲失敗先跌返尾格圖
     if (v && !v.dataset.mxRetried) {
@@ -1846,7 +1858,7 @@ $("titleEnterBtn").addEventListener("click", function () {
     }
     onFail();
   }
-  [intro, idle].forEach(function (v) {
+  [intro, idle, idle2].forEach(function (v) {
     if (!v) return;
     var mode = v === intro ? "intro" : "idle";
     v.addEventListener("playing", function () {
@@ -1897,25 +1909,57 @@ $("titleEnterBtn").addEventListener("click", function () {
       }
     });
   }
-  if (idle) {
-    idle.addEventListener("canplay", function () {
-      if (titleVideoMode === "idle" && idle.paused) playTitleVideo(idle);
+  [idle, idle2].forEach(function (v) {
+    if (!v) return;
+    v.addEventListener("canplay", function () {
+      if (titleVideoMode === "idle" && v === (titleIdleActive || idle) && v.paused) playTitleVideo(v);
     });
-    idle.addEventListener("error", function () {
-      retryOnce(idle, "idle", function () {
-        titleIdleFailed = true;
-        idle.classList.remove("on");
-        setTitleLoad("影片載入失敗，顯示封面", true);
-        if (titleVideoMode === "idle") showTitleIdle(); // 跌返尾格圖
+    v.addEventListener("timeupdate", function () {
+      // fx3-90 loop 接位：尾 0.45 秒另一片由頭播並交叉淡化，唔硬切
+      if (titleVideoMode !== "idle" || titleIdleSwapping || v !== titleIdleActive) return;
+      if (!isFinite(v.duration) || v.duration - v.currentTime > 0.45) return;
+      var other = v === idle ? idle2 : idle;
+      if (!other) return;
+      titleIdleSwapping = true;
+      ensureTitleSrc(other, TITLE_IDLE_SRC);
+      try { other.currentTime = 0; } catch (e) {}
+      playTitleVideo(other);
+      other.classList.add("on");
+      v.classList.remove("on");
+      titleIdleActive = other;
+      setTimeout(function () {
+        titleIdleSwapping = false;
+        if (titleVideoMode === "idle" && v !== titleIdleActive && !v.paused) { try { v.pause(); } catch (e) {} }
+      }, 550);
+    });
+    v.addEventListener("error", function () {
+      retryOnce(v, "idle", function () {
+        if (v === idle && (!idle2 || titleIdleFailed)) {
+          titleIdleFailed = true;
+          idle.classList.remove("on");
+          setTitleLoad("影片載入失敗，顯示封面", true);
+          if (titleVideoMode === "idle") showTitleIdle(); // 跌返封面圖
+        }
       });
     });
-  }
+  });
   // 撳標題畫面任何位置（唔係掣）：全屏流程由上面 titleFsWatchTap 處理；
   // 呢度只喺已正式播緊時再試播（解除 autoplay 限制），唔跳過、唔入遊戲。
   els.title.addEventListener("pointerdown", function (e) {
     if (e.target && e.target.closest && e.target.closest("button")) return;
     titlePlayRetries = 0;
+    // fx3-90 用戶手勢後開場片開聲（設定音效開先）
+    if (typeof settings === "undefined" || !settings || settings.sound !== false) {
+      titleSoundOn = true;
+      var iv = titleIntroVideo();
+      if (iv && titleVideoMode === "intro" && !iv.paused) iv.muted = false;
+    }
     resumeTitleVideo();
+  });
+  var skipBtn = $("titleSkipBtn");
+  if (skipBtn) skipBtn.addEventListener("click", function () {
+    ensureAudio(); sfx("click");
+    enterTitleMenu(); // 跳過開場直接入選單，唔阻進入
   });
   window.addEventListener("pageshow", function () { resumeTitleVideo(); });
   document.addEventListener("visibilitychange", function () {
@@ -1979,10 +2023,11 @@ function recolorCreateHero() {
   }
   ctx.putImageData(id, 0, 0);
 }
-var HERO_BASE_SRC = "assets/create-hero-male.webp?v=2026.12.17-fx3-41";
-var HERO_VARIANTS = { blade: "assets/create-hero-blade.webp?v=2026.12.17-fx3-41", sword: "assets/create-hero-sword.webp?v=2026.12.17-fx3-41", spear: "assets/create-hero-spear.webp?v=2026.12.17-fx3-41", fist: "assets/create-hero-fist.webp?v=2026.12.17-fx3-41", bow: "assets/create-hero-bow.webp?v=2026.12.17-fx3-41", dart: "assets/create-hero-dart.webp?v=2026.12.17-fx3-41" }; // 六把武器連握手生成版齊全
-var HERO_WALK = { blade: {"front-idle": "assets/hero-blade-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-blade-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-blade-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-blade-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-blade-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-blade-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-blade-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-blade-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-blade-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-blade-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-blade-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-blade-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-blade-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-blade-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-blade-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-blade-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-blade-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-blade-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-blade-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-blade-right-walk4.webp?v=2026.12.17-fx3-41"}, sword: {"front-idle": "assets/hero-sword-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-sword-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-sword-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-sword-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-sword-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-sword-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-sword-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-sword-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-sword-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-sword-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-sword-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-sword-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-sword-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-sword-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-sword-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-sword-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-sword-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-sword-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-sword-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-sword-right-walk4.webp?v=2026.12.17-fx3-41"}, spear: {"front-idle": "assets/hero-spear-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-spear-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-spear-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-spear-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-spear-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-spear-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-spear-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-spear-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-spear-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-spear-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-spear-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-spear-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-spear-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-spear-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-spear-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-spear-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-spear-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-spear-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-spear-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-spear-right-walk4.webp?v=2026.12.17-fx3-41"}, fist: {"front-idle": "assets/hero-fist-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-fist-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-fist-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-fist-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-fist-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-fist-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-fist-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-fist-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-fist-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-fist-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-fist-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-fist-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-fist-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-fist-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-fist-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-fist-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-fist-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-fist-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-fist-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-fist-right-walk4.webp?v=2026.12.17-fx3-41"}, bow: {"front-idle": "assets/hero-bow-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-bow-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-bow-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-bow-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-bow-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-bow-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-bow-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-bow-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-bow-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-bow-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-bow-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-bow-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-bow-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-bow-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-bow-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-bow-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-bow-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-bow-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-bow-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-bow-right-walk4.webp?v=2026.12.17-fx3-41"}, dart: {"front-idle": "assets/hero-dart-front-idle.webp?v=2026.12.17-fx3-41", "front-walk1": "assets/hero-dart-front-walk1.webp?v=2026.12.17-fx3-41", "front-walk2": "assets/hero-dart-front-walk2.webp?v=2026.12.17-fx3-41", "front-walk3": "assets/hero-dart-front-walk3.webp?v=2026.12.17-fx3-41", "front-walk4": "assets/hero-dart-front-walk4.webp?v=2026.12.17-fx3-41", "back-idle": "assets/hero-dart-back-idle.webp?v=2026.12.17-fx3-41", "back-walk1": "assets/hero-dart-back-walk1.webp?v=2026.12.17-fx3-41", "back-walk2": "assets/hero-dart-back-walk2.webp?v=2026.12.17-fx3-41", "back-walk3": "assets/hero-dart-back-walk3.webp?v=2026.12.17-fx3-41", "back-walk4": "assets/hero-dart-back-walk4.webp?v=2026.12.17-fx3-41", "left-idle": "assets/hero-dart-left-idle.webp?v=2026.12.17-fx3-41", "left-walk1": "assets/hero-dart-left-walk1.webp?v=2026.12.17-fx3-41", "left-walk2": "assets/hero-dart-left-walk2.webp?v=2026.12.17-fx3-41", "left-walk3": "assets/hero-dart-left-walk3.webp?v=2026.12.17-fx3-41", "left-walk4": "assets/hero-dart-left-walk4.webp?v=2026.12.17-fx3-41", "right-idle": "assets/hero-dart-right-idle.webp?v=2026.12.17-fx3-41", "right-walk1": "assets/hero-dart-right-walk1.webp?v=2026.12.17-fx3-41", "right-walk2": "assets/hero-dart-right-walk2.webp?v=2026.12.17-fx3-41", "right-walk3": "assets/hero-dart-right-walk3.webp?v=2026.12.17-fx3-41", "right-walk4": "assets/hero-dart-right-walk4.webp?v=2026.12.17-fx3-41"} }; // fx3-21 六武器四方向行走
-var GEAR_ICON = { armor_kaifeng: "assets/gear-armor_kaifeng.webp?v=2026.12.17-fx3-41", blade_kaifeng: "assets/gear-blade_kaifeng.webp?v=2026.12.17-fx3-41", bow_kaifeng: "assets/gear-bow_kaifeng.webp?v=2026.12.17-fx3-41", dart_kaifeng: "assets/gear-dart_kaifeng.webp?v=2026.12.17-fx3-41", fist_kaifeng: "assets/gear-fist_kaifeng.webp?v=2026.12.17-fx3-41", head_kaifeng: "assets/gear-head_kaifeng.webp?v=2026.12.17-fx3-41", shoes_kaifeng: "assets/gear-shoes_kaifeng.webp?v=2026.12.17-fx3-41", spear_kaifeng: "assets/gear-spear_kaifeng.webp?v=2026.12.17-fx3-41", trinket_kaifeng: "assets/gear-trinket_kaifeng.webp?v=2026.12.17-fx3-41", sword_kaifeng: "assets/gear-sword_kaifeng.webp?v=2026.12.17-fx3-41", armor_bohai: "assets/gear-armor_bohai.webp?v=2026.12.17-fx3-41", blade_bohai: "assets/gear-blade_bohai.webp?v=2026.12.17-fx3-41", bow_bohai: "assets/gear-bow_bohai.webp?v=2026.12.17-fx3-41", dart_bohai: "assets/gear-dart_bohai.webp?v=2026.12.17-fx3-41", fist_bohai: "assets/gear-fist_bohai.webp?v=2026.12.17-fx3-41", head_bohai: "assets/gear-head_bohai.webp?v=2026.12.17-fx3-41", shoes_bohai: "assets/gear-shoes_bohai.webp?v=2026.12.17-fx3-41", spear_bohai: "assets/gear-spear_bohai.webp?v=2026.12.17-fx3-41", sword_bohai: "assets/gear-sword_bohai.webp?v=2026.12.17-fx3-41", trinket_bohai: "assets/gear-trinket_bohai.webp?v=2026.12.17-fx3-41", armor_longmen: "assets/gear-armor_longmen.webp?v=2026.12.17-fx3-41", armor_qin: "assets/gear-armor_qin.webp?v=2026.12.17-fx3-41", armor_river: "assets/gear-armor_river.webp?v=2026.12.17-fx3-41", armor_taishan: "assets/gear-armor_taishan.webp?v=2026.12.17-fx3-41", blade_longmen: "assets/gear-blade_longmen.webp?v=2026.12.17-fx3-41", blade_qin: "assets/gear-blade_qin.webp?v=2026.12.17-fx3-41", blade_river: "assets/gear-blade_river.webp?v=2026.12.17-fx3-41", blade_taishan: "assets/gear-blade_taishan.webp?v=2026.12.17-fx3-41", bow_longmen: "assets/gear-bow_longmen.webp?v=2026.12.17-fx3-41", bow_qin: "assets/gear-bow_qin.webp?v=2026.12.17-fx3-41", bow_river: "assets/gear-bow_river.webp?v=2026.12.17-fx3-41", bow_taishan: "assets/gear-bow_taishan.webp?v=2026.12.17-fx3-41", dart_longmen: "assets/gear-dart_longmen.webp?v=2026.12.17-fx3-41", dart_qin: "assets/gear-dart_qin.webp?v=2026.12.17-fx3-41", dart_river: "assets/gear-dart_river.webp?v=2026.12.17-fx3-41", dart_taishan: "assets/gear-dart_taishan.webp?v=2026.12.17-fx3-41", fist_longmen: "assets/gear-fist_longmen.webp?v=2026.12.17-fx3-41", fist_qin: "assets/gear-fist_qin.webp?v=2026.12.17-fx3-41", fist_river: "assets/gear-fist_river.webp?v=2026.12.17-fx3-41", fist_taishan: "assets/gear-fist_taishan.webp?v=2026.12.17-fx3-41", head_cloth: "assets/gear-head_cloth.webp?v=2026.12.17-fx3-41", head_douli: "assets/gear-head_douli.webp?v=2026.12.17-fx3-41", head_jadezan: "assets/gear-head_jadezan.webp?v=2026.12.17-fx3-41", head_longmen: "assets/gear-head_longmen.webp?v=2026.12.17-fx3-41", head_qin: "assets/gear-head_qin.webp?v=2026.12.17-fx3-41", head_river: "assets/gear-head_river.webp?v=2026.12.17-fx3-41", head_snow: "assets/gear-head_snow.webp?v=2026.12.17-fx3-41", head_taishan: "assets/gear-head_taishan.webp?v=2026.12.17-fx3-41", shoes_longmen: "assets/gear-shoes_longmen.webp?v=2026.12.17-fx3-41", shoes_qin: "assets/gear-shoes_qin.webp?v=2026.12.17-fx3-41", shoes_river: "assets/gear-shoes_river.webp?v=2026.12.17-fx3-41", shoes_taishan: "assets/gear-shoes_taishan.webp?v=2026.12.17-fx3-41", spear_longmen: "assets/gear-spear_longmen.webp?v=2026.12.17-fx3-41", spear_qin: "assets/gear-spear_qin.webp?v=2026.12.17-fx3-41", spear_river: "assets/gear-spear_river.webp?v=2026.12.17-fx3-41", spear_taishan: "assets/gear-spear_taishan.webp?v=2026.12.17-fx3-41", sword_longmen: "assets/gear-sword_longmen.webp?v=2026.12.17-fx3-41", sword_qin: "assets/gear-sword_qin.webp?v=2026.12.17-fx3-41", sword_river: "assets/gear-sword_river.webp?v=2026.12.17-fx3-41", sword_taishan: "assets/gear-sword_taishan.webp?v=2026.12.17-fx3-41", trinket_bell: "assets/gear-trinket_bell.webp?v=2026.12.17-fx3-41", trinket_jade: "assets/gear-trinket_jade.webp?v=2026.12.17-fx3-41", trinket_longmen: "assets/gear-trinket_longmen.webp?v=2026.12.17-fx3-41", trinket_qin: "assets/gear-trinket_qin.webp?v=2026.12.17-fx3-41", trinket_river: "assets/gear-trinket_river.webp?v=2026.12.17-fx3-41", trinket_sachet: "assets/gear-trinket_sachet.webp?v=2026.12.17-fx3-41", trinket_taishan: "assets/gear-trinket_taishan.webp?v=2026.12.17-fx3-41", trinket_wood: "assets/gear-trinket_wood.webp?v=2026.12.17-fx3-41", armor_sand: "assets/gear-armor_sand.webp?v=2026.12.17-fx3-41", armor_silk: "assets/gear-armor_silk.webp?v=2026.12.17-fx3-41", armor_snow: "assets/gear-armor_snow.webp?v=2026.12.17-fx3-41", blade_gold: "assets/gear-blade_gold.webp?v=2026.12.17-fx3-41", bow_basic: "assets/gear-bow_basic.webp?v=2026.12.17-fx3-41", bow_eagle: "assets/gear-bow_eagle.webp?v=2026.12.17-fx3-41", bow_horn: "assets/gear-bow_horn.webp?v=2026.12.17-fx3-41", chain: "assets/gear-chain.webp?v=2026.12.17-fx3-41", cloth: "assets/gear-cloth.webp?v=2026.12.17-fx3-41", cloth_shoes: "assets/gear-cloth_shoes.webp?v=2026.12.17-fx3-41", dart_basic: "assets/gear-dart_basic.webp?v=2026.12.17-fx3-41", dart_soul: "assets/gear-dart_soul.webp?v=2026.12.17-fx3-41", dart_steel: "assets/gear-dart_steel.webp?v=2026.12.17-fx3-41", fist_cloth: "assets/gear-fist_cloth.webp?v=2026.12.17-fx3-41", fist_gold: "assets/gear-fist_gold.webp?v=2026.12.17-fx3-41", fist_iron: "assets/gear-fist_iron.webp?v=2026.12.17-fx3-41", iron_sword: "assets/gear-iron_sword.webp?v=2026.12.17-fx3-41", leather: "assets/gear-leather.webp?v=2026.12.17-fx3-41", shoes_cloud: "assets/gear-shoes_cloud.webp?v=2026.12.17-fx3-41", spear_dragon: "assets/gear-spear_dragon.webp?v=2026.12.17-fx3-41", spear_iron: "assets/gear-spear_iron.webp?v=2026.12.17-fx3-41", spear_steel: "assets/gear-spear_steel.webp?v=2026.12.17-fx3-41", spear_wood: "assets/gear-spear_wood.webp?v=2026.12.17-fx3-41", steel_sword: "assets/gear-steel_sword.webp?v=2026.12.17-fx3-41", sword_iron: "assets/gear-sword_iron.webp?v=2026.12.17-fx3-41", sword_jade: "assets/gear-sword_jade.webp?v=2026.12.17-fx3-41", sword_steel: "assets/gear-sword_steel.webp?v=2026.12.17-fx3-41", sword_wood: "assets/gear-sword_wood.webp?v=2026.12.17-fx3-41", wind_shoes: "assets/gear-wind_shoes.webp?v=2026.12.17-fx3-41", wood_sword: "assets/gear-wood_sword.webp?v=2026.12.17-fx3-41" }; // fx3-41 裝備圖示 98 件全齊（開封/渤海/泰山/龍門/秦陵/黃河套＋基本30）
+var HERO_BASE_SRC = "assets/create-hero-male.webp?v=2026.12.17-a1";
+var HERO_VARIANTS = { blade: "assets/create-hero-blade.webp?v=2026.12.17-a1", sword: "assets/create-hero-sword.webp?v=2026.12.17-a1", spear: "assets/create-hero-spear.webp?v=2026.12.17-a1", fist: "assets/create-hero-fist.webp?v=2026.12.17-a1", bow: "assets/create-hero-bow.webp?v=2026.12.17-a1", dart: "assets/create-hero-dart.webp?v=2026.12.17-a1" }; // 六把武器連握手生成版齊全
+var SET_PORTRAITS = { bohai: "assets/hero-set-bohai.webp?v=2026.12.17-a1", taishan: "assets/hero-set-taishan.webp?v=2026.12.17-a1", longmen: "assets/hero-set-longmen.webp?v=2026.12.17-a1", kaifeng: "assets/hero-set-kaifeng.webp?v=2026.12.17-a1", river: "assets/hero-set-river.webp?v=2026.12.17-a1", qin: "assets/hero-set-qin.webp?v=2026.12.17-a1" }; // fx3-49 套裝造型人像（四件同套先顯示，混搭用武器人像）
+var HERO_WALK = { blade: {"front-idle": "assets/hero-blade-front-idle.webp?v=2026.12.17-a1", "front-walk1": "assets/hero-blade-front-walk1.webp?v=2026.12.17-a1", "front-walk2": "assets/hero-blade-front-walk2.webp?v=2026.12.17-a1", "front-walk3": "assets/hero-blade-front-walk3.webp?v=2026.12.17-a1", "front-walk4": "assets/hero-blade-front-walk4.webp?v=2026.12.17-a1", "back-idle": "assets/hero-blade-back-idle.webp?v=2026.12.17-a1", "back-walk1": "assets/hero-blade-back-walk1.webp?v=2026.12.17-a1", "back-walk2": "assets/hero-blade-back-walk2.webp?v=2026.12.17-a1", "back-walk3": "assets/hero-blade-back-walk3.webp?v=2026.12.17-a1", "back-walk4": "assets/hero-blade-back-walk4.webp?v=2026.12.17-a1", "left-idle": "assets/hero-blade-left-idle.webp?v=2026.12.17-a1", "left-walk1": "assets/hero-blade-left-walk1.webp?v=2026.12.17-a1", "left-walk2": "assets/hero-blade-left-walk2.webp?v=2026.12.17-a1", "left-walk3": "assets/hero-blade-left-walk3.webp?v=2026.12.17-a1", "left-walk4": "assets/hero-blade-left-walk4.webp?v=2026.12.17-a1", "right-idle": "assets/hero-blade-right-idle.webp?v=2026.12.17-a1", "right-walk1": "assets/hero-blade-right-walk1.webp?v=2026.12.17-a1", "right-walk2": "assets/hero-blade-right-walk2.webp?v=2026.12.17-a1", "right-walk3": "assets/hero-blade-right-walk3.webp?v=2026.12.17-a1", "right-walk4": "assets/hero-blade-right-walk4.webp?v=2026.12.17-a1"}, sword: {"front-idle": "assets/hero-sword-front-idle.webp?v=2026.12.17-a1", "front-walk1": "assets/hero-sword-front-walk1.webp?v=2026.12.17-a1", "front-walk2": "assets/hero-sword-front-walk2.webp?v=2026.12.17-a1", "front-walk3": "assets/hero-sword-front-walk3.webp?v=2026.12.17-a1", "front-walk4": "assets/hero-sword-front-walk4.webp?v=2026.12.17-a1", "back-idle": "assets/hero-sword-back-idle.webp?v=2026.12.17-a1", "back-walk1": "assets/hero-sword-back-walk1.webp?v=2026.12.17-a1", "back-walk2": "assets/hero-sword-back-walk2.webp?v=2026.12.17-a1", "back-walk3": "assets/hero-sword-back-walk3.webp?v=2026.12.17-a1", "back-walk4": "assets/hero-sword-back-walk4.webp?v=2026.12.17-a1", "left-idle": "assets/hero-sword-left-idle.webp?v=2026.12.17-a1", "left-walk1": "assets/hero-sword-left-walk1.webp?v=2026.12.17-a1", "left-walk2": "assets/hero-sword-left-walk2.webp?v=2026.12.17-a1", "left-walk3": "assets/hero-sword-left-walk3.webp?v=2026.12.17-a1", "left-walk4": "assets/hero-sword-left-walk4.webp?v=2026.12.17-a1", "right-idle": "assets/hero-sword-right-idle.webp?v=2026.12.17-a1", "right-walk1": "assets/hero-sword-right-walk1.webp?v=2026.12.17-a1", "right-walk2": "assets/hero-sword-right-walk2.webp?v=2026.12.17-a1", "right-walk3": "assets/hero-sword-right-walk3.webp?v=2026.12.17-a1", "right-walk4": "assets/hero-sword-right-walk4.webp?v=2026.12.17-a1"}, spear: {"front-idle": "assets/hero-spear-front-idle.webp?v=2026.12.17-a1", "front-walk1": "assets/hero-spear-front-walk1.webp?v=2026.12.17-a1", "front-walk2": "assets/hero-spear-front-walk2.webp?v=2026.12.17-a1", "front-walk3": "assets/hero-spear-front-walk3.webp?v=2026.12.17-a1", "front-walk4": "assets/hero-spear-front-walk4.webp?v=2026.12.17-a1", "back-idle": "assets/hero-spear-back-idle.webp?v=2026.12.17-a1", "back-walk1": "assets/hero-spear-back-walk1.webp?v=2026.12.17-a1", "back-walk2": "assets/hero-spear-back-walk2.webp?v=2026.12.17-a1", "back-walk3": "assets/hero-spear-back-walk3.webp?v=2026.12.17-a1", "back-walk4": "assets/hero-spear-back-walk4.webp?v=2026.12.17-a1", "left-idle": "assets/hero-spear-left-idle.webp?v=2026.12.17-a1", "left-walk1": "assets/hero-spear-left-walk1.webp?v=2026.12.17-a1", "left-walk2": "assets/hero-spear-left-walk2.webp?v=2026.12.17-a1", "left-walk3": "assets/hero-spear-left-walk3.webp?v=2026.12.17-a1", "left-walk4": "assets/hero-spear-left-walk4.webp?v=2026.12.17-a1", "right-idle": "assets/hero-spear-right-idle.webp?v=2026.12.17-a1", "right-walk1": "assets/hero-spear-right-walk1.webp?v=2026.12.17-a1", "right-walk2": "assets/hero-spear-right-walk2.webp?v=2026.12.17-a1", "right-walk3": "assets/hero-spear-right-walk3.webp?v=2026.12.17-a1", "right-walk4": "assets/hero-spear-right-walk4.webp?v=2026.12.17-a1"}, fist: {"front-idle": "assets/hero-fist-front-idle.webp?v=2026.12.17-a1", "front-walk1": "assets/hero-fist-front-walk1.webp?v=2026.12.17-a1", "front-walk2": "assets/hero-fist-front-walk2.webp?v=2026.12.17-a1", "front-walk3": "assets/hero-fist-front-walk3.webp?v=2026.12.17-a1", "front-walk4": "assets/hero-fist-front-walk4.webp?v=2026.12.17-a1", "back-idle": "assets/hero-fist-back-idle.webp?v=2026.12.17-a1", "back-walk1": "assets/hero-fist-back-walk1.webp?v=2026.12.17-a1", "back-walk2": "assets/hero-fist-back-walk2.webp?v=2026.12.17-a1", "back-walk3": "assets/hero-fist-back-walk3.webp?v=2026.12.17-a1", "back-walk4": "assets/hero-fist-back-walk4.webp?v=2026.12.17-a1", "left-idle": "assets/hero-fist-left-idle.webp?v=2026.12.17-a1", "left-walk1": "assets/hero-fist-left-walk1.webp?v=2026.12.17-a1", "left-walk2": "assets/hero-fist-left-walk2.webp?v=2026.12.17-a1", "left-walk3": "assets/hero-fist-left-walk3.webp?v=2026.12.17-a1", "left-walk4": "assets/hero-fist-left-walk4.webp?v=2026.12.17-a1", "right-idle": "assets/hero-fist-right-idle.webp?v=2026.12.17-a1", "right-walk1": "assets/hero-fist-right-walk1.webp?v=2026.12.17-a1", "right-walk2": "assets/hero-fist-right-walk2.webp?v=2026.12.17-a1", "right-walk3": "assets/hero-fist-right-walk3.webp?v=2026.12.17-a1", "right-walk4": "assets/hero-fist-right-walk4.webp?v=2026.12.17-a1"}, bow: {"front-idle": "assets/hero-bow-front-idle.webp?v=2026.12.17-a1", "front-walk1": "assets/hero-bow-front-walk1.webp?v=2026.12.17-a1", "front-walk2": "assets/hero-bow-front-walk2.webp?v=2026.12.17-a1", "front-walk3": "assets/hero-bow-front-walk3.webp?v=2026.12.17-a1", "front-walk4": "assets/hero-bow-front-walk4.webp?v=2026.12.17-a1", "back-idle": "assets/hero-bow-back-idle.webp?v=2026.12.17-a1", "back-walk1": "assets/hero-bow-back-walk1.webp?v=2026.12.17-a1", "back-walk2": "assets/hero-bow-back-walk2.webp?v=2026.12.17-a1", "back-walk3": "assets/hero-bow-back-walk3.webp?v=2026.12.17-a1", "back-walk4": "assets/hero-bow-back-walk4.webp?v=2026.12.17-a1", "left-idle": "assets/hero-bow-left-idle.webp?v=2026.12.17-a1", "left-walk1": "assets/hero-bow-left-walk1.webp?v=2026.12.17-a1", "left-walk2": "assets/hero-bow-left-walk2.webp?v=2026.12.17-a1", "left-walk3": "assets/hero-bow-left-walk3.webp?v=2026.12.17-a1", "left-walk4": "assets/hero-bow-left-walk4.webp?v=2026.12.17-a1", "right-idle": "assets/hero-bow-right-idle.webp?v=2026.12.17-a1", "right-walk1": "assets/hero-bow-right-walk1.webp?v=2026.12.17-a1", "right-walk2": "assets/hero-bow-right-walk2.webp?v=2026.12.17-a1", "right-walk3": "assets/hero-bow-right-walk3.webp?v=2026.12.17-a1", "right-walk4": "assets/hero-bow-right-walk4.webp?v=2026.12.17-a1"}, dart: {"front-idle": "assets/hero-dart-front-idle.webp?v=2026.12.17-a1", "front-walk1": "assets/hero-dart-front-walk1.webp?v=2026.12.17-a1", "front-walk2": "assets/hero-dart-front-walk2.webp?v=2026.12.17-a1", "front-walk3": "assets/hero-dart-front-walk3.webp?v=2026.12.17-a1", "front-walk4": "assets/hero-dart-front-walk4.webp?v=2026.12.17-a1", "back-idle": "assets/hero-dart-back-idle.webp?v=2026.12.17-a1", "back-walk1": "assets/hero-dart-back-walk1.webp?v=2026.12.17-a1", "back-walk2": "assets/hero-dart-back-walk2.webp?v=2026.12.17-a1", "back-walk3": "assets/hero-dart-back-walk3.webp?v=2026.12.17-a1", "back-walk4": "assets/hero-dart-back-walk4.webp?v=2026.12.17-a1", "left-idle": "assets/hero-dart-left-idle.webp?v=2026.12.17-a1", "left-walk1": "assets/hero-dart-left-walk1.webp?v=2026.12.17-a1", "left-walk2": "assets/hero-dart-left-walk2.webp?v=2026.12.17-a1", "left-walk3": "assets/hero-dart-left-walk3.webp?v=2026.12.17-a1", "left-walk4": "assets/hero-dart-left-walk4.webp?v=2026.12.17-a1", "right-idle": "assets/hero-dart-right-idle.webp?v=2026.12.17-a1", "right-walk1": "assets/hero-dart-right-walk1.webp?v=2026.12.17-a1", "right-walk2": "assets/hero-dart-right-walk2.webp?v=2026.12.17-a1", "right-walk3": "assets/hero-dart-right-walk3.webp?v=2026.12.17-a1", "right-walk4": "assets/hero-dart-right-walk4.webp?v=2026.12.17-a1"} }; // fx3-21 六武器四方向行走
+var GEAR_ICON = { armor_kaifeng: "assets/gear-armor_kaifeng.webp?v=2026.12.17-a1", blade_kaifeng: "assets/gear-blade_kaifeng.webp?v=2026.12.17-a1", bow_kaifeng: "assets/gear-bow_kaifeng.webp?v=2026.12.17-a1", dart_kaifeng: "assets/gear-dart_kaifeng.webp?v=2026.12.17-a1", fist_kaifeng: "assets/gear-fist_kaifeng.webp?v=2026.12.17-a1", head_kaifeng: "assets/gear-head_kaifeng.webp?v=2026.12.17-a1", shoes_kaifeng: "assets/gear-shoes_kaifeng.webp?v=2026.12.17-a1", spear_kaifeng: "assets/gear-spear_kaifeng.webp?v=2026.12.17-a1", trinket_kaifeng: "assets/gear-trinket_kaifeng.webp?v=2026.12.17-a1", sword_kaifeng: "assets/gear-sword_kaifeng.webp?v=2026.12.17-a1", armor_bohai: "assets/gear-armor_bohai.webp?v=2026.12.17-a1", blade_bohai: "assets/gear-blade_bohai.webp?v=2026.12.17-a1", bow_bohai: "assets/gear-bow_bohai.webp?v=2026.12.17-a1", dart_bohai: "assets/gear-dart_bohai.webp?v=2026.12.17-a1", fist_bohai: "assets/gear-fist_bohai.webp?v=2026.12.17-a1", head_bohai: "assets/gear-head_bohai.webp?v=2026.12.17-a1", shoes_bohai: "assets/gear-shoes_bohai.webp?v=2026.12.17-a1", spear_bohai: "assets/gear-spear_bohai.webp?v=2026.12.17-a1", sword_bohai: "assets/gear-sword_bohai.webp?v=2026.12.17-a1", trinket_bohai: "assets/gear-trinket_bohai.webp?v=2026.12.17-a1", armor_longmen: "assets/gear-armor_longmen.webp?v=2026.12.17-a1", armor_qin: "assets/gear-armor_qin.webp?v=2026.12.17-a1", armor_river: "assets/gear-armor_river.webp?v=2026.12.17-a1", armor_taishan: "assets/gear-armor_taishan.webp?v=2026.12.17-a1", blade_longmen: "assets/gear-blade_longmen.webp?v=2026.12.17-a1", blade_qin: "assets/gear-blade_qin.webp?v=2026.12.17-a1", blade_river: "assets/gear-blade_river.webp?v=2026.12.17-a1", blade_taishan: "assets/gear-blade_taishan.webp?v=2026.12.17-a1", bow_longmen: "assets/gear-bow_longmen.webp?v=2026.12.17-a1", bow_qin: "assets/gear-bow_qin.webp?v=2026.12.17-a1", bow_river: "assets/gear-bow_river.webp?v=2026.12.17-a1", bow_taishan: "assets/gear-bow_taishan.webp?v=2026.12.17-a1", dart_longmen: "assets/gear-dart_longmen.webp?v=2026.12.17-a1", dart_qin: "assets/gear-dart_qin.webp?v=2026.12.17-a1", dart_river: "assets/gear-dart_river.webp?v=2026.12.17-a1", dart_taishan: "assets/gear-dart_taishan.webp?v=2026.12.17-a1", fist_longmen: "assets/gear-fist_longmen.webp?v=2026.12.17-a1", fist_qin: "assets/gear-fist_qin.webp?v=2026.12.17-a1", fist_river: "assets/gear-fist_river.webp?v=2026.12.17-a1", fist_taishan: "assets/gear-fist_taishan.webp?v=2026.12.17-a1", head_cloth: "assets/gear-head_cloth.webp?v=2026.12.17-a1", head_douli: "assets/gear-head_douli.webp?v=2026.12.17-a1", head_jadezan: "assets/gear-head_jadezan.webp?v=2026.12.17-a1", head_longmen: "assets/gear-head_longmen.webp?v=2026.12.17-a1", head_qin: "assets/gear-head_qin.webp?v=2026.12.17-a1", head_river: "assets/gear-head_river.webp?v=2026.12.17-a1", head_snow: "assets/gear-head_snow.webp?v=2026.12.17-a1", head_taishan: "assets/gear-head_taishan.webp?v=2026.12.17-a1", shoes_longmen: "assets/gear-shoes_longmen.webp?v=2026.12.17-a1", shoes_qin: "assets/gear-shoes_qin.webp?v=2026.12.17-a1", shoes_river: "assets/gear-shoes_river.webp?v=2026.12.17-a1", shoes_taishan: "assets/gear-shoes_taishan.webp?v=2026.12.17-a1", spear_longmen: "assets/gear-spear_longmen.webp?v=2026.12.17-a1", spear_qin: "assets/gear-spear_qin.webp?v=2026.12.17-a1", spear_river: "assets/gear-spear_river.webp?v=2026.12.17-a1", spear_taishan: "assets/gear-spear_taishan.webp?v=2026.12.17-a1", sword_longmen: "assets/gear-sword_longmen.webp?v=2026.12.17-a1", sword_qin: "assets/gear-sword_qin.webp?v=2026.12.17-a1", sword_river: "assets/gear-sword_river.webp?v=2026.12.17-a1", sword_taishan: "assets/gear-sword_taishan.webp?v=2026.12.17-a1", trinket_bell: "assets/gear-trinket_bell.webp?v=2026.12.17-a1", trinket_jade: "assets/gear-trinket_jade.webp?v=2026.12.17-a1", trinket_longmen: "assets/gear-trinket_longmen.webp?v=2026.12.17-a1", trinket_qin: "assets/gear-trinket_qin.webp?v=2026.12.17-a1", trinket_river: "assets/gear-trinket_river.webp?v=2026.12.17-a1", trinket_sachet: "assets/gear-trinket_sachet.webp?v=2026.12.17-a1", trinket_taishan: "assets/gear-trinket_taishan.webp?v=2026.12.17-a1", trinket_wood: "assets/gear-trinket_wood.webp?v=2026.12.17-a1", armor_sand: "assets/gear-armor_sand.webp?v=2026.12.17-a1", armor_silk: "assets/gear-armor_silk.webp?v=2026.12.17-a1", armor_snow: "assets/gear-armor_snow.webp?v=2026.12.17-a1", blade_gold: "assets/gear-blade_gold.webp?v=2026.12.17-a1", bow_basic: "assets/gear-bow_basic.webp?v=2026.12.17-a1", bow_eagle: "assets/gear-bow_eagle.webp?v=2026.12.17-a1", bow_horn: "assets/gear-bow_horn.webp?v=2026.12.17-a1", chain: "assets/gear-chain.webp?v=2026.12.17-a1", cloth: "assets/gear-cloth.webp?v=2026.12.17-a1", cloth_shoes: "assets/gear-cloth_shoes.webp?v=2026.12.17-a1", dart_basic: "assets/gear-dart_basic.webp?v=2026.12.17-a1", dart_soul: "assets/gear-dart_soul.webp?v=2026.12.17-a1", dart_steel: "assets/gear-dart_steel.webp?v=2026.12.17-a1", fist_cloth: "assets/gear-fist_cloth.webp?v=2026.12.17-a1", fist_gold: "assets/gear-fist_gold.webp?v=2026.12.17-a1", fist_iron: "assets/gear-fist_iron.webp?v=2026.12.17-a1", iron_sword: "assets/gear-iron_sword.webp?v=2026.12.17-a1", leather: "assets/gear-leather.webp?v=2026.12.17-a1", shoes_cloud: "assets/gear-shoes_cloud.webp?v=2026.12.17-a1", spear_dragon: "assets/gear-spear_dragon.webp?v=2026.12.17-a1", spear_iron: "assets/gear-spear_iron.webp?v=2026.12.17-a1", spear_steel: "assets/gear-spear_steel.webp?v=2026.12.17-a1", spear_wood: "assets/gear-spear_wood.webp?v=2026.12.17-a1", steel_sword: "assets/gear-steel_sword.webp?v=2026.12.17-a1", sword_iron: "assets/gear-sword_iron.webp?v=2026.12.17-a1", sword_jade: "assets/gear-sword_jade.webp?v=2026.12.17-a1", sword_steel: "assets/gear-sword_steel.webp?v=2026.12.17-a1", sword_wood: "assets/gear-sword_wood.webp?v=2026.12.17-a1", wind_shoes: "assets/gear-wind_shoes.webp?v=2026.12.17-a1", wood_sword: "assets/gear-wood_sword.webp?v=2026.12.17-a1" }; // fx3-41 裝備圖示 98 件全齊（開封/渤海/泰山/龍門/秦陵/黃河套＋基本30）
 function gearDefId(def) { for (var k in GEAR_DEFS) if (GEAR_DEFS[k] === def) return k; return null; }
 function gearIconHtml(defId, def) { var s = (typeof GEAR_ICON !== "undefined") ? GEAR_ICON[defId] : null; return s ? '<span class="mxGearWrap"><img class="mxGearImg" src="' + s + '" alt="" draggable="false"></span>' : mxIcon(mxGearIconName(def)); } // fx3-26 wrapper裁留白放大圖示
 // fx3-23 武器圖揮動設定表：普攻用獨立武器圖揮動（先槍試點，其餘武器之後加）。
@@ -2129,34 +2174,47 @@ pushChat("[系統] 你係" + factionDef().name + "之身，神技《" + factionD
 
 // ---------- HUD / tracker / skills ----------
 var hudCache = "";
+var hudStaticCache = "", hudBuffCache = null, hudAvatarCache = "";
 function renderHud() {
   if (!char) return;
   var d = derived(char);
-  var key = [char.name, char.level, zone, Math.ceil(char.hp), d.maxHp, Math.ceil(char.shield), d.maxSh,
-    Math.ceil(char.mp), d.maxMp, char.exp, char.silver, char.learnedWhirl, char.whirlLayer,
+  // fx3-105：血／護體／內力持續回復令舊 key 每 140ms 都變，成個 HUD＋技能掣
+  // 全量重寫 DOM。分拆：數值條有變先寫條；靜態資料／技能掣有變先重寫。
+  var barKey = [Math.ceil(char.hp), d.maxHp, Math.ceil(char.shield), d.maxSh,
+    Math.ceil(char.mp), d.maxMp, char.exp, char.level].join("|");
+  var key = [char.name, char.level, zone, char.silver, char.learnedWhirl, char.whirlLayer,
     char.furyManual, char.furyLayer, char.potions, char.potionsMp, sitting, char.points,
     currentWeaponType(char), char.robe, char.hair, char.pkMode, Math.ceil(buffs.jinzhong || 0), Math.ceil(buffs.tuna || 0),
-    moonNight, isSafeHere(), char.m7 && char.m7.faction, char.m7 && char.m7.lightOn, Math.ceil(skillCd.god || 0), Math.ceil(buffs.wuhe || 0), typeof towerState !== "undefined" && towerState ? towerState.floor : 0].join("|");
-  if (key === hudCache) return;
-  hudCache = key;
+    moonNight, isSafeHere(), char.m7 && char.m7.faction, char.m7 && char.m7.lightOn, Math.ceil(skillCd.god || 0), Math.ceil(buffs.wuhe || 0), typeof towerState !== "undefined" && towerState ? towerState.floor : 0,
+    char.mp >= 0 ? Math.floor(char.mp / 10) : 0].join("|");
+  var barsChanged = barKey !== hudCache;
+  var staticChanged = key !== hudStaticCache;
+  if (!barsChanged && !staticChanged) return;
+  hudCache = barKey;
+  if (barsChanged) {
+    setBar("hp", char.hp, d.maxHp, "生命");
+    setBar("sh", char.shield, d.maxSh, "護體");
+    setBar("mp", char.mp, d.maxMp, "內力");
+    $("expFill").style.width = Math.min(100, char.exp / expNeed(char.level) * 100) + "%";
+  }
+  if (!staticChanged) return;
+  hudStaticCache = key;
   $("hudName").textContent = char.name;
   $("hudLv").textContent = "Lv." + char.level;
   $("hudZone").textContent = zoneDisplayName(zone);
   $("hudName").style.color = nameColor();
   $("minimapCap").textContent = MAP_DEFS[zone] ? MAP_DEFS[zone].name : zone;
   var bb = $("buffBar");
-  if (bb) { var bh = buffBarHtml(); bb.innerHTML = bh; bb.classList.toggle("hidden", !bh); }
+  if (bb) { var bh = buffBarHtml();
+    if (bh !== hudBuffCache) { hudBuffCache = bh; bb.innerHTML = bh; bb.classList.toggle("hidden", !bh); } }
   document.documentElement.style.setProperty("--robeCol", ROBES[char.robe].robe);
   // fx3-27 HUD 頭像換新人物頭部裁切（front idle 上半），跟武器換圖
-  var _av = $("avatar");
-  if (_av && typeof HERO_WALK !== "undefined" && HERO_WALK[currentWeaponType(char)]) {
+  var _av = $("avatar"), _avWt = currentWeaponType(char);
+  if (_av && _avWt !== hudAvatarCache && typeof HERO_WALK !== "undefined" && HERO_WALK[_avWt]) {
+    hudAvatarCache = _avWt;
     _av.classList.add("mxNewAvatar");
-    _av.style.backgroundImage = "url(" + HERO_WALK[currentWeaponType(char)]["front-idle"] + ")";
+    _av.style.backgroundImage = "url(" + HERO_WALK[_avWt]["front-idle"] + ")";
   }
-  setBar("hp", char.hp, d.maxHp, "生命");
-  setBar("sh", char.shield, d.maxSh, "護體");
-  setBar("mp", char.mp, d.maxMp, "內力");
-  $("expFill").style.width = Math.min(100, char.exp / expNeed(char.level) * 100) + "%";
   $("silverNum").textContent = "銀 " + char.silver + " 文";
   var badge = $("pointsBadge");
   badge.textContent = char.points > 0 ? String(char.points) : "";
@@ -2182,6 +2240,275 @@ function bountyDef(id) {
 // ===== fx3-17 更新詳情＋離開太耐自動更新 =====
 // 更新詳情用人話寫，唔講技術嘢；新版本加條目喺最前。
 var UPDATE_NOTES = [
+  { version: "2026.12.17-fx3-113", title: "重連小修", items: [
+    "組隊斷線重連之後，房間名單唔會再多一個「斷線重連中」嘅重複朋友，江湖朋友列表亦唔會留低鬼影。",
+    "客人斷線重連期間出招，唔會再誤入單機傷害同收益；重連返嚟頭幾下攻擊亦會正常判定，唔會俾食咗。",
+    "江湖人喺地圖出現嗰陣唔再載錯圖。組隊收益照舊全員全額，單機玩法、數值同存檔完全冇改。"
+  ] },
+  { version: "2026.12.17-fx3-112", title: "斷線重連＋仇恨追擊", items: [
+    "組隊打怪斷線唔使驚：切後台、網絡斷或者重開遊戲，90 秒內會自動重連返同一間房，唔使重新入邀請碼；斷線期間打倒怪物嘅收益會補發俾你，唔會蝕，亦唔會重複入帳。",
+    "房主斷線房間會保留 90 秒等佢返，客人會有提示唔會無故卡住；房主真係返唔到先散房，大家退回江湖世界留喺當前地圖照玩，NPC 隊友自動返嚟。撳「離房」就即刻走，唔等。",
+    "怪物識得跟仇恨追人：客人拉到怪，怪物會追客人打，唔再永遠追房主；遠程怪射客人嗰陣，客人會見到投射物飛埋嚟。",
+    "組隊收益照舊全員全額，企喺度都有，唔按傷害分。單機玩法、數值同存檔完全冇改。"
+  ] },
+  { version: "2026.12.17-fx3-111", title: "組隊打怪小修", items: [
+    "組隊打倒怪物之後，得到幾多銀兩、經驗同掉落，而家會正確顯示喺遊戲底部聊天欄，唔再走錯去連線大廳。",
+    "客人放群攻技能同時掃中幾隻怪，而家每一隻都會正常食到傷害，唔再得第一隻有反應。",
+    "其他玩法、數值同存檔完全冇改，世界層同房間聊天照舊。"
+  ] },
+  { version: "2026.12.17-fx3-110", title: "組隊打怪", items: [
+    "開房入房開始之後，去蘭州郊可以一齊打同一隻普通怪：邊個出招大家都睇到特效同傷害數字，怪物血量同死亡全房一致。",
+    "打倒怪物全員都有經驗同銀兩，即時入自己存檔；裝備、材料同藥各自獨立跌，唔使搶。斷線或者散房都唔會蝕收益，亦唔會重複入帳。",
+    "真人朋友佔隊位，NPC 隊友入房會收起（包括醫者治療），記得自己帶藥飲；朋友企入地上陣位圈，陣法加成照樣生效。",
+    "怪物埋身會打客人，血量同死亡跟返單機規則，復活後返嚟繼續打。頭目同江湖人今次唔組隊打，單機玩法同數值完全冇改。"
+  ] },
+  { version: "2026.12.17-fx3-109", title: "江湖世界更順暢", items: [
+    "唔開房喺江湖同區見到朋友嗰陣，朋友行走同步加密到同組隊房間一樣，移動速度穩定啲，少咗一追一停。",
+    "朋友企定、離開畫面或者狀態冇變嗰陣，遊戲唔再做無謂處理，行走同打怪應該再順少少，單機一樣受惠。",
+    "入遊戲連接江湖世界唔再預載大廳背景圖同你爭頻寬，開大廳先載；連唔到網絡照舊自動離線照玩，唔卡入 game。",
+    "私隱同玩法冇改：未組隊一樣唔顯示等級同精確血量，房間組隊、聊天、轉區照舊。"
+  ] },
+  { version: "2026.12.17-fx3-108", title: "HUD 改位＋江湖私隱", items: [
+    "右上角重新排位：小地圖去到最右上角，菜單同社交掣喺小地圖左邊，線上人數掣喺佢哋下方。",
+    "左邊狀態框貼邊啲：異形屏安全區唔再成條留白，鏡頭位照樣避開。",
+    "連線大廳講清楚：左邊「江湖朋友」係世界層，未開房都見到，唔係房入面嘅人；中央係開房預覽，入咗房先叫房間玩家。",
+    "江湖私隱：未組隊唔再顯示其他人等級同精確血量，朋友列表只睇到地點、在線同粗略狀態（健康／受傷／重傷）；入咗同一間房先顯示等級。"
+  ] },
+  { version: "2026.12.17-fx3-107", title: "連線大廳排位修好", items: [
+    "連線大廳重新排位：朋友列表搬去左邊，開房設定同聊天並排，提示文字唔再俾玩家卡壓住重疊。",
+    "地圖右邊人數掣講清楚：「江湖在線」係成個江湖有幾多人，「同區」先係同你同一地圖嘅人數。",
+    "離線朋友成張卡變灰，血量條唔再綠色扮在線；同區朋友會標明「同區」。"
+  ] },
+  { version: "2026.12.17-fx3-106", title: "持久世界：入江湖見朋友", items: [
+    "入遊戲預設連接江湖世界，唔使開房：蘭州城／蘭州郊同區會見到朋友行走，講嘢有對話泡。",
+    "撳「江湖」掣開連線大廳，朋友列表睇到邊個在線、血量幾多、身處邊度；轉區會自動更新。",
+    "世界層唔同步怪物，各自打自己嘅怪；要組隊同打一隻怪就照舊開房。房主離開散房會退回江湖世界照玩，唔使切區。",
+    "唔想連線可以喺設定關閉「持久世界」，關咗就純單機，完全冇影響；連唔到網絡亦會自動離線照玩。"
+  ] },
+  { version: "2026.12.17-fx3-105", title: "畫面處理輕咗", items: [
+    "血條、小地圖同技能掣唔再成日重畫成個畫面，行走同打怪應該再順啲，連線同單機一齊受惠。",
+    "朋友跟房主世界嗰陣，怪物同 NPC 唔再自己亂行同房主打架，走位跟房主更貼。",
+    "同步緩衝時間重新調校，朋友同怪物移動速度穩定啲，少咗一追一停。"
+  ] },
+  { version: "2026.12.17-fx3-104", title: "連線移動再順啲", items: [
+    "朋友同 NPC／怪物移動改用預測式同步：網絡有少少抖動都唔再一追一停，行路速度穩定好多。",
+    "打怪同行走嗰陣同步自動再加密少少，企定就疏返，唔浪費流量。",
+    "房主同朋友兩邊一齊受惠，單機玩法冇改。"
+  ] },
+  { version: "2026.12.17-fx3-103", title: "整體更順暢", items: [
+    "連線時朋友同 NPC／怪物移動再順啲：打怪嗰陣同步自動加密，企定就自動疏返，唔浪費流量。",
+    "朋友角色移動跟返你部機嘅畫面更新速度，唔再一追一停。",
+    "畫面上嘅名牌同連線資料處理輕咗，房主同朋友兩邊都順啲，單機一樣受惠。"
+  ] },
+  { version: "2026.12.17-fx3-102", title: "連線大廳細修", items: [
+    "連線大廳房主提示文字縮短，唔再折行壓住玩家卡。",
+    "聊天框同玩家卡之間留返間距，唔再輕微重疊。",
+    "傳送去房主身邊加防呆，特殊情況都唔會出錯。"
+  ] },
+  { version: "2026.12.17-fx3-101", title: "連線大廳重排＋怪物同步修復", items: [
+    "連線大廳開房前版面重新排位：玩家卡同開房／入房設定唔再重疊，伺服器地址收起做摺疊，未入房唔再顯示聊天行。",
+    "朋友嗰邊 NPC 同怪物移動平滑咗：逐幀插值跟房主走位，唔再一跳一跳。",
+    "房主殺死怪物，朋友嗰邊即刻同步消失；怪物重生跟房主時間，唔再自己生返出嚟。"
+  ] },
+  { version: "2026.12.17-fx3-100", title: "修復朋友見唔到房主＋大廳新排位", items: [
+    "修復朋友入房見唔到房主、人數顯示得 1 人：房間狀態唔再因伺服器休眠遺失，入房即刻見到房主，開始後傳送去房主身邊。",
+    "連線大廳換上客棧背景圖（四款色調，開房隨機一款，全房同一款），版面重新排位：房間碼上方中央、玩家企位卡中央一排、聊天同開始掣下方。",
+    "朋友嗰邊遊戲更順暢：同步插值同畫面更新節流，唔再頻密重繪。"
+  ] },
+  { version: "2026.12.17-fx3-99", title: "連線大廳＋同步房主地圖", items: [
+    "撳「連線」開全屏大廳：開房／入碼、房間碼大字、玩家企位卡、聊天齊晒；客人撳「準備」，房主撳「開始」全員一齊傳送到房主身邊入地圖。",
+    "開始後所有人同步房主地圖：NPC 同怪物走位跟房主，房主切去蘭州郊／返蘭州城，朋友自動跟住切；遲入房都會直接傳送去房主身邊。",
+    "修復朋友入房見唔到房主：開始時全員企埋一齊，唔再各企各處。"
+  ] },
+  { version: "2026.12.17-fx3-98", title: "連線入房流程清楚啲", items: [
+    "入房後面板頂部即刻見到玩家列表同「開始同場」掣，撳咗收起面板行走就見到朋友；關面板唔會離房，只有撳「離房」先真係走。",
+    "喺房入面時「連線」掣會有綠點同人數，朋友入房會有提示。"
+  ] },
+  { version: "2026.12.17-fx3-97", title: "連線面板修復", items: [
+    "修復連線面板撳開房／離房冇反應：開房即刻俾邀請碼，狀態提示搬去面板上面，離房會關面板，面板加咗 ✕ 關閉掣。"
+  ] },
+  { version: "2026.12.17-fx3-96", title: "連線試點開通", items: [
+    "連線伺服器已經開通：撳「連線」開房攞邀請碼，朋友入碼入房，喺蘭州城同蘭州郊同場行走聊天，唔使再填伺服器地址。"
+  ] },
+  { version: "2026.12.17-fx3-95", title: "連線試點：開房同場行走聊天", items: [
+    "新增「連線」掣：開房攞邀請碼、朋友入碼入房，喺蘭州城同蘭州郊見到彼此行走，可以聊天。",
+    "試點階段，唔入房照舊單機，存檔唔受影響；入房前會自動備份存檔。"
+  ] },
+  { version: "2026.12.17-fx3-94", title: "陣法陣位唔疊字", items: [
+    "一字長蛇陣同火麟陣縱向陣位拉開，名同陣位字唔再壓住下面個圓。"
+  ] },
+  { version: "2026.12.17-fx3-93", title: "地圖／內功／陣法排版收口", items: [
+    "地圖頁安全同遊景點搬入左欄捲動區，路線圖同風景預覽唔再俾壓扁。",
+    "內功頁橫幅標題唔再擠成直向；一字長蛇陣陣位拉開唔疊字。"
+  ] },
+  { version: "2026.12.17-fx3-92", title: "全頁面介面統一重新設計", items: [
+    "所有頁面用同一套排版：分頁掣、按鈕、卡片同間距全遊戲一致，相近功能頁唔再各有各樣。",
+    "背包、招式、招募、地圖、任務左右兩欄各自捲動，右邊詳情固定唔跟住碌，未揀嘢都有總覽唔留白。",
+    "「來源」掣改做詳情入面一行小掣，唔再單獨佔一整行；裝備名、招式名唔再折行。",
+    "陣法圖完整入框唔裁頭，陣法未生效會講明原因；套裝頁來源掣排版 bug 修好，內容填滿唔再大半空白。"
+  ] },
+  { version: "2026.12.17-fx3-91", title: "鄭州風景圖補齊", items: [
+    "補上鄭州轉區風景圖同地圖頁預覽，16 區風景圖齊晒。"
+  ] },
+  { version: "2026.12.17-fx3-90", title: "改名《墨染江湖 Online》＋新開場", items: [
+    "遊戲改名《墨染江湖 Online》，換上新開場動畫同待機循環（撳畫面開聲，可跳過，設定可關）；去唔同地點會顯示當地風景圖，地圖頁預覽亦換上同一批風景。存檔照舊保留。"
+  ] },
+  { version: "2026.12.17-fx3-89", title: "素問治療微調", items: [
+    "素問喺 Boss 戰治療玩家嘅量由最大生命 18% 調至 12.5%（治療節奏不變）；普通戰鬥同治療隊友嘅量冇變。"
+  ] },
+  { version: "2026.12.17-fx3-88", title: "真技同技能點修正", items: [
+    "真技總傷害修正返定版 +45%（段數照舊加，每段傷害按比例調整）；前期打怪技能點改小數累積，唔再四捨五入歸零，儲夠 1 點自動入帳。"
+  ] },
+  { version: "2026.12.17-fx3-87", title: "景物推廣最後一批", items: [
+    "白馬寺、南戴河、蘭州城加新景物（純裝飾，避開現有建築、海面、街道同怪出生點），全地圖景物推廣完成。"
+  ] },
+  { version: "2026.12.17-fx3-86", title: "景物推廣第三批", items: [
+    "少林山道、開封、泰山加新景物（純裝飾，避開現有建築、石板路、溪水同怪出生點）。"
+  ] },
+  { version: "2026.12.17-fx3-85", title: "景物推廣第二批", items: [
+    "黃河渡口、秦陵、龍門、莫高窟加新景物（純裝飾，避開現有建築、石板路、水面同怪出生點）。"
+  ] },
+  { version: "2026.12.17-fx3-84", title: "景物位置微調", items: [
+    "玉門關烽火台、塔爾寺經幡、華清池涼亭同湯屋移開原有建築、石板路同樹冠，唔再重疊遮擋。"
+  ] },
+  { version: "2026.12.17-fx3-83", title: "景物推廣第一批", items: [
+    "玉門關、鳴沙山、塔爾寺、華清池加新景物（純裝飾，避開主路同怪出生點）；開選單時提示條自動收埋，唔再壓住選單。"
+  ] },
+  { version: "2026.12.17-fx3-82", title: "試點收口", items: [
+    "提示條層級降至選單之下；路牌移去橋西；更新詳情加關閉掣。"
+  ] },
+  { version: "2026.12.17-fx3-81", title: "景物試點微調", items: [
+    "草叢移離河道、白楊移離主路、路牌縮細移位、茅屋避開怪出生點；提示條唔再壓選單分頁。"
+  ] },
+  { version: "2026.12.17-fx3-80", title: "蘭州郊景物試點", items: [
+    "蘭州郊加新景物：茅屋、白楊、路牌、岩石、草叢（試點，純裝飾）。"
+  ] },
+  { version: "2026.12.17-fx3-79", title: "開機記憶體峰值優化", items: [
+    "開機唔再預建全區地面，入區先建；精靈回收保留當前區怪圖唔閃。"
+  ] },
+  { version: "2026.12.17-fx3-78", title: "記憶體優化", items: [
+    "地面畫布按區載入同釋放，美術快取獨立長駐，日常更新唔使重載圖片。"
+  ] },
+  { version: "2026.12.17-fx3-77", title: "效能優化", items: [
+    "地表紋理改為一次合成，唔再每幀疊加，減少掉幀。"
+  ] },
+  { version: "2026.12.17-fx3-76", title: "入區預載怪物圖", items: [
+    "切區即預載當區怪物同地表材質，減少首見等待。"
+  ] },
+  { version: "2026.12.17-fx3-75", title: "地圖材質接駁修正", items: [
+    "新地表材質正確套入各區地面；怪物名牌拉低貼近頭頂；轉向行路唔再閃回舊怪；修復入江湖人區報錯。"
+  ] },
+  { version: "2026.12.17-fx3-74", title: "地圖怪物材質升級", items: [
+    "53種怪物專屬四方向行走圖、地圖地表/道路材質全套套用，懶載入唔拖慢開機；佈局碰撞出生點不變。"
+  ] },
+  { version: "2026.12.17-fx3-73", title: "封版＋資源快取優化", items: [
+    "介面大翻新收官封版。圖片/影片資源版本固定，之後日常更新唔使重新下載成套美術，只下載程式碼。"
+  ] },
+  { version: "2026.12.17-fx3-72", title: "打造頁收官微調", items: [
+    "打造頂列預留關閉掣位唔再遮氣運徽章；揀裝備標題同篩選掣上下兩行，全部/武器完整顯示；組合底部改純點擊步驟。"
+  ] },
+  { version: "2026.12.17-fx3-71", title: "打造頁最終收尾", items: [
+    "打造頁右上加返關閉圓掣；強化/分解中央唔再顯示組合三槽，改顯示強化箭咀/分解警示；滿級洗玉禁用（今次改啱生效嗰份程式）；分解高價值警示同三條防損規則直出；篩選掣單行滑動。"
+  ] },
+  { version: "2026.12.17-fx3-70", title: "打造頁深度收尾", items: [
+    "打造頁唔再顯示功能表頂欄，釋放高度；成功率改深琥珀色；滿級/氣運滿時洗玉掣禁用並標明80%+30；+7強化失敗訊息補玉屑；分解紫裝/已強化加紅色警示條；組合改純點擊步驟說明；遠離鐵匠提示顯示本地鐵匠名。"
+  ] },
+  { version: "2026.12.17-fx3-69", title: "設定頁收尾", items: [
+    "設定開關同按鈕觸控高度加大；說明卡橫跨兩欄減少捲動；提示橫條開面板時改放頂部唔疊內容；強制更新標題簡化；後備標籤字級下限。"
+  ] },
+  { version: "2026.12.17-fx3-68", title: "地圖/隊伍頁收尾", items: [
+    "地圖節點收緊，667x375兩行節點等級字唔再被圖例截；提示橫條上移唔疊圖例/待命掣；陣法陣位名加間距；隊友細字下限；招募頭像收細。"
+  ] },
+  { version: "2026.12.17-fx3-67", title: "功能表重構：打造搵鐵匠", items: [
+    "功能表移除社交同打造分頁（剩7個更寬鬆）；社交用主畫面右上掣，打造改為必須去鐵匠NPC身邊交談開啟，背包/裝備入面撳打造會提示去搵鐵匠。地圖圖例收緊、預覽框收矮。"
+  ] },
+  { version: "2026.12.17-fx3-66", title: "任務頁收尾", items: [
+    "來源按鈕喺背包/招式詳情卡恢復全寬單行，唔再縮窄折行推走操作掣；主線卡右側預留書籤位，推薦等級唔再被遮；任務輔助字加下限。"
+  ] },
+  { version: "2026.12.17-fx3-65", title: "招式頁收尾", items: [
+    "窄橫屏招式/背包保持雙欄，詳情卡唔再蓋住清單；來源按鈕收入右邊唔再橫跨壓截；背包操作掣固定詳情卡底；江湖殺氣深磚紅（今次改啱元素）；材料名一行顯示；提示橫條移去底部唔壓分頁。"
+  ] },
+  { version: "2026.12.17-fx3-64", title: "背包頁收尾", items: [
+    "材料數量膠囊移去卡片右下唔再遮物品名；背包右側詳情高度跟螢幕，操作掣唔再被裁；材料/藥品分類隱藏批量賣白裝；江湖殺氣標題深磚紅；換裝彈窗關閉掣44x44正圓；細字下限再補。"
+  ] },
+  { version: "2026.12.17-fx3-63", title: "角色頁收尾", items: [
+    "移除遮字嘅套裝效果浮動膠囊（保留底部漸層提示）；換裝彈窗關閉掣鎖返正圓；江湖殺氣改深磚紅；頂欄藥丸加內距唔貼邊；角色頁按鈕高度同細字加下限保護；捲動區右側留白唔壓卡。"
+  ] },
+  { version: "2026.12.17-fx3-62", title: "裝備頁收尾微調", items: [
+    "換裝彈窗按鈕高度預放大，uiScale 縮放後仍達觸控標準；品質標籤最小字級；右欄再收緊加套裝效果捲動提示；長裝備名減少截斷；社交頁關閉掣實底唔遮卡；提示橫條移去頂部。"
+  ] },
+  { version: "2026.12.17-fx3-61", title: "實測清單修正", items: [
+    "放風箏台詞修正（之前誤貼猜燈謎）；同遊景點簡介補放風箏/猜燈謎。",
+    "裝備頁：右欄收緊一屏睇到套裝效果＋捲動提示、深色欄品質高亮色、等級標籤最小字級、關閉掣同操作掣加大防誤觸、disabled掣改深底。",
+    "社交：好感達標進階掣紅金高亮、已回覆飛鴿改重溫信件淡化、日常信避撞句、相冊橫向排布。"
+  ] },
+  { version: "2026.12.17-fx3-60", title: "存檔碼縮短", items: [
+    "新存檔碼 MXSAVE2: 經壓縮，通常短六至八成，複製貼上冇咁易出錯；舊 MXSAVE1: 存檔碼照樣匯入到。"
+  ] },
+  { version: "2026.12.17-fx3-59", title: "功能表修復＋社交新活動", items: [
+    "修復功能表被社交頁截住：右上選單永遠開普通分頁，社交用返自己個掣。",
+    "同遊新活動放風箏、猜燈謎（11位專屬台詞）；茶館活動加群像事件（每日一則，5則輪換，選擇影響多人好感）同節日聚首（中秋/冬至/新年，11位祝福，全員好感+1每日一次）。"
+  ] },
+  { version: "2026.12.17-fx3-58", title: "茶館掌櫃標籤", items: [
+    "茶館掌櫃對話標籤改為「茶館」，唔再因為個名帶掌櫃就貼商店標籤。"
+  ] },
+  { version: "2026.12.17-fx3-57", title: "社交細節打磨", items: [
+    "世界頻道友人回覆五句輪換；幫會未創幫按鈕置中；到達安全區唔再重複顯示「建議 安全區」。"
+  ] },
+  { version: "2026.12.17-fx3-56", title: "社交實測清單修正", items: [
+    "和好事件只喺真係觸怒對方先出現，每日一次、獎勵只首次，唔再初見彈出同無限刷。",
+    "主動飛鴿每位每日一次；飛鴿信件按角色專屬池抽，唔再串台；節日回覆按信件內容配組、選項打亂、負好感有失落回應。",
+    "同遊途中入茶館會問結束同遊直接入；幫會未創幫加前往隊伍頁掣；私聊可以揀對象；世界頻道有江湖友人回覆；社交掣尺寸對齊唔折行。"
+  ] },
+  { version: "2026.12.17-fx3-55", title: "社交掣＋社交頁介面修", items: [
+    "遊戲畫面右上新增「社交」圓掣（連飛鴿未讀角標），直接撳入社交全屏頁，唔使入選單。",
+    "社交頁介面修：標題唔再俾 ✕ 遮住、子頁籤同卡片加大、按鈕加高、卡片內容對齊底部，善用全屏空間。"
+  ] },
+  { version: "2026.12.17-fx3-54", title: "社交獨立全屏頁", items: [
+    "社交同裝備頁一樣獨立分拆：撳社交開全屏頁，唔再困喺一般面板，知交名錄／同遊／飛鴿／茶館／幫會／聊天／相冊空間大好多，右上 ✕ 關閉。"
+  ] },
+  { version: "2026.12.17-fx3-53", title: "閒聊回覆配對修正", items: [
+    "閒聊回應唔再係五句通用罐頭：44 句話題台詞各有三個貼合內容嘅回應（啱性格／普通／踩雷），次序每日打亂。",
+    "飛鴿傳書回覆按日常／邀約／節日各有三組貼合回應，唔再得兩句通用。"
+  ] },
+  { version: "2026.12.17-fx3-52", title: "套裝造型人像六套齊全", items: [
+    "黃河、秦陵兩套造型人像加入，六套齊晒：著齊頭飾、衣甲、佩飾、鞋四件同套，裝備頁人像即換該套造型；混搭用返武器人像。"
+  ] },
+  { version: "2026.12.17-fx3-51", title: "套裝造型人像加三套", items: [
+    "泰山封禪、龍門、開封府三套造型人像加入：著齊四件同套，裝備頁人像換成該套造型。秦陵、黃河兩套製作中。"
+  ] },
+  { version: "2026.12.17-fx3-50", title: "聊天情緒動畫", items: [
+    "同江湖人傾偈，頭像會按當前情緒播放動畫（大笑、落淚、說話等）；只下載當前一條，唔會一次過載入全部。"
+  ] },
+  { version: "2026.12.17-fx3-49", title: "渤海套裝造型人像", items: [
+    "著齊頭飾、衣甲、佩飾、鞋四件同套，裝備頁人像換成套裝造型（先行渤海潮生套）；混搭用返武器人像。"
+  ] },
+  { version: "2026.12.17-fx3-48", title: "社交投稿整合第一批", items: [
+    "江湖事件每位再加 2 個，共 44 個小故事抉擇輪住發生。",
+    "好感跌穿 20 有和好事件；好感到 25／75／100 有專屬里程碑台詞；飛鴿傳書加 15 封新信。"
+  ] },
+  { version: "2026.12.17-fx3-47", title: "社交深化：喜好、送禮、事件", items: [
+    "11 位江湖人各有喜好忌諱：送啱心頭好感大升，送錯會跌，試過嘅禮物會記低標示。",
+    "閒聊之後有回應選擇，啱性格加好感，潑冷水會扣；每位每日心情唔同，影響好感增減。",
+    "新增江湖事件：每位 2 個小故事抉擇，結果有加有減，仲有銀兩、材料、技能點獎勵，美好回憶入回憶相冊。"
+  ] },
+  { version: "2026.12.17-fx3-46", title: "背包卡排版修正", items: [
+    "背包卡名喺圖右、數值全寬喺下面、對比標籤唔再直排。"
+  ] },
+  { version: "2026.12.17-fx3-45", title: "換裝頁跟參考排版", items: [
+    "詳情裝備圖喺左、名喺右、屬性全寬兩欄；背包卡圖左名右、數值喺下面。"
+  ] },
+  { version: "2026.12.17-fx3-44", title: "換裝頁排版再執", items: [
+    "換裝頁關閉掣唔再佔一行；詳情裝備圖喺左、名同屬性喺右；背包對比數值格仔對齊。"
+  ] },
+  { version: "2026.12.17-fx3-43", title: "換裝頁大圖排版", items: [
+    "換裝頁裝備圖改橫幅大圖食滿卡寬，詳情同背包卡都善用空間，唔再細圖加留白。"
+  ] },
+  { version: "2026.12.17-fx3-42", title: "換裝頁細執", items: [
+    "換裝頁按鈕縮細、文字排齊，裝備圖加大加闊，撳裝備圖可以放大睇。",
+    "換裝頁開住嗰陣收起後面角色頁關閉掣，先閂換裝頁再閂角色頁；獲取途徑要撳開先出現。",
+    "入茶館預載江湖人圖，載入失敗會自動重試。"
+  ] },
   { version: "2026.12.17-fx3-41", title: "裝備圖示同江湖人專屬行走圖", items: [
     "裝備圖示 98 件全齊：六套裝加基本裝備，裝備頁、背包、商店全部用返專屬圖示。",
     "11 位江湖人有專屬四方向行走圖：世界、隊伍、茶館入面都係本人樣，唔再用通用原型。圖用先下載，唔拖慢載入。"
@@ -2250,7 +2577,8 @@ function openUpdateNotes() {
   ov.id = "updateNotesOverlay";
   ov.className = "overlay";
   ov.style.zIndex = "90";
-  var html = '<div class="card" role="dialog" aria-label="更新詳情" style="max-height:88%;overflow-y:auto">' +
+  var html = '<div class="card" role="dialog" aria-label="更新詳情" style="max-height:88%;overflow-y:auto;position:relative">' +
+    '<button id="updateNotesX" type="button" aria-label="關閉" style="position:absolute;top:8px;right:10px;width:44px;height:44px;border-radius:50%;font-size:18px">✕</button>' +
     '<h2>更新詳情</h2>';
   // fx3-28 分版本：最新展開，舊版本摺疊，撳標題展開
   UPDATE_NOTES.forEach(function (n, idx) {
@@ -2265,6 +2593,9 @@ function openUpdateNotes() {
   html += '<div class="cardBtns"><button id="updateNotesClose" class="primary" type="button">知道啦</button></div></div>';
   ov.innerHTML = html;
   document.body.appendChild(ov);
+  document.getElementById("updateNotesX").addEventListener("click", function () {
+    document.getElementById("updateNotesClose").click();
+  });
   document.getElementById("updateNotesClose").addEventListener("click", function () {
     try { localStorage.setItem("mo-xiang-notes-seen", window.BUILD_VERSION || ""); } catch (e) {}
     ov.remove();
@@ -2618,7 +2949,7 @@ function renderTarget() {
   }
 }
 function renderAll() {
-  hudCache = "";
+  hudCache = ""; hudStaticCache = ""; hudBuffCache = null; hudAvatarCache = "";
   // fx3-38 逐件守衛：一件出錯唔拖死其他介面同開機
   [renderHud, renderTracker, renderSkills, renderTarget, renderChat].forEach(function (fn) {
     try { fn(); } catch (e) { if (window.console) console.error("[renderAll]", e); }
@@ -2638,6 +2969,7 @@ function applySettings() {
   $("swSound").setAttribute("aria-checked", String(!!settings.sound));
   if ($("swTitleAnim")) $("swTitleAnim").setAttribute("aria-checked", String(settings.titleAnim !== false));
   if ($("swPortraitAnim")) $("swPortraitAnim").setAttribute("aria-checked", String(settings.portraitAnim !== false));
+  if ($("swWorldOnline")) $("swWorldOnline").setAttribute("aria-checked", String(settings.worldOnline !== false));
   if ($("swAutoNav")) $("swAutoNav").setAttribute("aria-checked", String(!!settings.autoNav));
   if ($("swAutoBattle")) $("swAutoBattle").setAttribute("aria-checked", String(!!settings.autoBattle));
   $("joySize").value = Math.round(settings.joystickSize * 100);
@@ -2687,6 +3019,7 @@ $("joySize").addEventListener("input", function (e) { updateSettings({ joystickS
 $("skillOpacity").addEventListener("input", function (e) { updateSettings({ skillOpacity: Number(e.target.value) / 100 }); });
 if ($("swTitleAnim")) $("swTitleAnim").addEventListener("click", function () { updateSettings({ titleAnim: settings.titleAnim === false }); });
 if ($("swPortraitAnim")) $("swPortraitAnim").addEventListener("click", function () { updateSettings({ portraitAnim: settings.portraitAnim === false }); });
+if ($("swWorldOnline")) $("swWorldOnline").addEventListener("click", function () { updateSettings({ worldOnline: settings.worldOnline === false }); });
 $("qFull").addEventListener("click", function () { updateSettings({ quality: "full" }); });
 $("qSaver").addEventListener("click", function () { updateSettings({ quality: "saver" }); });
 
@@ -2702,18 +3035,79 @@ function enterGameFromTitle() {
   if (char.hp <= 0) { var d = derived(char); char.hp = d.maxHp; char.shield = d.maxSh; char.mp = d.maxMp; zone = "city"; player.x = SPAWN.x; player.y = SPAWN.y; }
   startGame(false);
 }
+// fx3-60 存檔碼壓縮：LZ77 + base64url，MXSAVE2: 開頭，通常短六至八成；舊 MXSAVE1: 照樣匯入到
+function mxLzCompress(bytes) {
+  var out = [], i = 0;
+  while (i < bytes.length) {
+    var flagPos = out.length; out.push(0); var flag = 0;
+    for (var b = 0; b < 8 && i < bytes.length; b++) {
+      var bestLen = 0, bestOff = 0, start = Math.max(0, i - 4096);
+      for (var j = start; j < i; j++) {
+        var len = 0;
+        while (len < 18 && i + len < bytes.length && bytes[j + len] === bytes[i + len]) len++;
+        if (len > bestLen) { bestLen = len; bestOff = i - j; if (len >= 18) break; }
+      }
+      if (bestLen >= 3) {
+        flag |= (1 << b);
+        out.push(((bestOff - 1) >> 4) & 0xff, (((bestOff - 1) & 0xf) << 4) | (bestLen - 3));
+        i += bestLen;
+      } else { out.push(bytes[i]); i++; }
+    }
+    out[flagPos] = flag;
+  }
+  return new Uint8Array(out);
+}
+function mxLzDecompress(bytes) {
+  var out = [], i = 0;
+  while (i < bytes.length) {
+    var flag = bytes[i++];
+    for (var b = 0; b < 8 && i < bytes.length; b++) {
+      if (flag & (1 << b)) {
+        var off = (((bytes[i] << 4) | (bytes[i + 1] >> 4)) + 1), len = (bytes[i + 1] & 0xf) + 3; i += 2;
+        var st = out.length - off;
+        for (var k = 0; k < len; k++) out.push(out[st + k]);
+      } else out.push(bytes[i++]);
+    }
+  }
+  return new Uint8Array(out);
+}
+function mxBytesToB64url(bytes) {
+  var bin = "";
+  for (var i = 0; i < bytes.length; i += 8192)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function mxB64urlToBytes(text) {
+  var b64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4) b64 += "=";
+  var bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
 function makeSaveCode() {
   persist();
   var json = JSON.stringify({ v: 6, rev: lastKnownRev, char: char, settings: settings, savedAt: lastKnownSavedAt });
-  return "MXSAVE1:" + btoa(unescape(encodeURIComponent(json)));
+  try {
+    return "MXSAVE2:" + mxBytesToB64url(mxLzCompress(new TextEncoder().encode(json)));
+  } catch (e) {
+    return "MXSAVE1:" + btoa(unescape(encodeURIComponent(json)));
+  }
 }
 function parseSaveCode(raw) {
   try {
     var text = String(raw || "").trim();
-    var at = text.indexOf("MXSAVE1:");
-    var body = (at >= 0 ? text.slice(at + 8) : text).replace(/\s+/g, "");
-    if (!body) return null;
-    var parsed = JSON.parse(decodeURIComponent(escape(atob(body))));
+    var at2 = text.indexOf("MXSAVE2:");
+    var parsed;
+    if (at2 >= 0) {
+      var body2 = text.slice(at2 + 8).replace(/\s+/g, "");
+      if (!body2) return null;
+      parsed = JSON.parse(new TextDecoder().decode(mxLzDecompress(mxB64urlToBytes(body2))));
+    } else {
+      var at = text.indexOf("MXSAVE1:");
+      var body = (at >= 0 ? text.slice(at + 8) : text).replace(/\s+/g, "");
+      if (!body) return null;
+      parsed = JSON.parse(decodeURIComponent(escape(atob(body))));
+    }
     if (!parsed || !parsed.char || typeof parsed.char.name !== "string" || !parsed.char.name ||
         !parsed.char.stats || !isFinite(Number(parsed.char.level))) return null;
     return parsed;
@@ -2779,7 +3173,7 @@ $("exportSaveBtn").addEventListener("click", function () {
 $("copySaveBtn").addEventListener("click", function () {
   var box = $("saveCode");
   var code = box.value.trim();
-  if (code.indexOf("MXSAVE1:") !== 0) {
+  if (code.indexOf("MXSAVE") !== 0) {
     if (!char) { showToast("未有角色，冇存檔碼可以複製", 3000); return; }
     code = makeSaveCode();
     box.value = code;
@@ -2837,7 +3231,7 @@ function openTitleImport() {
   $("titleSaveCode").value = "";
   $("importInfo").textContent = char
     ? "現有進度：" + char.name + " Lv." + char.level + "。貼上舊機存檔碼匯入，會覆蓋現有進度，匯入前會再確認一次。"
-    : "呢部機未有存檔。貼上舊機匯出嘅存檔碼（MXSAVE1: 開頭），匯入就搬得返進度。";
+    : "呢部機未有存檔。貼上舊機匯出嘅存檔碼（MXSAVE2: 開頭，舊 MXSAVE1: 都得），匯入就搬得返進度。";
   layout();
 }
 $("importTitleBtn").addEventListener("click", function () { ensureAudio(); sfx("click"); openTitleImport(); });
@@ -2868,7 +3262,7 @@ $("importConfirm").addEventListener("click", function () {
   var parsed = parseSaveCode(raw);
   if (!parsed) {
     resetTitleImportArm();
-    titleImportWarn("存檔碼唔正確，匯入唔到。檢查吓有冇貼漏或者貼多咗字，要 MXSAVE1: 開頭成串貼晒。");
+    titleImportWarn("存檔碼唔正確，匯入唔到。檢查吓有冇貼漏或者貼多咗字，要 MXSAVE2:（或舊 MXSAVE1:）開頭成串貼晒。");
     return;
   }
   if (titleImportArmedRaw !== raw) {
@@ -2972,7 +3366,10 @@ $("menuBtn").addEventListener("click", function () {
   sfx("click");
   // fx3-36 右上選單掣入返普通面板，唔好俾上次嘅裝備全屏頁截住
   if (typeof mxCharTab !== "undefined" && mxCharTab === "equip") mxCharTab = "attr";
-  setPanel(!panelOpen, char && char.points > 0 ? "char" : panelTab);
+  // fx3-59 功能表唔好俾社交全屏頁截住：社交有自己右上掣，選單永遠開普通分頁
+  var menuTab = panelTab === "social" ? "char" : panelTab;
+  setPanel(panelOpen && panelTab !== "social" ? false : true,
+    char && char.points > 0 ? "char" : menuTab);
 });
 $("closePanel").addEventListener("click", function () { setPanel(false); });
 Array.prototype.forEach.call(document.querySelectorAll(".tabBtn"), function (btn) {
@@ -4622,7 +5019,17 @@ function mxFx3Cast(c) {
   var opts = { element: def.element || activeElement(), dot: def.dot, slow: def.slow,
     knock: def.knock, fxColor: c.fxColor, fxBig: def.tier >= 3,
     fxTrue: isTrue, fxLayer: st.layer };
-  var extraHits = isTrue ? 2 : 0; // 真技段數 +2（疊層數傷害）
+  var extraHits = isTrue ? 2 : 0; // 真技段數 +2（視覺/手感保留）
+  // fx3-88：mult 已含真技 1.45×，加段時每段按比例縮返，總傷歸一 1.45×
+  if (isTrue) {
+    var trueScale = 1;
+    if (sh.shape === "rain") trueScale = sh.waves / (sh.waves + 1);
+    else if (sh.shape === "dashThrough" || sh.shape === "dashPierce") {
+      var fp = sh.firstPer || 0.62, ep = sh.extraPer || 0.62;
+      trueScale = (fp + Math.max(0, sh.hits - 1) * ep) / (fp + (sh.hits + 1) * ep);
+    } else if (sh.hits) trueScale = sh.hits / (sh.hits + 2);
+    rawBase *= trueScale;
+  }
   var m = c.m;
   function eligible(main) {
     return monsters.filter(function (o) { return mxFx3CanHit(o, main); });
@@ -5470,14 +5877,14 @@ function damageMonster(m, raw, aoe, opts) {
   }
   var elMult = elementMult(opts.element, m.element);
 
-var lifestealRate = (char.m7 && char.m7.faction === "jimo")? 0.04: 0;
+var lifestealRate = (!opts.remote && char.m7 && char.m7.faction === "jimo")? 0.04: 0; // fx3-110 房主代客人判定唔吸血俾房主
   var dNow = derived(char);
-  var crit = Math.random() < 0.06 + profLv(char, currentWeaponType(char)) * 0.002 + (dNow.crit || 0);
-  var elemBonus = opts.element ? 1 + (dNow.elemBonus || 0) : 1;
+  var crit = Math.random() < (opts.remote ? 0.06 : 0.06 + profLv(char, currentWeaponType(char)) * 0.002 + (dNow.crit || 0)); // fx3-110 客人會心跟基礎率，唔食房主熟練/裝備
+  var elemBonus = (opts.element && !opts.remote) ? 1 + (dNow.elemBonus || 0) : 1; // fx3-110 客人招式唔食房主五行加成
   var dmg = Math.max(1, Math.round(raw * elMult * elemBonus * (crit ? 1.55 : 1)));
   // batch3b-30 等級壓制：越級打怪唔入肉（演武/比武/切磋豁免）
   if (zone !== "arena" && !m.duelist && !m.spar) {
-    var mx30Diff = (m.lv || 0) - (char ? char.level : 0);
+    var mx30Diff = (m.lv || 0) - (opts.atkLv != null ? opts.atkLv : (char ? char.level : 0)); // fx3-110 等級壓制跟出招者等級
     if (mx30Diff < 0 && !m.boss && !m.big && m.type !== "jianghu" && !m.hero) {
       // fx3-8 等級差距輔助（只限普通怪）：高過怪每級+4%，上限+40%
       dmg = Math.round(dmg * (1 + Math.min(0.40, -mx30Diff * 0.04)));
@@ -5547,4 +5954,5 @@ m.flash = 0.18;
   }
   if (m.hp <= 0) killMonster(m);
   renderTarget();
+  return { dmg: dmg, crit: crit, elMult: elMult }; // fx3-110 房主廣播傷害數字用（舊呼叫忽略）
 }

@@ -145,10 +145,17 @@ function killMonster(m) {
   // 技能點：每級擊殺量大增，單殺產出收細（普通怪約 1–5 點、頭目保底多啲），
   // 全程總量同被動/輕功成本對得返，唔會一級谷爆。
   var skillBase = m.skillPts || (m.big ? 3 : 1);
-  var skillGain = m.boss ? Math.max(5, Math.round(skillBase * 0.35))
-    : Math.max(0, Math.round(skillBase * 0.08));
-  if (Math.abs(m.lv - char.level) <= 9) char.skillPoints += skillGain;
-  else skillGain = 0;
+  var skillGain = 0;
+  if (Math.abs(m.lv - char.level) <= 9) {
+    if (m.boss) skillGain = Math.max(5, Math.round(skillBase * 0.35));
+    else {
+      // fx3-88：小數累積，唔再 round 歸零；總量同舊公式一樣
+      char.spFrac = (Number(char.spFrac) || 0) + skillBase * 0.08;
+      skillGain = Math.floor(char.spFrac);
+      char.spFrac -= skillGain;
+    }
+    char.skillPoints += skillGain;
+  }
   // 經驗等級差：越級略加、低級衰減（隊友經驗跟同一縮放，見 m6OnKill）
   var expGain = Math.max(1, Math.round((m.exp || 0) * mx30ExpMult(m.lv)));
   m.mx30ExpGain = expGain;
@@ -510,6 +517,7 @@ var ctx = els.cv.getContext("2d");
 var mmCtx = $("minimap").getContext("2d");
 var last = performance.now(), minimapAt = 0, dustAt = 0, hudAt = 0;
 
+var MX_CHASE = {}; // fx3-112 連線仇恨追擊：monsterId -> {x,y} 客人位置（07 房主 tick 填，單機空表零影響）
 function updateMonsters(dt) {
   monsters.forEach(function (m) {
     if (m.flash > 0) m.flash -= dt;
@@ -568,11 +576,11 @@ function updateMonsters(dt) {
         var sw = m.mxSwing; m.mxSwing = null;
         var sd = Math.hypot(player.x - m.x, player.y - m.y);
         var sa = Math.abs(mxAngDiff(Math.atan2(player.y - m.y, player.x - m.x), sw.angle));
-        if (!dead && !isSafeHere() && sd <= sw.reach + 38 && sa <= 1.25) {
+        if (!MX_CHASE[m.id] && !dead && !isSafeHere() && sd <= sw.reach + 38 && sa <= 1.25) {
           damagePlayer(sw.raw, { fromX: m.x, fromY: m.y, lv: m.lv,
             color: m.boss ? "#e5484d" : "#ff9a5a", big: !!m.boss, knock: m.boss ? 10 : 5 });
           if (typeof mx17TraitHit === "function") mx17TraitHit(m);
-        } else if (!dead && sd < sw.reach + 130) {
+        } else if (!MX_CHASE[m.id] && !dead && sd < sw.reach + 130) {
           addFloater(player.x, player.y - 104, "避開咗", "#8fe388", 18);
         }
       }
@@ -585,9 +593,11 @@ function updateMonsters(dt) {
       if (m.mxCast.t <= 0) { var cast = m.mxCast; m.mxCast = null; monsterShootRelease(m, cast); }
       return;
     }
-    var dxp = player.x - m.x, dyp = player.y - m.y;
+    var chaseT = MX_CHASE[m.id] || null; // fx3-112 追客人時目標座標換客人位置
+    var txp = chaseT ? chaseT.x : player.x, typ = chaseT ? chaseT.y : player.y;
+    var dxp = txp - m.x, dyp = typ - m.y;
     var distP = Math.hypot(dxp, dyp);
-    var playerSafe = isSafeHere();
+    var playerSafe = isSafeHere(zone, txp, typ);
     var distHome = Math.hypot(m.x - m.homeX, m.y - m.homeY);
     // batch3b-32：活動範圍無限大——唔再睇離出生點幾遠，拖打幾遠都照追。
     // 只有玩家持續拉開到脫戰距離以外／入安全區，過咗緩衝時間先脫戰歸位，
@@ -637,7 +647,7 @@ function updateMonsters(dt) {
       // 衝鋒：蓄力 0.55 秒（頭上 !）然後直線衝
       if (m.mxChargeCd == null) m.mxChargeCd = 1.4;
       m.mxChargeCd -= dt; // 衝鋒獨立計時，唔再借普攻冷卻（舊寫法埋身會連揮）
-      if ((behavior === "charger" || m.boss) && m.chargeState === 0 && distP > 150 && distP < 380 && m.mxChargeCd <= 0 &&
+      if (!chaseT && (behavior === "charger" || m.boss) && m.chargeState === 0 && distP > 150 && distP < 380 && m.mxChargeCd <= 0 &&
           !(zone === "nandaihe" && nandaiheOnPier(player.x, player.y) && !nandaiheOnPier(m.x, m.y))) {
         m.chargeState = 1; m.chargeT = m.boss ? 0.95 : 0.55; // 頭目蓄力直線鋸齒預警，行開避得到
         if (m.boss) addFloater(m.x, m.y - 128, "蓄力！行開避衝鋒", "#ffb36b", 20);
@@ -670,7 +680,7 @@ function updateMonsters(dt) {
             !nandaiheOnPier(m.x, m.y)) {
           m.moving = false; return; // 怪唔上棧橋／甲板封路，喺岸邊等
         }
-        var steer = lzBridgeSteer(m.x, m.y, player.x, player.y);
+        var steer = lzBridgeSteer(m.x, m.y, txp, typ);
         var mvx = steer ? steer.x - m.x : dxp, mvy = steer ? steer.y - m.y : dyp;
         var mvd = Math.hypot(mvx, mvy) || 1;
         moveWithSlide(m, mvx / mvd * m.speed * speedMult * dt, mvy / mvd * m.speed * speedMult * dt, 14, zone);
@@ -678,10 +688,10 @@ function updateMonsters(dt) {
       } else if (keepAway && distP < keepAway) {
         moveWithSlide(m, -dxp / distP * m.speed * 0.8 * speedMult * dt, -dyp / distP * m.speed * 0.8 * speedMult * dt, 14, zone);
         m.moving = true; m.phase += dt * 10;
-        if (m.atkCd <= 0) monsterShoot(m);
+        if (!chaseT && m.atkCd <= 0) monsterShoot(m); // 追客人射擊判定喺 07（hurt＋投射物視覺）
       } else {
         m.moving = false;
-        if (m.atkCd <= 0) {
+        if (!chaseT && m.atkCd <= 0) { // 追客人唔喺度打房主，07 判定打客人
           if (behavior === "ranged" || behavior === "caster") {
             monsterShoot(m);
           } else {
@@ -765,7 +775,7 @@ function monsterShoot(m) {
       form: "bolt", sid: "enemy-cast" });
 }
 function monsterShootRelease(m, cast) {
-  if (m.dead || dead || isSafeHere()) return;
+  if (m.dead || dead || isSafeHere() || MX_CHASE[m.id]) return;
   var speed = m.behavior === "caster" ? 430 : 520;
   spawnProjectile(m.x, m.y - 40, null, m.atk * (0.85 + Math.random() * 0.3),
     { hostile: true, straight: true, aimX: player.x, aimY: player.y - 34,
@@ -791,7 +801,13 @@ function frame(now) {
   last = now;
   if (screen !== "game" || !isLandscape() || document.visibilityState === "hidden" || !char) return;
 
-  var w = els.cv.clientWidth, h = els.cv.clientHeight;
+  // fx3-105：canvas 尺寸快取（每秒查 4 次）——逐幀讀 clientWidth 會喺 DOM
+  // 寫入後強制同步 layout，係周期性卡頓來源之一
+  if (!frame._cvAt || now - frame._cvAt > 250) {
+    frame._cvAt = now;
+    frame._cvW = els.cv.clientWidth; frame._cvH = els.cv.clientHeight;
+  }
+  var w = frame._cvW, h = frame._cvH;
   if (!w || !h) return;
   var dpr = Math.min(2, window.devicePixelRatio || 1);
   if (els.cv.width !== Math.round(w * dpr) || els.cv.height !== Math.round(h * dpr)) {
@@ -926,7 +942,8 @@ if (char.killQi > 0) char.killQi = Math.max(0, char.killQi - dt * 0.5);
   }
 
   var running = mag >= 0.68;
-  var speed = (mag === 0 ? 0 : running ? 268 : 118 + mag * 70) * derived(char).speed * m6SpeedMult();
+  var frameDerived = derived(char); // fx3-105：每幀只計一次，下面回復共用
+  var speed = (mag === 0 ? 0 : running ? 268 : 118 + mag * 70) * frameDerived.speed * m6SpeedMult();
   player.moving = mag > 0;
   player.running = running && mag > 0;
   if (mag > 0) {
@@ -991,7 +1008,7 @@ if (char.killQi > 0) char.killQi = Math.max(0, char.killQi - dt * 0.5);
   }
 
   // regen / meditation
-  var d = derived(char);
+  var d = frameDerived;
   if (!dead) {
     if (sitting) {
       char.hp = Math.min(d.maxHp, char.hp + d.maxHp * 0.045 * dt);
@@ -1024,7 +1041,8 @@ if (char.killQi > 0) char.killQi = Math.max(0, char.killQi - dt * 0.5);
   var activeNpcs = saver && zone === "city"
     ? zoneNpcList.filter(function (n) { return n.fixed; }).concat(zoneNpcList.filter(function (n) { return !n.fixed; }).slice(0, 3))
     : zoneNpcList;
-  if (zone !== "arena") {
+  var guestSync = typeof MX_ONLINE_GUEST_SYNC !== "undefined" && MX_ONLINE_GUEST_SYNC;
+  if (zone !== "arena" && !guestSync) {
     activeNpcs.forEach(function (npc) {
       if (npc.fixed) {
         npc.moving = false; npc.phase += dt * 2;
@@ -1051,7 +1069,10 @@ if (char.killQi > 0) char.killQi = Math.max(0, char.killQi - dt * 0.5);
       npc.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
     });
   }
-   updateMonsters(dt);
+  // fx3-105：客人跟房主世界時唔跑本地怪物 AI（位置俾房主快照覆蓋，
+  // 本地 AI 只會同覆蓋打架＋浪費每幀工作）；只衰減受擊閃爍
+  if (guestSync) { monsters.forEach(function (m) { if (m.flash > 0) m.flash -= dt; }); }
+  else updateMonsters(dt);
 m6Tick(dt);
 m7Tick(dt);
 
@@ -1092,17 +1113,23 @@ m7Tick(dt);
       els.talkBtn.setAttribute("aria-label", isNotice ? "睇告示正文" : "同" + nearest.def.name + "交談");
     }
   }
-  els.talkBtn.classList.toggle("hidden", !nearNpc || blocked);
+  var talkHidden = !nearNpc || blocked;
+  if (frame._talkHidden !== talkHidden) {
+    frame._talkHidden = talkHidden;
+    els.talkBtn.classList.toggle("hidden", talkHidden);
+  }
 
-  if (!saver && particles.filter(function (p) { return p.kind === "petal"; }).length < 20 && Math.random() < 0.22) {
+  if (!saver && (frame._petals || 0) < 20 && Math.random() < 0.22) { // fx3-105 唔再逐幀 filter 建陣列
     particles.push({
       x: cam.x + Math.random() * vw, y: cam.y - 10,
       vx: -18 - Math.random() * 22, vy: 26 + Math.random() * 26,
       life: 0, max: 7, kind: "petal"
     });
   }
+  frame._petals = 0;
   for (var i = particles.length - 1; i >= 0; i--) {
     var p = particles[i];
+    if (p.kind === "petal") frame._petals++;
     p.life += dt;
     p.x += p.vx * dt + (p.kind === "petal" ? Math.sin(now / 480 + i) * 22 * dt : 0);
     p.y += p.vy * dt;
@@ -1123,7 +1150,7 @@ m7Tick(dt);
   var targetY = Math.max(0, Math.min(mapH(zone) - vh, player.y - vh * 0.6));
   if (!cam.snapped) { cam.x = targetX; cam.y = targetY; cam.snapped = true; }
   else {
-    var k = 1 - Math.exp(-dt * 6.5);
+    var k = 1 - Math.exp(-dt * 8.5); // fx3-105 鏡頭跟貼啲，減少世界游水感
     cam.x += (targetX - cam.x) * k;
     cam.y += (targetY - cam.y) * k;
   }
@@ -1453,17 +1480,24 @@ m7Drawables(drawables, now / 1000, saver);
     ctx.fillRect(0, 0, w * dpr, h * dpr);
   }
 
-  // skill cooldown sweeps
+  // skill cooldown sweeps（fx3-105：元素快取＋百分比有變先寫 DOM；
+  // 舊版逐幀 querySelector＋寫 style，強制 style/layout 重算）
+  if (!frame._cdEls) {
+    frame._cdEls = [1, 2, 3, 4].map(function (n) {
+      return document.querySelector('.skBtn[data-slot="' + n + '"] .cd');
+    });
+    frame._cdPct = [-1, -1, -1, -1];
+  }
   skillSlotsForPage(skillPage).forEach(function (item, idx) {
-    var cdEl = document.querySelector('.skBtn[data-slot="' + (idx + 1) + '"] .cd');
+    var cdEl = frame._cdEls[idx];
     if (!cdEl) return;
     var remain = item && typeof item === "object" ? (skillCd[item.id] || 0) : 0;
-    if (remain > 0 && item.cd) {
-      var pct = Math.round(remain / item.cd * 100);
-      cdEl.style.background = "conic-gradient(rgba(20,14,8,0.72) " + pct + "%, transparent " + pct + "%)";
-    } else {
-      cdEl.style.background = "transparent";
-    }
+    var pct = remain > 0 && item.cd ? Math.round(remain / item.cd * 100) : -1;
+    if (pct === frame._cdPct[idx]) return;
+    frame._cdPct[idx] = pct;
+    cdEl.style.background = pct >= 0
+      ? "conic-gradient(rgba(20,14,8,0.72) " + pct + "%, transparent " + pct + "%)"
+      : "transparent";
   });
 
   if (now - minimapAt > 160) {
@@ -1531,6 +1565,9 @@ function heroSpriteFrom(key, src, robeHex, hairHex, noRecolor) {
       c2.putImageData(id, 0, 0);
     } catch (e) {}
     entry.cv = cv; entry.ready = true;
+  };
+  img.onerror = function () { // fx3-42 載入失敗隔陣重試，唔好成個session頂舊樣
+    setTimeout(function () { if (_heroSpriteCache[key] === entry) delete _heroSpriteCache[key]; }, 4000);
   };
   img.src = src;
   return null;
@@ -1856,7 +1893,7 @@ function travelTo(z, x, y, msg) {
   if (typeof mxMapSel !== "undefined") mxMapSel = z;
   monsters.forEach(function (m) { if (isSafeHere(z, m.x, m.y)) m.aggro = false; });
   if (msg) showToast(msg, 3000);
-  pushChat("[系統] 到達" + zoneDisplayName(z) + "（建議 " + (def.lv || "") + "）。");
+  pushChat("[系統] 到達" + zoneDisplayName(z) + (def.lv && def.lv !== "安全區" ? "（建議 " + def.lv + "）" : "") + "。");
    onArriveZone(z);
 m6OnArrive(z);
 m7OnArrive(z);
@@ -2332,7 +2369,7 @@ function castSkill(sid) {
             var a2 = Math.atan2(m.y - player.y, m.x - player.x);
             mxFxRelease(fxForm, fxColor, a2, fxForm === "bolt" ? 150 : 110, m.x, m.y - 36, false);
             if (Math.hypot(m.x - player.x, m.y - player.y) <= skillRange + 44)
-              damageMonster(m, d.atk * mult * (0.9 + Math.random() * 0.2), false, opts);
+              damageMonster(m, d.atk * mult * ((def.hits || 3) / nMulti) * (0.9 + Math.random() * 0.2), false, opts); // fx3-88 真技加段歸一
             else if (!missed) { missed = true; mxFxMiss(m.x, m.y); }
           });
         })(mi);
@@ -2356,7 +2393,7 @@ function castSkill(sid) {
             var speed = def.weapon === "dart" ? 780 : 700;
             var aim = mxFxAim(player.x, player.y - 36, tgt, speed);
             spawnProjectile(player.x, player.y - 36, tgt,
-              d.atk * mult * (0.92 + Math.random() * 0.16),
+              d.atk * mult * ((def.hits || 1) / shots) * (0.92 + Math.random() * 0.16), // fx3-88 真技加段歸一
               { element: opts.element, dot: def.dot, slow: def.slow,
                 stun: def.kind === "stun" ? 1.6 + st.layer * 0.18 : 0,
                 color: fxColor, fxColor: fxColor, fxBig: def.tier >= 3,
@@ -2955,7 +2992,7 @@ function doEnhance(rng) {
     pushChat("[打造] " + msg);
   } else {
     msg = "強化失敗……火花散晒。裝備冇碎、冇跌級，仍然係 " + gearDisplayName(g) +
-      "，只損失" + MAT_DEFS[stoneId].name + "同 " + cost + " 文。（成功率 " + rb.total + "%）" +
+      "，只損失" + MAT_DEFS[stoneId].name + (needJade ? "、玉屑 ×1" : "") + "同 " + cost + " 文。（成功率 " + rb.total + "%）" +
       (char.luck.failStreak + 1 >= 3 ? "連續失敗三次，氣運已冷——洗玉或者唞吓先。" : "");
     sfx("craftFail");
     if (settings.vibration && navigator.vibrate) navigator.vibrate(50);
@@ -2981,7 +3018,7 @@ function doCombine(rng) {
   if (craftSocket < 0 || craftSocket >= g.sockets.length) craftSocket = 0;
   if (g.sockets[craftSocket])
     return fail("呢個槽已經鑲咗" + MAT_DEFS[g.sockets[craftSocket]].name + "。要換石先拆出嚟（150 文，石會返背包）。", true);
-  if (!craftStoneId) return fail("先喺左邊揀一粒組合石，或者拖粒石入槽。", true);
+  if (!craftStoneId) return fail("先撳一粒組合石，會自動選空槽。", true);
   var reason = stoneFitReason(craftStoneId, g);
   if (reason) { sfx("hurt"); return fail(reason + "石冇消耗，揀過啱嘅。", true); }
   if (matCount(craftStoneId) <= 0)
@@ -3266,7 +3303,7 @@ function renderCraft() {
       right += '<div id="craftCost">強化 +' + (g.plus || 0) + " → +" + ((g.plus || 0) + 1) + "：" +
         before.join("、") + "<br>費用：" + MAT_DEFS[stoneId].name + " ×1（有 " + matCount(stoneId) + "）" +
         ((g.plus || 0) >= 7 ? "、玉屑 ×1（有 " + matCount("jade_shard") + "）" : "") +
-        "、銀 " + cost + " 文<br>失敗唔碎裝、唔跌級，只損失石同銀兩。</div>";
+        "、銀 " + cost + " 文<br>失敗唔碎裝、唔跌級（只扣材料同銀兩）；+7 起多用 1 粒玉屑。</div>";
       goLabel = "開始強化";
       goDisabled = matCount(stoneId) <= 0 || char.silver < cost ||
         ((g.plus || 0) >= 7 && matCount("jade_shard") <= 0);
@@ -3295,7 +3332,7 @@ function renderCraft() {
       goLabel = "開始組合";
       goDisabled = !!reason2 || matCount(craftStoneId) <= 0;
     } else {
-      right += '<div id="craftCost">喺左邊揀一粒組合石，或者拖粒石入中間個槽。<br>槽愈後成功率愈低；失敗石碎，裝備冇事。</div>';
+      right += '<div id="craftCost">① 揀裝備 → ② 撳組合石（自動選空槽）→ ③ 開始組合<br>失敗只會碎石，唔會碎裝；已有石可 150 文完整拆返。</div>';
       goLabel = "先揀石"; goDisabled = true;
     }
   } else {
@@ -3304,6 +3341,9 @@ function renderCraft() {
       var returned = (g.sockets || []).filter(Boolean);
       right += '<div id="craftRateLab">分解得到</div><div id="craftRate" style="font-size:calc(var(--u)*30px)">' +
         yieldText(y) + "</div>";
+      if (gearQuality(g) === "purple" || (g.plus || 0) >= 1)
+        right += '<div style="background:#7a1f14;color:#ffe9b0;font-weight:900;border-radius:8px;padding:6px 8px;margin:4px 0">⚠️ ' +
+          QUALITY_DEFS[gearQuality(g)].name + "裝" + ((g.plus || 0) ? " +" + g.plus : "") + "，建議保留，分解冇得返轉頭</div>";
       right += '<div id="craftCost">' + QUALITY_DEFS[gearQuality(g)].name + "裝分解" +
         ((g.plus || 0) > 0 ? "（+" + g.plus + " 額外碎鐵 ×" + g.plus + "）" : "") +
         (returned.length ? "<br>鑲石會彈返出嚟：" +
@@ -3319,7 +3359,7 @@ function renderCraft() {
   right += luckBarHtml();
   right += '<div id="craftBtns">' + subBtn +
     '<button class="craftSubBtn" type="button" data-craftwash="1"' +
-    (matCount("luck_jade") > 0 ? "" : " disabled") + ">洗玉加氣運 ×" + matCount("luck_jade") + "</button>" +
+    ((matCount("luck_jade") > 0 && !(craftTab === "enhance" && g && (g.plus || 0) >= 10) && char.luck.val < 100) ? "" : " disabled") + ">洗玉加氣運(80%+30) ×" + matCount("luck_jade") + "</button>" +
     '<button id="craftGo" type="button" class="' + (goArmed ? "armed" : "") + '"' +
     (goDisabled ? " disabled" : "") + ">" + goLabel + "</button></div>";
   $("craftRight").innerHTML = right;
@@ -3768,6 +3808,14 @@ function formationSlots() {
     huolin:   [[-98, 0], [98, 0]]         // 火麟：一前一後夾擊
   };
   var offs = OFF[m.formation] || OFF.snake;
+  // fx3-110 連線房：NPC 隊友收起，真人朋友企陣位（三人陣不變，兩個陣位俾朋友企）
+  if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED) {
+    return offs.slice(0, 2).map(function (o, i) {
+      return { id: "peer" + i,
+        x: player.x + bx * o[0] + px * o[1],
+        y: player.y + by * o[0] + py * o[1] };
+    });
+  }
   return activeParty().map(function (member, i) {
     var o = offs[i] || offs[offs.length - 1];
     return { id: member.id,
@@ -3776,6 +3824,28 @@ function formationSlots() {
   });
 }
 function formationStatus() {
+  // fx3-110 連線房陣法：朋友（真人）企入陣位圈計加成，規則同 NPC 隊友一樣
+  // （一位企啱半效、兩位企啱全效）；各人以自己面向計陣位。
+  if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED &&
+      typeof MX_ONLINE_PEERS === "function" && char && char.m6) {
+    var peers = MX_ONLINE_PEERS().filter(function (p) { return p.zone === zone && !p.dead; });
+    var alive = Math.min(2, peers.length);
+    if (!alive || zone === "arena") return { active: false, frac: 0, inPos: 0, alive: alive, bonus: {} };
+    var slots = formationSlots(), inPos = 0, used = {};
+    slots.forEach(function (slot) {
+      for (var i = 0; i < peers.length; i++) {
+        if (used[i]) continue;
+        if (Math.hypot(peers[i].x - slot.x, peers[i].y - slot.y) < 78) { used[i] = true; inPos++; break; }
+      }
+    });
+    var frac = inPos / alive, bonus = {};
+    var active = inPos >= 1;
+    if (active) {
+      var base = formationDef(char.m6.formation).bonus;
+      Object.keys(base).forEach(function (k) { bonus[k] = base[k] * frac; });
+    }
+    return { active: active, frac: frac, inPos: inPos, alive: alive, bonus: bonus };
+  }
   if (!char || !char.m6 || !Array.isArray(char.m6.party) || !activeParty().length) {
     return { active: false, frac: 0, inPos: 0, alive: 0, bonus: {} };
   }
@@ -3833,7 +3903,8 @@ var HERO_SPOTS = {
 function spawnHero(spot, idx, opts) {
   opts = opts || {};
   var name = spot[0], weapon = spot[1], lv = spot[2];
-  var hp = Math.round((650 + lv * 78) * (1 + Math.max(0, lv - 25) * 0.04) * 2.4) // fx3-8 江湖人血×1.5 抵銷裝備權重, atk = Math.round((26 + lv * 2.1) * (1 + Math.max(0, lv - 25) * 0.015) * 1.7); // batch3b-30 跟新怪曲線
+  var hp = Math.round((650 + lv * 78) * (1 + Math.max(0, lv - 25) * 0.04) * 2.4); // fx3-8 江湖人血×1.5
+  var atk = Math.round((26 + lv * 2.1) * (1 + Math.max(0, lv - 25) * 0.015) * 1.7); // batch3b-30 跟新怪曲線
   var m = monster(5000 + idx, "hero", spot[4], spot[5], {
     name: name, lv: lv, hp: hp, atk: atk, aggroRange: opts.aggro ? 320 : 0,
     aggro: !!opts.aggro, behavior: (weapon === "bow" || weapon === "dart") ? "ranged" : "human",
@@ -5011,6 +5082,8 @@ function autoTick(dt) {
 }
 function companionTick(dt) {
   if (!char || zone === "arena" || duelState || examState) return;
+  // fx3-110 連線房：真人佔隊位，NPC 隊友收起（唔打怪唔治療，自己飲藥）；離房自動返嚟
+  if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED) return;
   ensurePartyRuntime();
   var m = m6(), slots = formationSlots();
   var fs = formationStatus();
@@ -5067,7 +5140,7 @@ function companionTick(dt) {
           if (rt.hp <= 0 || dead) return;
           var dd = derived(char);
           if (healWorst === "player") {
-            var heal = dd.maxHp * (healBoss ? 0.18 : 0.14);
+            var heal = dd.maxHp * (healBoss ? 0.125 : 0.14); // fx3-89 單點測試：Boss 戰治療 18%→12.5%（冷卻 2.8s 不變）
             char.hp = Math.min(dd.maxHp, char.hp + heal);
             mxFxReleaseAt(player.x, player.y - 34, "shield", def.robe, 0, 64, null, null, false, false);
             addFloater(player.x, player.y - 108, def.name + "治療 +" + Math.round(heal), "#8fe388", 19);
@@ -5357,7 +5430,9 @@ function m6Tick(dt) {
 function m6Drawables(drawables, time, saver) {
   if (!char) return;
   // 陣位圈
-  if (zone !== "arena" && char.m6 && char.m6.party && char.m6.party.length && !isSafeHere()) {
+  if (zone !== "arena" && char.m6 && char.m6.party &&
+      (char.m6.party.length || (typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED)) &&
+      !isSafeHere()) {
     var fs = formationStatus();
     formationSlots().forEach(function (slot) {
       drawables.push({
@@ -5378,8 +5453,9 @@ function m6Drawables(drawables, time, saver) {
       });
     });
   }
-  // 隊友
-  if (zone !== "arena" && char.m6 && char.m6.party) {
+  // 隊友（fx3-110 連線房收起，唔畫）
+  if (zone !== "arena" && char.m6 && char.m6.party &&
+      !(typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED)) {
     ensurePartyRuntime();
     char.m6.party.forEach(function (member) {
       var def = companionDef(member.id), rt = partyRuntime.members[member.id];

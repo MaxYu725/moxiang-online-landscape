@@ -313,6 +313,9 @@ mxMapHtml = function () {
     : (sdef.npcs || []).map(function (n) { return (roleLab[n.role] || n.role) + " " + n.name; });
   html += '<div class="mxCard mxMapDetail">' +
     '<div class="mxTerrain" style="background:' + terrainBg + '">' +
+    (typeof mx90TransSrc === "function" && mx90TransSrc(sel)
+      ? '<img src="' + mx90TransSrc(sel) + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" />'
+      : "") +
     mxIcon(sel === "city" ? "home" : mxZoneHasBoss(sel) ? "boss" : "tree") +
     '<span class="mxTerrainLab">' + escapeHtml(sdef.lv) + "</span></div>" +
     '<div style="min-width:0"><div class="mxCardTitle">' +
@@ -364,14 +367,16 @@ mxPartyHtml = function () {
         var def = companionDef(member.id);
         return { name: def.name, robe: def.robe, sash: def.sash, wt: def.weapon };
       }));
-    var fLinePts = pos.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
+    // fx3-92 陣位內縮入框；fx3-94 縱向放寬，長蛇/火麟三排唔疊字
+    var dpos = pos.map(function (p) { return [14 + p[0] * 0.72, 12 + p[1] * 0.76]; });
+    var fLinePts = dpos.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
     html += '<div class="mxPartyTop"><div class="mxFormation"><span class="mxFName2">' + formationDef(m.formation).name + "</span>" +
       '<svg class="mxFLines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
       '<polyline points="' + fLinePts + '" fill="none" stroke="rgba(242,209,107,.55)" stroke-width="0.7" stroke-dasharray="2.2 1.8"/>' +
-      pos.map(function (p) {
+      dpos.map(function (p) {
         return '<ellipse cx="' + p[0] + '" cy="' + p[1] + '" rx="4.2" ry="10" fill="rgba(46,125,116,.16)" stroke="rgba(217,164,65,.45)" stroke-width="0.5"/>';
       }).join("") + "</svg>" +
-      pos.map(function (p, i) {
+      dpos.map(function (p, i) {
         var mem = members[i];
         return '<div class="mxFPos' + (mem ? "" : " empty") + '" style="left:' + p[0] + "%;top:" + p[1] + '%">' +
           (mem ? '<div class="mxFPort">' + mxFigure(mem.robe, mem.sash, "#241a12", mem.wt, "#d9c25a", 0) + "</div>" +
@@ -381,15 +386,17 @@ mxPartyHtml = function () {
       '<div class="mxNote" style="margin-bottom:calc(var(--u)*5px)">' +
       (fs.active ? "陣法生效中（" + fs.inPos + "/" + fs.alive + " 位出戰隊友企啱位" +
           (fs.inPos >= fs.alive ? "，全效" : "，半效") + "）。" :
-        activeParty().length ? "未生效：出戰隊友企入地上陣位圈先有加成，一位企啱半效、兩位全效。" :
-        "招募隊友先排到陣。") +
+        activeParty().length < 2 ? "已選用但未生效：出戰人數不足（而家連你 " +
+          (activeParty().length + 1) + "/3 人），要兩位隊友出戰企入陣位先有加成。" :
+        "已選用但未生效：出戰隊友企入地上陣位圈先有加成，一位企啱半效、兩位全效。") +
       " 三人隊：你加兩位出戰隊友。切換陣法冷卻 8 秒。</div>" +
       '<div class="mxFormGrid">' + FORMATION_DEFS.map(function (f) {
         var locked = f.lvReq && char.level < f.lvReq;
         return '<button class="mxFormCard" type="button" data-formation="' + f.id + '" aria-pressed="' +
           String(m.formation === f.id) + '"' + (locked || m.formation === f.id ? " disabled" : "") + ">" +
           '<span class="glyph">' + f.icon + '</span><span class="ftx"><span class="fname">' + f.name + "</span>" +
-          '<span class="fdesc">' + escapeHtml(f.desc) + (locked ? "（未解鎖）" : m.formation === f.id ? " · 使用中" : "") + "</span></span></button>";
+          '<span class="fdesc">' + escapeHtml(f.desc) + (locked ? "（未解鎖）" : m.formation === f.id
+            ? (fs.active ? " · 已選用 · 生效中" : " · 已選用 · 未生效") : "") + "</span></span></button>";
       }).join("") + "</div>" +
       "</div></div>";
     html += '<div class="mxPartyBar"><span class="lab">隊伍指令</span><span class="mxSubTabs">' +
@@ -973,7 +980,7 @@ function mxFixPanelLayout13() {
   if (totals) { foot.appendChild(totals); foot.classList.remove("hidden"); }
   // 背包：左列表／右詳情各自捲
   var bagWrap = tc.querySelector(":scope > .mxBagGridWrap");
-  if (bagWrap && tc.children.length === 1) {
+  if (bagWrap) {
     bagWrap.classList.add("mxSplit");
     tc.classList.add("mxSplitHost");
     var left = bagWrap.children[0];
@@ -989,6 +996,12 @@ function mxFixPanelLayout13() {
       note.removeAttribute("style");
       left.insertBefore(help, note);
       help.appendChild(note);
+    }
+    // fx3-92：尾隨嘅來源／圖鑑掣收入右詳情欄底，唔再獨佔一整行、唔阻 split
+    while (tc.children.length > 1) {
+      var extra = tc.children[1];
+      extra.classList.add("mx92SrcRow");
+      bagWrap.children[1].appendChild(extra);
     }
     var cells = left.querySelectorAll(".mxCell:not(.mxCellEmpty)").length;
     if (cells <= 9) {
@@ -1011,6 +1024,11 @@ function mxFixPanelLayout13() {
     skillWrap.insertBefore(listCol, grid);
     listCol.appendChild(grid);
     skillWrap.children[1].classList.add("mxSkillDetailCol");
+    while (tc.children.length > 1) {
+      var sExtra = tc.children[1];
+      sExtra.classList.add("mx92SrcRow");
+      skillWrap.children[1].appendChild(sExtra);
+    }
     skillWrap.classList.add("mxSplit");
     tc.classList.add("mxSplitHost");
     return;
@@ -3330,17 +3348,17 @@ var MX_EXPR_NAMES = ["平靜", "微笑", "堅定", "怒喝", "落淚", "驚訝",
 var MX_EXPR_DEFS = {
   // social-2 首批三位＋social-3 餘下八位新臉，11/11 全換：960×1200 全幅
   // 3×4 格線貼邊，grid 用全幅，裁格收窄避墨邊，唔拉伸；影片頭像維持舊臉。
-  qingyi:     { name: "青衣",   src: "assets/expr/qingyi.webp?v=2026.12.17-fx3-41",     grid: [0, 960, 0, 1200] },
-  atie:       { name: "阿鐵",   src: "assets/expr/atie.webp?v=2026.12.17-fx3-41",       grid: [0, 960, 0, 1200] },
-  changqiang: { name: "長槍趙", src: "assets/expr/changqiang.webp?v=2026.12.17-fx3-41", grid: [0, 960, 0, 1200] },
-  tiequan:    { name: "鐵拳嫂", src: "assets/expr/tiequan.webp?v=2026.12.17-fx3-41",    grid: [0, 960, 0, 1200] },
-  xiaoyan:    { name: "小燕",   src: "assets/expr/xiaoyan.webp?v=2026.12.17-fx3-41",    grid: [0, 960, 0, 1200] },
-  wuying:     { name: "無影",   src: "assets/expr/wuying.webp?v=2026.12.17-fx3-41",     grid: [0, 960, 0, 1200] },
-  suwen:      { name: "素問",     src: "assets/expr/suwen.webp?v=2026.12.17-fx3-41",        grid: [0, 960, 0, 1200] },
-  xuanseng:   { name: "玄僧",     src: "assets/expr/xuanseng.webp?v=2026.12.17-fx3-41",     grid: [0, 960, 0, 1200] },
-  huashi:     { name: "莫高畫師", src: "assets/expr/huashi.webp?v=2026.12.17-fx3-41",       grid: [0, 960, 0, 1200] },
-  butou:      { name: "開封捕頭", src: "assets/expr/butou.webp?v=2026.12.17-fx3-41",        grid: [0, 960, 0, 1200] },
-  taishanjianke: { name: "泰山劍客", src: "assets/expr/taishanjianke.webp?v=2026.12.17-fx3-41", grid: [0, 960, 0, 1200] }
+  qingyi:     { name: "青衣",   src: "assets/expr/qingyi.webp?v=2026.12.17-a1",     grid: [0, 960, 0, 1200] },
+  atie:       { name: "阿鐵",   src: "assets/expr/atie.webp?v=2026.12.17-a1",       grid: [0, 960, 0, 1200] },
+  changqiang: { name: "長槍趙", src: "assets/expr/changqiang.webp?v=2026.12.17-a1", grid: [0, 960, 0, 1200] },
+  tiequan:    { name: "鐵拳嫂", src: "assets/expr/tiequan.webp?v=2026.12.17-a1",    grid: [0, 960, 0, 1200] },
+  xiaoyan:    { name: "小燕",   src: "assets/expr/xiaoyan.webp?v=2026.12.17-a1",    grid: [0, 960, 0, 1200] },
+  wuying:     { name: "無影",   src: "assets/expr/wuying.webp?v=2026.12.17-a1",     grid: [0, 960, 0, 1200] },
+  suwen:      { name: "素問",     src: "assets/expr/suwen.webp?v=2026.12.17-a1",        grid: [0, 960, 0, 1200] },
+  xuanseng:   { name: "玄僧",     src: "assets/expr/xuanseng.webp?v=2026.12.17-a1",     grid: [0, 960, 0, 1200] },
+  huashi:     { name: "莫高畫師", src: "assets/expr/huashi.webp?v=2026.12.17-a1",       grid: [0, 960, 0, 1200] },
+  butou:      { name: "開封捕頭", src: "assets/expr/butou.webp?v=2026.12.17-a1",        grid: [0, 960, 0, 1200] },
+  taishanjianke: { name: "泰山劍客", src: "assets/expr/taishanjianke.webp?v=2026.12.17-a1", grid: [0, 960, 0, 1200] }
 };
 var mxExprNext = null; // 一次性指定：{id, idx}，下一個對話用完即清
 function mxExprIdx(expr) {
@@ -3426,17 +3444,17 @@ mxExprPreloadIdle();
 // 墊底係表情條平靜格（兼做 poster）：載入失敗／設定關閉／減少動態一律
 // 維持靜態。單檔版 split_web.py 將 anim src 清空，自動靜態，唔爆大檔案。
 var MX_ANIM_DEFS = {
-  qingyi: "assets/anim/qingyi.mp4?v=2026.12.17-fx3-41",
-  atie: "assets/anim/atie.mp4?v=2026.12.17-fx3-41",
-  changqiang: "assets/anim/changqiang.mp4?v=2026.12.17-fx3-41",
-  tiequan: "assets/anim/tiequan.mp4?v=2026.12.17-fx3-41",
-  xiaoyan: "assets/anim/xiaoyan.mp4?v=2026.12.17-fx3-41",
-  wuying: "assets/anim/wuying.mp4?v=2026.12.17-fx3-41",
-  suwen: "assets/anim/suwen.mp4?v=2026.12.17-fx3-41",
-  xuanseng: "assets/anim/xuanseng.mp4?v=2026.12.17-fx3-41",
-  huashi: "assets/anim/huashi.mp4?v=2026.12.17-fx3-41",
-  butou: "assets/anim/butou.mp4?v=2026.12.17-fx3-41",
-  taishanjianke: "assets/anim/taishanjianke.mp4?v=2026.12.17-fx3-41"
+  qingyi: "assets/anim/qingyi.mp4?v=2026.12.17-a1",
+  atie: "assets/anim/atie.mp4?v=2026.12.17-a1",
+  changqiang: "assets/anim/changqiang.mp4?v=2026.12.17-a1",
+  tiequan: "assets/anim/tiequan.mp4?v=2026.12.17-a1",
+  xiaoyan: "assets/anim/xiaoyan.mp4?v=2026.12.17-a1",
+  wuying: "assets/anim/wuying.mp4?v=2026.12.17-a1",
+  suwen: "assets/anim/suwen.mp4?v=2026.12.17-a1",
+  xuanseng: "assets/anim/xuanseng.mp4?v=2026.12.17-a1",
+  huashi: "assets/anim/huashi.mp4?v=2026.12.17-a1",
+  butou: "assets/anim/butou.mp4?v=2026.12.17-a1",
+  taishanjianke: "assets/anim/taishanjianke.mp4?v=2026.12.17-a1"
 };
 var mxAnimNext = null; // 一次性指定：下一個對話舞台用影片頭像（招募確認／故事開頭）
 function mxAnimEnabled() {
@@ -3454,6 +3472,16 @@ function mxAnimHtml(id, cls, staticCls) {
     mxExprHtml(id, "平靜", "mxAnimUnder") +
     '<video class="mxAnimVid" data-mxanim="' + id + '" data-src="' + MX_ANIM_DEFS[id] +
     '" muted loop playsinline autoplay preload="none" aria-hidden="true" tabindex="-1"></video></span>';
+}
+var MX_EMO_FILE = ["shuohua", "shuohua", "jianjue", "dahan", "beishang",
+  "jingya", "haixiu", "pilao", "sikao", "daxiao", "pilao", "pilao"];
+function mxEmoAnimHtml(id, exprIdx) {
+  var emo = MX_EMO_FILE[mxExprIdx(exprIdx)] || "shuohua";
+  return '<span class="mxAnimWrap mxAnimStage" data-mxanimwrap="' + id + '">' +
+    mxExprHtml(id, exprIdx, "mxAnimUnder") +
+    '<video class="mxAnimVid" data-mxanim="' + id + '" data-src="assets/anim-emo/' +
+    id + "-" + emo + '.mp4?v=2026.12.17-fx3-113" muted loop playsinline autoplay ' +
+    'preload="none" aria-hidden="true" tabindex="-1"></video></span>';
 }
 var mxAnimIO = null;
 function mxAnimPlay(v) {
@@ -3580,12 +3608,13 @@ openDialogue = function (name, text, options) {
   var exprIdx = 0; // 冇指定一律平靜
   if (mxExprNext && exprId && mxExprNext.id === exprId) exprIdx = mxExprNext.idx;
   mxExprNext = null;
-  var animId = (mxAnimNext && exprId && mxAnimNext === exprId &&
-    mxAnimHas(exprId) && mxAnimEnabled()) ? exprId : null;
-  mxAnimNext = null; // 日常對話唔用影片，維持靜態表情條
+  // fx3-50：聊天介面播情緒影片（用戶要求多啲機會睇到動畫）；
+  // 按當前表情揀對應情緒片，懶載入只下載當前一條，靜態表情墊底。
+  var animId = (exprId && mxAnimEnabled()) ? exprId : null;
+  mxAnimNext = null;
   if (svgBox && exprId) {
     svgBox.innerHTML = '<div class="mxExprStage">' +
-      (animId ? mxAnimHtml(animId, "mxAnimStage") : mxExprHtml(exprId, exprIdx)) + "</div>";
+      (animId ? mxEmoAnimHtml(animId, exprIdx) : mxExprHtml(exprId, exprIdx)) + "</div>";
     if (animId) mxAnimScan(svgBox);
     mx17StageEl.setAttribute("data-mxexpr", exprId + ":" + exprIdx);
   } else {
