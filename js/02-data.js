@@ -1744,32 +1744,37 @@ function renderTitle() {
 function renderInn() {
   var box = $("innCards");
   if (!box) return;
+  // fx3-178/beta11 無卡框：人物企客棧房內地面，詳情喺腳下暗帶；空槽剪影
   box.innerHTML = [1, 2, 3].map(function (i) {
     var sm = slotSummary(i);
     if (!sm) {
-      return '<div class="mxInnCard" role="button" tabindex="0" data-inn-empty="' + i +
+      return '<div class="mxInnFigure" role="button" tabindex="0" data-inn-empty="' + i +
         '" aria-label="槽' + i + '空房，撳新建角色">' +
         '<span class="mxInnSlotTag">槽' + i + '</span>' +
-        '<div class="mxInnEmptyRoom">空房</div>' +
+        '<div class="mxInnStage"><img class="mxInnSilhouette" src="' + HERO_BASE_SRC + '" alt="" /></div>' +
+        '<div class="mxInnDetail"><div class="mxInnEmptyRoom">空房</div>' +
         '<div class="mxInnMeta">未有角色</div>' +
-        '<button type="button" class="mxPopBtn primary mxInnNewBtn" data-inn-new="' + i + '">新建角色</button></div>';
+        '<button type="button" class="mxPopBtn primary mxInnNewBtn" data-inn-new="' + i + '">新建角色</button></div></div>';
     }
     var wtName = (WEAPON_TYPES[sm.wt] || {}).name || "刀";
     var zoneName = MAP_DEFS[sm.zone] ? MAP_DEFS[sm.zone].name : "蘭州城";
     var robeName = ROBES[sm.robe] ? ROBES[sm.robe].name : "";
-    return '<div class="mxInnCard' + (i === activeSlot ? " active" : "") +
+    var cur = i === activeSlot;
+    return '<div class="mxInnFigure' + (cur ? " active" : "") +
       '" role="button" tabindex="0" data-inn-slot="' + i + '" aria-label="槽' + i + " " +
       escapeHtml(sm.name) + " Lv." + sm.level + '，撳入遊戲">' +
-      '<span class="mxInnSlotTag">槽' + i + (i === activeSlot ? " · 當前" : "") + '</span>' +
+      '<span class="mxInnSlotTag">槽' + i + '</span>' +
       '<button type="button" class="mxInnDel" data-inn-del="' + i + '" aria-label="刪除槽' + i + '角色">刪除</button>' +
-      '<div class="mxInnPortrait"><img src="' + (HERO_VARIANTS[sm.wt] || HERO_BASE_SRC) + '" alt="" />' +
+      '<div class="mxInnStage"><img src="' + (HERO_VARIANTS[sm.wt] || HERO_BASE_SRC) + '" alt="" />' +
       '<canvas data-inn-cv="' + sm.wt + "|" + sm.robe + "|" + sm.hair + '"></canvas></div>' +
-      '<div class="mxInnName">' + escapeHtml(sm.name) + " · Lv." + sm.level + '</div>' +
+      '<div class="mxInnDetail"><div class="mxInnName">' +
+      (cur ? '<span class="mxInnCurDot" aria-hidden="true"></span>' : "") +
+      escapeHtml(sm.name) + " · Lv." + sm.level +
+      (cur ? ' <span class="mxInnCur">當前</span>' : "") + '</div>' +
       '<div class="mxInnMeta">' + wtName + (sm.gearName ? " · " + escapeHtml(sm.gearName) : "") +
-      (robeName ? " · " + robeName : "") + '</div>' +
-      '<div class="mxInnMeta">' + escapeHtml(zoneName) + '</div>' +
+      (robeName ? " · " + robeName : "") + " · " + escapeHtml(zoneName) + '</div>' +
       '<div class="mxInnMeta">上次存檔 ' + slotTimeText(sm.savedAt) + '</div>' +
-      '<div class="mxInnEnter">撳入遊戲 ›</div></div>';
+      '<div class="mxInnEnter">撳入遊戲 ›</div></div></div>';
   }).join("");
   drawInnPortraits(0);
 }
@@ -2884,6 +2889,11 @@ function bountyDef(id) {
 // ===== fx3-17 更新詳情＋離開太耐自動更新 =====
 // 更新詳情用人話寫，唔講技術嘢；新版本加條目喺最前。
 var UPDATE_NOTES = [
+  { version: "2026.12.17-fx3-178", title: "選單影片填滿＋客棧人物企房內", items: [
+    "開場片、主選單七條輪播片同海報改回填滿全屏顯示，唔再兩邊留模糊襯邊；轉片經水墨暗底淡出淡入、開場播完自動入選單照舊。",
+    "客棧換返室內開房背景，取消角色卡框：三個人物直接企喺房內地面，名、等級、武器、地區同上次存檔時間顯示喺人物下方，字放大易讀；未創角色嘅空房顯示人物剪影加新建掣，刪除掣喺人物旁邊照舊要輸入角色名確認。",
+    "三角色槽存檔、選單按鈕、更新詳情紅點同匯入揀槽照舊；玩法、數值同連線冇改。"
+  ] },
   { version: "2026.12.17-fx3-177", title: "選單重排＋客棧三角色槽", items: [
     "開場影片播完自動入主選單，唔再停喺開場狀態重複播；入選單後七條江湖風景片照舊輪播做背景，轉片改經水墨暗底淡出淡入，唔再兩片同時顯示出雙標題重影。開場片同七條輪播片完整顯示唔裁標題，兩邊用水墨暗底襯邊。",
     "主選單收起操作說明、全屏提示同 PWA 狀態膠囊，只留下方中央「繼續遊戲／新建角色」兩個大掣、右下角細掣（更新詳情、匯入存檔碼、檢查更新、加到主畫面）同細字版本號。更新詳情唔再自動彈出，撳掣先開，有未睇新版掣上有紅點，睇過消失；強制更新收放入更新詳情窗入面。",
