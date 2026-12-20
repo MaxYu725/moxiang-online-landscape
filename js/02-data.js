@@ -1037,7 +1037,7 @@ var saveRecoveredFromBackup = !!loaded.fromBackup;
 var saveFailWarned = false;
 var wakeLock = null;
 var createOpen = false, deleteOpen = false, createWarned = false, importOpen = false;
-var innOpen = false, pendingCreateSlot = 0, deleteTargetSlot = 0, importTargetSlot = 0, settingsImportTargetSlot = 0;
+var innOpen = false, innSelSlot = 0, pendingCreateSlot = 0, deleteTargetSlot = 0, importTargetSlot = 0, settingsImportTargetSlot = 0;
 var selRobe = 1, selHair = 0, selWeapon = "blade"; // fx3-9 預設江湖藍跟底圖原色
 var dlgOpen = false;
 var dead = false, sitting = false;
@@ -1731,12 +1731,6 @@ function renderImportSlotPickers() {
 function renderTitle() {
   var cont = $("continueBtn");
   if (cont) { cont.classList.remove("hidden"); cont.disabled = false; }
-  var nb = $("newCharBtn"), empty = firstEmptySlot();
-  if (nb) {
-    nb.disabled = !empty;
-    nb.title = empty ? "" : "三個角色槽已滿，先入客棧刪一個角色";
-    nb.setAttribute("aria-label", empty ? "新建角色" : "新建角色，三槽已滿，先刪一個");
-  }
   refreshNotesDot();
   renderImportSlotPickers();
   if (typeof innOpen !== "undefined" && innOpen) renderInn();
@@ -1744,27 +1738,32 @@ function renderTitle() {
 function renderInn() {
   var box = $("innCards");
   if (!box) return;
-  // fx3-178/beta11 無卡框：人物企客棧房內地面，詳情喺腳下暗帶；空槽剪影
+  // fx3-178/beta11 無卡框；fx3-179/beta12 點選先高亮出掣，入客棧冇預選
   box.innerHTML = [1, 2, 3].map(function (i) {
     var sm = slotSummary(i);
     if (!sm) {
-      return '<div class="mxInnFigure" role="button" tabindex="0" data-inn-empty="' + i +
-        '" aria-label="槽' + i + '空房，撳新建角色">' +
+      var selE = i === innSelSlot;
+      return '<div class="mxInnFigure' + (selE ? " selected" : "") +
+        '" role="button" tabindex="0" data-inn-empty="' + i +
+        '" aria-pressed="' + String(selE) + '" aria-label="槽' + i + '空房，點選空房">' +
         '<span class="mxInnSlotTag">槽' + i + '</span>' +
         '<div class="mxInnStage"><img class="mxInnSilhouette" src="' + HERO_BASE_SRC + '" alt="" /></div>' +
         '<div class="mxInnDetail"><div class="mxInnEmptyRoom">空房</div>' +
         '<div class="mxInnMeta">未有角色</div>' +
-        '<button type="button" class="mxPopBtn primary mxInnNewBtn" data-inn-new="' + i + '">新建角色</button></div></div>';
+        (selE
+          ? '<div class="mxInnActions"><button type="button" class="mxPopBtn primary mxInnNewBtn" data-inn-new="' + i + '">新建角色</button></div>'
+          : '<div class="mxInnEnter">點選空房</div>') +
+        '</div></div>';
     }
     var wtName = (WEAPON_TYPES[sm.wt] || {}).name || "刀";
     var zoneName = MAP_DEFS[sm.zone] ? MAP_DEFS[sm.zone].name : "蘭州城";
     var robeName = ROBES[sm.robe] ? ROBES[sm.robe].name : "";
-    var cur = i === activeSlot;
-    return '<div class="mxInnFigure' + (cur ? " active" : "") +
-      '" role="button" tabindex="0" data-inn-slot="' + i + '" aria-label="槽' + i + " " +
-      escapeHtml(sm.name) + " Lv." + sm.level + '，撳入遊戲">' +
+    var cur = i === activeSlot, sel = i === innSelSlot;
+    return '<div class="mxInnFigure' + (cur ? " active" : "") + (sel ? " selected" : "") +
+      '" role="button" tabindex="0" data-inn-slot="' + i +
+      '" aria-pressed="' + String(sel) + '" aria-label="槽' + i + " " +
+      escapeHtml(sm.name) + " Lv." + sm.level + '，點選角色">' +
       '<span class="mxInnSlotTag">槽' + i + '</span>' +
-      '<button type="button" class="mxInnDel" data-inn-del="' + i + '" aria-label="刪除槽' + i + '角色">刪除</button>' +
       '<div class="mxInnStage"><img src="' + (HERO_VARIANTS[sm.wt] || HERO_BASE_SRC) + '" alt="" />' +
       '<canvas data-inn-cv="' + sm.wt + "|" + sm.robe + "|" + sm.hair + '"></canvas></div>' +
       '<div class="mxInnDetail"><div class="mxInnName">' +
@@ -1774,7 +1773,13 @@ function renderInn() {
       '<div class="mxInnMeta">' + wtName + (sm.gearName ? " · " + escapeHtml(sm.gearName) : "") +
       (robeName ? " · " + robeName : "") + " · " + escapeHtml(zoneName) + '</div>' +
       '<div class="mxInnMeta">上次存檔 ' + slotTimeText(sm.savedAt) + '</div>' +
-      '<div class="mxInnEnter">撳入遊戲 ›</div></div></div>';
+      (sel
+        ? '<div class="mxInnActions">' +
+          '<button type="button" class="mxPopBtn mxInnGoBtn" data-inn-go="' + i + '">繼續</button>' +
+          '<button type="button" class="mxPopBtn mxInnDelBtn" data-inn-del="' + i +
+          '" aria-label="刪除槽' + i + '角色">刪除</button></div>'
+        : '<div class="mxInnEnter">點選角色</div>') +
+      '</div></div>';
   }).join("");
   drawInnPortraits(0);
 }
@@ -1804,6 +1809,7 @@ function drawInnPortraits(tries) {
 }
 function openInn() {
   if (typeof char !== "undefined" && char) persist();
+  innSelSlot = 0; // 入客棧冇預選，點邊個先出邊個掣
   innOpen = true;
   renderInn();
   layout();
@@ -1863,6 +1869,7 @@ function openDeleteSlot(i) {
   layout();
 }
 function deleteSlot(i) {
+  if (innSelSlot === i) innSelSlot = 0;
   try {
     [LS_SLOT_KEYS[i - 1]].concat(slotBakKeys(i)).forEach(function (k) {
       localStorage.removeItem(k);
@@ -1893,6 +1900,7 @@ function returnToInnFromGame() {
   screen = "title";
   titlePhase = "menu";
   setTitleGate(false);
+  innSelSlot = 0;
   innOpen = true;
   renderTitle();
   renderInn();
@@ -2705,12 +2713,6 @@ function closeCreate() {
   if (innOpen) renderInn();
   layout();
 }
-$("newCharBtn").addEventListener("click", function () {
-  ensureAudio(); sfx("click");
-  var empty = firstEmptySlot();
-  if (!empty) { showToast("三個角色槽已滿，先入客棧刪一個角色", 3600); openInn(); return; }
-  openCreate(empty);
-});
 $("createCancel").addEventListener("click", closeCreate);
 $("createConfirm").addEventListener("click", function () {
   var name = $("charName").value.trim();
@@ -2754,20 +2756,26 @@ $("titleNotesBtn").addEventListener("click", function () {
 $("innOverlay").addEventListener("click", function (e) {
   var del = e.target.closest ? e.target.closest("[data-inn-del]") : null;
   if (del) { ensureAudio(); sfx("click"); openDeleteSlot(Number(del.getAttribute("data-inn-del"))); return; }
+  var go = e.target.closest ? e.target.closest("[data-inn-go]") : null;
+  if (go) { ensureAudio(); sfx("click"); enterSlot(Number(go.getAttribute("data-inn-go"))); return; }
   var nw = e.target.closest ? e.target.closest("[data-inn-new]") : null;
   if (nw) { ensureAudio(); sfx("click"); openCreate(Number(nw.getAttribute("data-inn-new"))); return; }
-  var card = e.target.closest ? e.target.closest("[data-inn-slot]") : null;
-  if (card) { ensureAudio(); sfx("click"); enterSlot(Number(card.getAttribute("data-inn-slot"))); return; }
-  var emptyCard = e.target.closest ? e.target.closest("[data-inn-empty]") : null;
-  if (emptyCard) { ensureAudio(); sfx("click"); openCreate(Number(emptyCard.getAttribute("data-inn-empty"))); }
+  // 點選角色／空房只高亮出掣，唔自動入遊戲
+  var card = e.target.closest ? e.target.closest("[data-inn-slot],[data-inn-empty]") : null;
+  if (card) {
+    ensureAudio(); sfx("click");
+    innSelSlot = Number(card.getAttribute("data-inn-slot") || card.getAttribute("data-inn-empty"));
+    renderInn();
+  }
 });
 $("innOverlay").addEventListener("keydown", function (e) {
   if (e.key !== "Enter" && e.key !== " ") return;
+  if (e.target.closest && e.target.closest("button")) return; // 掣自己處理
   var card = e.target.closest ? e.target.closest("[data-inn-slot],[data-inn-empty]") : null;
   if (!card) return;
   e.preventDefault();
-  if (card.hasAttribute("data-inn-slot")) enterSlot(Number(card.getAttribute("data-inn-slot")));
-  else openCreate(Number(card.getAttribute("data-inn-empty")));
+  innSelSlot = Number(card.getAttribute("data-inn-slot") || card.getAttribute("data-inn-empty"));
+  renderInn();
 });
 $("deleteCancel").addEventListener("click", function () { deleteOpen = false; layout(); });
 $("deleteConfirm").addEventListener("click", function () {
@@ -2889,6 +2897,11 @@ function bountyDef(id) {
 // ===== fx3-17 更新詳情＋離開太耐自動更新 =====
 // 更新詳情用人話寫，唔講技術嘢；新版本加條目喺最前。
 var UPDATE_NOTES = [
+  { version: "2026.12.17-fx3-179", title: "選單文字＋客棧點選先出掣", items: [
+    "開場畫面「進入遊戲」掣改左下方，文字改「開啟遊戲」；主選單「繼續遊戲」改「進入江湖」，選單唔再顯示「新建角色」，創角去客棧空房。",
+    "客棧改點選先出掣：入客棧唔直接顯示刪除掣，點選角色先高亮（腳下金圈、人物光暈），再顯示「繼續／刪除」，撳「繼續」先入遊戲；空房點選高亮後顯示「新建角色」。",
+    "三角色槽存檔、輪播填滿、更新詳情紅點同匯入揀槽照舊；玩法、數值同連線冇改。"
+  ] },
   { version: "2026.12.17-fx3-178", title: "選單影片填滿＋客棧人物企房內", items: [
     "開場片、主選單七條輪播片同海報改回填滿全屏顯示，唔再兩邊留模糊襯邊；轉片經水墨暗底淡出淡入、開場播完自動入選單照舊。",
     "客棧換返室內開房背景，取消角色卡框：三個人物直接企喺房內地面，名、等級、武器、地區同上次存檔時間顯示喺人物下方，字放大易讀；未創角色嘅空房顯示人物剪影加新建掣，刪除掣喺人物旁邊照舊要輸入角色名確認。",

@@ -21,12 +21,12 @@
     transform-origin:left center;animation:mxBootInk 1.15s ease-in-out infinite}
   @keyframes mxBootInk{0%{transform:scaleX(.18);opacity:.35}55%{transform:scaleX(1);opacity:1}
     100%{transform:scaleX(.18);opacity:.35}}
-  #mxBootEnter{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);
-    transform:translateX(-50%);width:min(72vw,300px);min-height:58px;cursor:pointer;
+  #mxBootEnter{position:absolute;left:calc(env(safe-area-inset-left,0px) + 28px);
+    bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:min(52vw,300px);min-height:58px;cursor:pointer;
     border:2px solid rgba(70,26,16,.92);border-radius:12px;color:#f7ecd2;
     background:linear-gradient(180deg,#b03a24,#7e2415);font:inherit;font-size:23px;font-weight:900;
     letter-spacing:9px;text-indent:9px;box-shadow:0 8px 26px rgba(0,0,0,.48),inset 0 0 0 1px rgba(240,217,168,.45)}
-  #mxBootEnter:active{transform:translateX(-50%) translateY(1px) scale(.98)}
+  #mxBootEnter:active{transform:translateY(1px) scale(.98)}
   #mxBootHint{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);
     transform:translateX(-50%);white-space:nowrap;padding:6px 14px;border-radius:999px;
     background:rgba(23,18,8,.62);border:1px solid rgba(240,217,168,.4);
@@ -62,7 +62,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.17-fx3-178";
+window.BUILD_VERSION = "2026.12.17-fx3-179";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -171,18 +171,18 @@ window.BUILD_VERSION = "2026.12.17-fx3-178";
   setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
-<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-178"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-178"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-178"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-178"></script>
-<script defer src="js/01-core.js?v=2026.12.17-fx3-178"></script>
-<script defer src="js/02-data.js?v=2026.12.17-fx3-178"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-178"></script>
-<script defer src="js/04-combat.js?v=2026.12.17-fx3-178"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-178"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-178"></script>
-<script defer src="js/07-online.js?v=2026.12.17-fx3-178"></script>
-<script defer src="js/08-testspace.js?v=2026.12.17-fx3-178"></script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-179"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-179"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-179"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-179"></script>
+<script defer src="js/01-core.js?v=2026.12.17-fx3-179"></script>
+<script defer src="js/02-data.js?v=2026.12.17-fx3-179"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-179"></script>
+<script defer src="js/04-combat.js?v=2026.12.17-fx3-179"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-179"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-179"></script>
+<script defer src="js/07-online.js?v=2026.12.17-fx3-179"></script>
+<script defer src="js/08-testspace.js?v=2026.12.17-fx3-179"></script>
 </head>
 <body>
 
@@ -191,7 +191,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-178";
   <div class="mxBootShade"></div>
   <div id="mxBootHint"><span class="port">請將手機橫放</span><span class="land">江湖載入中</span></div>
   <div id="mxBootLoad"><i></i><span id="mxBootText">水墨載入中…</span></div>
-  <button id="mxBootEnter" type="button" aria-label="進入遊戲">進入遊戲</button>
+  <button id="mxBootEnter" type="button" aria-label="開啟遊戲">開啟遊戲</button>
 </div>
 <script>
 (function () {
@@ -277,7 +277,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-178";
   }
   window.__mxBootTimer = setTimeout(function () {
     if (!window.__mxBootReady && text)
-      text.textContent = window.__mxBootEnter ? "載入較耐，唔使重新整理，入到會自動入遊戲…" : "載入較耐，撳「進入遊戲」會繼續等，唔使重新整理…";
+      text.textContent = window.__mxBootEnter ? "載入較耐，唔使重新整理，入到會自動入遊戲…" : "載入較耐，撳「開啟遊戲」會繼續等，唔使重新整理…";
   }, 12000);
   // fx3-25：強制更新清快取後主程式要重下，慢網可能耐；等太耐自動重載一次
   // （session 旗標，同版本只重載一次，唔會無限循環），存檔唔受影響。
@@ -285,7 +285,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-178";
     if (window.__mxBootReady || !window.__mxBootEnter) return;
     try {
       if (sessionStorage.getItem("mx-boot-retry") === window.BUILD_VERSION) {
-        if (text) text.textContent = "網絡較慢，撳「進入遊戲」再試一次…";
+        if (text) text.textContent = "網絡較慢，撳「開啟遊戲」再試一次…";
         window.__mxBootEnter = false;
         return;
       }
@@ -308,7 +308,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-178";
 })();
 </script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
-<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-178">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-179">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -1083,16 +1083,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 #title.gate .inner{display:none}
 #title:not(.gate) #titleEnterBtn{display:none}
 body.mx-title-gate #fsBtn,body.mx-title-gate #pwaUpdateBanner{display:none!important}
-#titleEnterBtn{position:absolute;z-index:3;left:50%;
-  bottom:calc(var(--safeB) + var(--u)*16px);transform:translateX(-50%);
+#titleEnterBtn{position:absolute;z-index:3;left:calc(var(--safeL) + var(--u)*20px);
+  bottom:calc(var(--safeB) + var(--u)*16px);
   width:calc(var(--u)*236px);min-height:calc(var(--u)*58px);
   font-size:calc(var(--u)*23px);letter-spacing:calc(var(--u)*9px);
   text-indent:calc(var(--u)*9px);border-radius:calc(var(--u)*12px);
   animation:tlEnterIn .9s cubic-bezier(.2,.7,.3,1) both,
     tlEnterPulse 2.6s ease-in-out 1.1s infinite}
-#titleEnterBtn:active{transform:translateX(-50%) translateY(1px) scale(.98)}
-@keyframes tlEnterIn{from{opacity:0;transform:translateX(-50%) translateY(calc(var(--u)*22px))}
-  to{opacity:1;transform:translateX(-50%) translateY(0)}}
+#titleEnterBtn:active{transform:translateY(1px) scale(.98)}
+@keyframes tlEnterIn{from{opacity:0;transform:translateY(calc(var(--u)*22px))}
+  to{opacity:1;transform:translateY(0)}}
 @keyframes tlEnterPulse{0%,100%{box-shadow:0 calc(var(--u)*5px) calc(var(--u)*16px) rgba(90,30,16,.45),
     inset 0 0 0 1px rgba(240,217,168,.4)}
   50%{box-shadow:0 calc(var(--u)*5px) calc(var(--u)*26px) rgba(176,58,36,.65),
@@ -2253,6 +2253,32 @@ body.mxLayEditing #chatWrap{opacity:1}
 .mxInnEnter{margin-top:calc(var(--u)*3px);font-size:calc(var(--u)*13px);font-weight:900;color:#ffd98a;letter-spacing:calc(var(--u)*2px)}
 .mxInnEmptyRoom{font-family:var(--calli);font-size:calc(var(--u)*24px);letter-spacing:calc(var(--u)*7px);color:#f0d9a8;line-height:1.3}
 .mxInnNewBtn{margin-top:calc(var(--u)*4px);width:auto;min-width:calc(var(--u)*128px)}
+/* fx3-179/beta12 客棧點選先高亮出掣（入客棧冇預選） */
+#titleBtns #continueBtn{width:calc(var(--u)*190px);font-size:calc(var(--u)*18px)}
+.mxInnStage::before{content:"";position:absolute;left:50%;bottom:calc(var(--u)*-6px);
+  transform:translateX(-50%);width:min(80%,calc(var(--u)*205px));height:calc(var(--u)*27px);
+  border-radius:50%;border:2px solid rgba(232,179,75,.95);pointer-events:none;opacity:0;
+  box-shadow:0 0 calc(var(--u)*14px) rgba(232,179,75,.75),inset 0 0 calc(var(--u)*10px) rgba(232,179,75,.45);
+  transition:opacity .25s ease}
+.mxInnFigure.selected .mxInnStage::before{opacity:1}
+.mxInnStage img,.mxInnStage canvas{transition:transform .25s ease,filter .25s ease,opacity .25s ease}
+.mxInnFigure.selected .mxInnStage img,.mxInnFigure.selected .mxInnStage canvas{
+  transform:translateX(-50%) scale(1.045);transform-origin:50% 100%;
+  filter:drop-shadow(0 0 calc(var(--u)*13px) rgba(232,179,75,.85)) drop-shadow(0 calc(var(--u)*4px) calc(var(--u)*7px) rgba(0,0,0,.45))}
+.mxInnFigure.selected .mxInnStage img.mxInnSilhouette{opacity:.48;
+  filter:brightness(0) invert(.86) drop-shadow(0 0 calc(var(--u)*11px) rgba(232,179,75,.8))}
+.mxInnFigure.selected .mxInnName,.mxInnFigure.selected .mxInnEmptyRoom{color:#ffd98a;
+  text-shadow:0 0 calc(var(--u)*9px) rgba(232,179,75,.75),0 1px 4px rgba(0,0,0,.85)}
+.mxInnFigure.selected .mxInnDetail{background:linear-gradient(180deg,transparent,rgba(46,30,10,.62) 38%,rgba(46,30,10,.8))}
+.mxInnEnter{min-height:var(--mx-btn2-h);display:flex;align-items:center;justify-content:center}
+.mxInnActions{display:flex;flex-direction:row;justify-content:center;align-items:center;
+  gap:var(--mx-gap);margin-top:calc(var(--u)*3px);min-height:var(--mx-btn2-h)}
+.mxInnActions .mxPopBtn{min-width:calc(var(--u)*104px)}
+.mxInnGoBtn{background:linear-gradient(180deg,#b8402a,#8c2b1a);border-color:rgba(70,26,16,.92);
+  color:#f7ecd2;box-shadow:0 calc(var(--u)*3px) calc(var(--u)*10px) rgba(0,0,0,.4)}
+.mxInnDelBtn{background:rgba(20,14,8,.58);border-color:rgba(240,160,140,.65);color:#ffb59f}
+@media (prefers-reduced-motion:reduce){.mxInnStage img,.mxInnStage canvas,.mxInnStage::before{transition:none}}
+
 @media (prefers-reduced-motion:reduce){#titleMedia video{transition:none}}
 
 </style>
@@ -2298,13 +2324,12 @@ body.mxLayEditing #chatWrap{opacity:1}
   <div id="titleDl" class="off" role="status" aria-live="polite"><div id="titleDlText">開場影片載入中…</div><div id="titleDlBar"><i id="titleDlFill"></i></div><button id="titleDlSkip" type="button">先入選單</button></div>
   <div id="titleAssetDl" class="off" aria-hidden="true"></div>
   <div id="titleLoad" role="status" aria-live="polite"><i></i><span id="titleLoadText">影片背景載入中…</span></div>
-  <button id="titleEnterBtn" class="titleBtn" type="button" aria-label="進入遊戲">進入遊戲</button>
+  <button id="titleEnterBtn" class="titleBtn" type="button" aria-label="開啟遊戲">開啟遊戲</button>
   <button id="titleSkipBtn" type="button" aria-label="跳過開場動畫">跳過開場</button>
   <div class="inner">
     <h1>墨染江湖 ONLINE</h1>
     <div id="titleBtns">
-      <button id="continueBtn" class="titleBtn" type="button" aria-label="繼續遊戲，入客棧揀角色">繼續遊戲</button>
-      <button id="newCharBtn" class="titleBtn sub" type="button" aria-label="新建角色">新建角色</button>
+      <button id="continueBtn" class="titleBtn" type="button" aria-label="進入江湖，入客棧揀角色">進入江湖</button>
     </div>
     <div id="titleSmallWrap">
       <div id="titleSmallBtns">
@@ -2388,7 +2413,7 @@ body.mxLayEditing #chatWrap{opacity:1}
     <button id="innBackBtn" class="mxPopBtn" type="button" aria-label="返回選單">‹ 返回選單</button>
     <div>
       <div id="innTitle">江湖客棧</div>
-      <div id="innSub">三間房 · 撳人物入遊戲，空房可以新建角色</div>
+      <div id="innSub">三間房 · 點選人物，空房可以新建角色</div>
     </div>
   </div>
   <div id="innCards"></div>
