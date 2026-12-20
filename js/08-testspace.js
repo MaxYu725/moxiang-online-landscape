@@ -1,4 +1,40 @@
 "use strict";
+// fx3-175 大套用輪收尾（Phase E 版號 bump）：Phase A–D 套用
+// 正式發布版。分層 paperdoll 仍只測試空間（暫緩），其餘
+// 測試項目入正式真流程；beta 同步見 02_beta_web 10-live-fx。
+// fx3-175 Phase D 驗收補充（正式）：普攻擊中圓圈兩模式都移除
+// ——普攻路徑帶 basicHit 標記（玩家六武器/連擊/隊友、怪近戰/
+// 遠程/捕快/聯機客人），mxFxImpact 認標記只出 burst 粒子唔出
+// impact 環，素材模式照舊火花取代；技能/大招/衝鋒/機關冇標記
+// 照舊有圈。命中窗保留做未標記路徑後備，兩模式都開。
+// fx3-175 Phase B：正式真流程接線——死亡無彈窗（化墨→倒下圖
+// →浮字細掣原地/安全區復活，懲罰/掉落/deathInfo 照舊一字
+// 不改）、主動傳送出入（馬車/指導馬車/地圖馬車/脫困顯式
+// opts.fx，邊界/系統/茶館同遊唔播）、升級光柱＋toast 延遲、
+// 真 debuff 狀態映射（中毒/燃燒/冰凍來源標記）。素材模式先
+// 行新流程，程式模式返舊彈窗/即時切圖/舊 toast。測試空間
+// 模擬流程照舊獨立（auditSeq/auditDown），正式用 mxMatFlow
+// 分開狀態，入測試空間守衛擋正式流程進行中，唔互相污染。
+// fx3-175 Phase A 大套用輪：除分層（暫緩，pd guard 保持只測試）
+// 外，測試空間視覺項目全部套入正式玩法。原則：正式跟設定
+// 「技能特效：素材／程式」（mxMatEnabled，關素材返程式版），
+// 參數用 registry 預設（mxMatParam），唔受測試面板調過嘅值
+// 影響；測試空間內照跟面板開關滑桿對照，離場正式照行素材。
+// 唔改版號/beta/後端/存檔/判定數值（版號之後統一）。
+// fx3-174：分層防具首批布衣＋沙行衣入測試空間。包 876 檔，
+// reference 層同試點逐字節相同（629 處核對），重用試點圖集，
+// 只新打包兩套 armor＋hem 244 圖層＋183 遮罩（遮罩溢出 0），
+// 三張圖集約 1.85MB，預載 277+3=280。換裝面板套裝加布衣／
+// 沙行衣，染色只套 armor＋hem 層，自動輪換包四套循環。
+// 只入測試空間，正式/beta/後端/存檔/判定唔郁。
+// fx3-173：倒下／復活人物圖 48 張（六武器四方向 down＋
+// revive 半跪）入測試空間：化墨播完換倒地圖（浮字細掣照
+// fx3-172），復活金焰頭段倒地→中段半跪撐起→尾段企姿，
+// 安全區傳送到埗先金焰半跪；面板「衝突審查」加人物圖開關
+// 返灰化佔位對照，舊彈窗對照保留。主畫面右上加「測試空間」
+// 細掣直接入（撳即預載，唔經設定頁同確認對話；設定頁舊入口
+// 保留）。48 張 webp 約 1.84MB，預載 229+48=277。只入測試
+// 空間，正式死亡／復活流程、beta、後端、存檔、判定唔郁。
 // fx3-171：分層人物試點（華清套刀槍弓 108 格）入測試空間：
 // 470 圖層＋61 遮罩裁邊半縮打包三張圖集（約 2.4MB，預載
 // 226+3=229），按 anchors 圖層次序逐幀合成 cache（217×184，
@@ -345,15 +381,25 @@ var mxTest = {
   bodyImgState: {},
   onceImgState: {}, onceFx: [], auditSeq: null, auditInk: null,
   auditLockUntil: 0, auditTrueUntil: 0, auditIndoor: false,
+  auditDown: false, auditDownPos: null, auditLevelLast: null,
   auditFormAnchor: {}, auditRingPreviewUntil: 0,
   auditFormPulseUntil: 0,
   interactImgState: {}, interactLockStart: 0,
   interactLockHeld: false, interactAggro: [],
   interactQuestNpc: null, meditatePoseLast: null,
+  downPoseLast: null,
   pdImg: {}, pdImgState: {}, pdCache: {}, pdCacheOrder: [],
   pdLast: null, pdAutoTimer: null, pdWarmGen: 0, pdWarmTotal: 0,
   keepParticles: 0
 };
+// fx3-175 Phase B 正式流程狀態（同測試 audit* 完全分開）：
+// seq 流程序列、down 倒下等待揀復活、ink 墨痕、invulnUntil
+// 復活無敵窗、pinPos 流程期間釘位（操作鎖一部分）。
+var mxMatFlow = { seq: null, down: false, downPos: null,
+  ink: null, invulnUntil: 0, pinPos: null, lastKind: null };
+function mxMatFlowBusy() {
+  return !mxTest.active && !!(mxMatFlow.seq || mxMatFlow.down);
+}
 
 // ---- fx3-159 預載來源登記 ----
 // 每類素材喺自己登記表旁邊登記一個來源函數，回傳預載項目；
@@ -407,6 +453,34 @@ function mxTestControl(itemId, key) {
 function mxTestParam(itemId, key) {
   var bag = MXTEST_PARAMS[itemId];
   return bag ? bag[key] : undefined;
+}
+// fx3-175：正式參數拎 registry 預設，測試面板調過嘅值唔殘留
+// 影響正式；測試內照拎面板值。mxMatEnabled 定義喺下面
+// （function 宣告 hoist，呢度呼叫冇問題）。
+function mxMatParam(itemId, key) {
+  if (mxTest.active) return mxTestParam(itemId, key);
+  var bag = MXTEST_DEFAULTS[itemId];
+  return bag ? bag[key] : undefined;
+}
+// fx3-175：素材開關統一入口。測試內逐項面板 toggle 全開先行
+// 素材（對照程式版）；正式唔睇面板，一律跟 mxMatEnabled 設定。
+function mxMatToggle(itemId) {
+  if (!mxTest.active) return mxMatEnabled();
+  for (var i = 1; i < arguments.length; i++)
+    if (!mxTestParam(itemId, arguments[i])) return false;
+  return true;
+}
+// fx3-175：懶載入節流。未載入先載、載緊/已載唔重複、失敗
+// 30 秒內唔逐幀重試打爆網絡（正式觸發點逐幀呼叫都安全）；
+// 未載入完呼叫方行程式後備，唔空白。
+var mxMatLoadTry = {};
+function mxMatEnsureLoad(key, state, loadFn) {
+  if (state === "loaded" || state === "loading") return false;
+  var now = Date.now();
+  if (now - (mxMatLoadTry[key] || 0) < 30000) return false;
+  mxMatLoadTry[key] = now;
+  loadFn();
+  return true;
 }
 function mxTestSetParam(itemId, key, val) {
   var c = mxTestControl(itemId, key);
@@ -829,8 +903,7 @@ var MXTEST_ATK_FX = {
     diameter: 180, anchorXFrac: 0.5, travel: true }
 };
 function mxTestAtkFxEnabled(wt) {
-  return !!(mxTestParam("attack", "atkAll") &&
-    mxTestParam("attack", "atk_" + wt));
+  return mxMatToggle("attack", "atkAll", "atk_" + wt);
 }
 function mxTestAtkFxKey(wt, stage) { return wt + "-" + (stage || 1); }
 // fx3-159 通用素材載入：五類 sheet（技能/陣法/普攻/怪普攻/氣場）
@@ -1002,8 +1075,7 @@ var MXTEST_RAISE_WEAPONS = {
 function mxTestRaiseEnabled(wt) {
   wt = wt || (char ? currentWeaponType(char) : null);
   return !!(wt && MXTEST_RAISE_WEAPONS[wt] &&
-    mxTestParam("raise", "raiseAll") &&
-    mxTestParam("raise", "raise_" + wt));
+    mxMatToggle("raise", "raiseAll", "raise_" + wt));
 }
 function mxTestRaiseDirFromAngle(ang) {
   var c = Math.cos(ang || 0), sn = Math.sin(ang || 0);
@@ -1110,7 +1182,7 @@ mxTestPreloadSource(function () {
 });
 function mxTestStartRaise(kind, ang, hitDelaySec, sid, wt) {
   wt = wt || (char ? currentWeaponType(char) : null);
-  if (!mxTest.active || !char || dead || !mxTestRaiseEnabled(wt)) return;
+  if (!char || dead || !mxTestRaiseEnabled(wt)) return;
   if (currentWeaponType(char) !== wt) return;
   var now = Date.now();
   var hitAt = now + Math.max(0, hitDelaySec || 0) * 1000;
@@ -1129,7 +1201,7 @@ function mxTestRaiseFrameAt(now) {
   return 3;
 }
 function mxTestRaiseCurrent() {
-  if (!mxTest.active || !char || dead || !mxTest.raiseAnim) return null;
+  if (!char || dead || !mxTest.raiseAnim) return null;
   if (!mxTestRaiseEnabled(mxTest.raiseAnim.wt)) return null;
   if (currentWeaponType(char) !== mxTest.raiseAnim.wt) return null;
   var frame = mxTestRaiseFrameAt(Date.now());
@@ -1147,15 +1219,17 @@ var MXTEST_AURA = {
   jimo: { name: "極魔紅黑魔氣", src: "assets/fx-aura-jimo.webp" }
 };
 function mxTestAuraKind() {
-  var pick = mxTestParam("aura", "kind") || "auto";
+  // 正式一律跟真境界，面板預覽另一款只影響測試空間
+  var pick = mxTest.active
+    ? (mxTestParam("aura", "kind") || "auto") : "auto";
   if (pick === "huajing" || pick === "jimo") return pick;
   var f = (typeof char !== "undefined" && char && char.m7)
     ? char.m7.faction : null;
   return (f === "huajing" || f === "jimo") ? f : null;
 }
 function mxTestAuraOn() {
-  return !!(mxTest.active && char && !dead &&
-    mxTestParam("aura", "auraAll") && mxTestAuraKind());
+  return !!(char && !dead &&
+    mxMatToggle("aura", "auraAll") && mxTestAuraKind());
 }
 function mxTestAuraReady() {
   // 未載入完／破圖唔抑制程式版，自動後備唔會冇氣場
@@ -1197,8 +1271,8 @@ function mxTestDrawAuraLayer(front, time) {
   var kind = mxTestAuraKind();
   var img = mxTestAlphaCanvasFor("aura:" + kind);
   if (!img || !(img.naturalWidth || img.width)) return;
-  var size = mxTestParam("aura", "size") || 1;
-  var dur = mxTestParam("aura", "duration") || 1.6;
+  var size = mxMatParam("aura", "size") || 1;
+  var dur = mxMatParam("aura", "duration") || 1.6;
   // 主體約佔格闊 0.72、高 0.86：格 150 出主體約 108×129，
   // 同程式雙環闊度相若；底對腳底下 8、上緣到頭頂上約 28。
   var d = 150 * size;
@@ -1285,20 +1359,56 @@ function mxTestOrbitTinted(id, color) {
   } catch (e) { return base; }
 }
 function mxTestLayerMatOn() {
-  return !!(mxTest.active && mxTestParam("orbit", "layerAll"));
+  return mxMatToggle("orbit", "layerAll");
 }
 function mxTestLayerMatReady() {
   return mxTestLayerMatOn() && mxTestOrbitReady("orbit");
 }
 function mxTestBuffMatOn() {
-  return !!(mxTest.active && mxTestParam("orbit", "buffMat"));
+  return mxMatToggle("orbit", "buffMat");
 }
 function mxTestBuffMatReady() {
   return mxTestBuffMatOn() && mxTestOrbitReady("buffRing") &&
     mxTestOrbitReady("buffRise");
 }
+// fx3-175 正式天氣排程：每 10 分鐘一段，hash(zone,段) 確定性
+// 決定（同區同時段所有人一致，唔使後端）；約 40% 時段有天氣，
+// 其餘無天氣，唔全天候常駐。款式按區域偏向：雪偏高山
+// （泰山/少林/塔爾寺/秦嶺）、花瓣偏城鎮華清白馬、雨其他野外。
+// 室內停：茶館內景（mxSInst tea / mxtea）同演武場唔落天氣；
+// 安全區城鎮照有花瓣（室外街道）。段首尾 20 秒淡入淡出。
+var MXMAT_WEATHER_SNOW = { taishan: 1, shaolin: 1, taer: 1,
+  qinling: 1 };
+var MXMAT_WEATHER_PETAL = { city: 1, zhengzhou: 1, kaifeng: 1,
+  huaqing: 1, baima: 1 };
+function mxMatWeatherKindAt(z, ts) {
+  if (!z || z === "arena" || z === "mxtea" || z === MXTEST_ZONE)
+    return "off";
+  var slot = Math.floor((ts || Date.now()) / 600000);
+  var str = z + "|" + slot, h = 2166136261;
+  for (var i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  if (((h >>> 0) % 100) >= 40) return "off";
+  if (MXMAT_WEATHER_SNOW[z]) return "snow";
+  if (MXMAT_WEATHER_PETAL[z]) return "petal";
+  return "rain";
+}
+function mxMatWeatherAlphaMul() {
+  if (mxTest.active) return 1;
+  var into = (Date.now() % 600000) / 1000;
+  return Math.max(0, Math.min(1, into / 20, (600 - into) / 20));
+}
 function mxTestWeatherKind() {
-  if (!mxTest.active) return "off";
+  if (!mxTest.active) {
+    if (!mxMatEnabled() || typeof char === "undefined" || !char ||
+        dead) return "off";
+    if (typeof mxSInst !== "undefined" && mxSInst &&
+        mxSInst.kind === "tea") return "off"; // audit8 室內停
+    return mxMatWeatherKindAt(
+      typeof zone !== "undefined" ? zone : null, Date.now());
+  }
   // fx3-168 第8項：室內（模擬茶館內景）停天氣，遮罩之下播照舊
   if (mxTest.auditIndoor && mxTestAuditOn(8)) return "off";
   return mxTestParam("orbit", "weather") || "off";
@@ -1308,7 +1418,7 @@ function mxTestWeatherKind() {
 function mxTestLayerCast(sid) {
   if (!mxTestLayerMatOn() || !char) return;
   var def = sid ? skillDef(sid) : null;
-  var pick = mxTestParam("orbit", "layerPick") || 0;
+  var pick = mxMatParam("orbit", "layerPick") || 0;
   var layer = pick > 0 ? pick
     : (def && char.skills[def.id] ? char.skills[def.id].layer : 0) ||
       mxFx3AuraLayer() || 5;
@@ -1325,7 +1435,9 @@ function mxTestLayerCast(sid) {
     layer: Math.max(1, Math.min(10, layer)), wt: wt,
     internal: !!(def && def.weapon === "internal")
   };
-  if (!mxTestOrbitReady("orbit")) mxLoadOrbitFxImage("orbit");
+  if (!mxTestOrbitReady("orbit"))
+    mxMatEnsureLoad("orbitfx:orbit", mxTest.orbitFxImgState.orbit,
+      function () { mxLoadOrbitFxImage("orbit"); });
 }
 function mxTestTryLayerOrbit() {
   if (!mxTest.active) return;
@@ -1349,7 +1461,7 @@ function mxTestDrawLayerOrbit(time) {
   if (!img) return 0;
   // 層數越高：越大、越亮、副本越多（光點越密）、高層加拖尾
   var copies = 1 + Math.floor((layer - 1) / 3); // 1-3層1份 4-6層2份 7-10層3份
-  var w = (138 + layer * 7) * (mxTestParam("orbit", "layerSize") || 1);
+  var w = (138 + layer * 7) * (mxMatParam("orbit", "layerSize") || 1);
   var h = w * 0.64;
   var baseAlpha = (0.34 + layer * 0.055) * fade;
   var rot = time * (0.7 + layer * 0.09);
@@ -1440,7 +1552,11 @@ var MXTEST_WEATHER_SPEED = {
 function mxTestDrawWeather(time) {
   var kind = mxTestWeatherKind();
   if (kind === "off" || !MXTEST_WEATHER_SPEED[kind]) return false;
-  if (!mxTestOrbitReady(kind)) { mxLoadOrbitFxImage(kind); return false; }
+  if (!mxTestOrbitReady(kind)) {
+    mxMatEnsureLoad("orbitfx:" + kind, mxTest.orbitFxImgState[kind],
+      function () { mxLoadOrbitFxImage(kind); });
+    return false;
+  }
   var pat = mxTestWeatherPattern(kind);
   if (!pat) return false;
   var sp = MXTEST_WEATHER_SPEED[kind];
@@ -1451,7 +1567,8 @@ function mxTestDrawWeather(time) {
   var vh = (typeof lastView !== "undefined" && lastView.vh) || 390;
   ctx.save();
   ctx.globalAlpha = sp.alpha *
-    (mxTestParam("orbit", "weatherAlpha") || 1);
+    (mxMatParam("orbit", "weatherAlpha") || 1) *
+    mxMatWeatherAlphaMul();
   ctx.translate(cam.x - 1024 + ox, cam.y - 1024 + oy);
   ctx.fillStyle = pat;
   ctx.fillRect(0, 0, vw + 2048, vh + 2048);
@@ -1521,12 +1638,49 @@ mxTestPreloadSource(function () {
   });
 });
 function mxTestBodyMatOn() {
-  return !!(mxTest.active && mxTestParam("bodyfx", "bodyAll"));
+  return mxMatToggle("bodyfx", "bodyAll");
+}
+// fx3-175 正式真狀態映射（唔假造冇嘅狀態）：
+// 護體=formFour四象/formDizai地載（減傷+護體，非無敵；
+//   金鐘唔入呢度，金鐘專屬拆層已係護體視覺，避免雙層鐘，
+//   金鐘開住嗰陣陣法護體亦唔再疊 shield 圖，陣圖+HUD照顯示）
+// 攻升=wuhe五合（攻+22%為主，防/回復/移速唔另出三款）
+// 防升=houtuo厚土；治療=huichun回春+tuna吐納（兩者持續回復）
+// 加速=formYan雁行/formFenghou風后（移速提升）
+// 中毒=mx17Dots.poison、燃燒=mx17Dots.burn（05 怪物特性
+//   真 debuff，Phase B 補漏）；冰凍=partyRuntime.slowIceT
+//   （冰 trait 專屬來源標記，05 mx17TraitHit set、03 trapTick
+//   遞減；機關減速只 set slowT 唔 set 標記，唔會出冰凍圖，
+//   判定數值唔郁）。無敵/暈眩：玩家冇真觸發源（神技即時
+//   爆發冇無敵窗、暈眩只暈怪 m.stun），維持只測試試放。
+function mxTestBodyRealIds() {
+  if (typeof buffs === "undefined" || !buffs) return [];
+  var ids = [];
+  if ((buffs.formFour > 0 || buffs.formDizai > 0) &&
+      !(buffs.jinzhong > 0)) ids.push("shield");
+  if (buffs.wuhe > 0) ids.push("atkup");
+  if (buffs.houtuo > 0) ids.push("defup");
+  if (buffs.huichun > 0 || buffs.tuna > 0) ids.push("heal");
+  if (buffs.formYan > 0 || buffs.formFenghou > 0) ids.push("speed");
+  if (typeof mx17Dots !== "undefined" && mx17Dots) {
+    if (mx17Dots.burn && mx17Dots.burn.t > 0) ids.push("burn");
+    if (mx17Dots.poison && mx17Dots.poison.t > 0)
+      ids.push("poison");
+  }
+  if (typeof partyRuntime !== "undefined" && partyRuntime &&
+      partyRuntime.slowIceT > 0) ids.push("freeze");
+  return ids;
 }
 function mxTestBodyActive() {
-  if (!mxTest.active || dead) return [];
+  if (dead || !char) return [];
+  if (mxTest.active) {
+    return MXTEST_BODY_FX.filter(function (f) {
+      return !!mxTestParam("bodyfx", "body_" + f.id);
+    });
+  }
+  var ids = mxTestBodyRealIds();
   return MXTEST_BODY_FX.filter(function (f) {
-    return !!mxTestParam("bodyfx", "body_" + f.id);
+    return ids.indexOf(f.id) >= 0;
   });
 }
 // 疊加解析：全身型贏家＋局部型照顯示；其餘全身型降級
@@ -1553,15 +1707,16 @@ function mxTestBodyReady(id) {
 function mxTestDrawBodySheet(f, front, time) {
   var img = mxTestAlphaCanvasFor("bodyfx:" + f.id);
   if (!img || !(img.naturalWidth || img.width)) {
-    mxLoadBodyFxImage(f.id);
+    mxMatEnsureLoad("bodyfx:" + f.id, mxTest.bodyImgState[f.id],
+      function () { mxLoadBodyFxImage(f.id); });
     return false;
   }
-  var mul = mxTestParam("bodyfx", "size") || 1;
+  var mul = mxMatParam("bodyfx", "size") || 1;
   var d = f.size * mul;
   // 人物中心錨點：格中心對人物中心（腳底上約 48），底近腳底
   var cx = player.x, cy = player.y - 48 * mul;
   var frame = mxTestAuraFrameAt(time,
-    mxTestParam("bodyfx", "duration") || 1.6);
+    mxMatParam("bodyfx", "duration") || 1.6);
   var sx = (frame % 4) * 256, sy = Math.floor(frame / 4) * 256;
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
@@ -1588,7 +1743,7 @@ function mxTestDrawBodyDegradedRings(degraded, time) {
   var drawn = 0;
   degraded.forEach(function (f, idx) {
     var r = mxTestAuditRingRadii().buff +
-      (mxTestAuditOn(9) ? 4 : 0) + idx * 12;
+      (mxTestAuditOn(9) ? 4 : 0) + idx * 12; // audit9 正式跟
     var breathe = 0.66 + 0.14 * Math.sin(time * 2.4 + idx * 1.3);
     var ring = mxTestOrbitReady("buffRing")
       ? mxTestOrbitTinted("buffRing", f.color) : null;
@@ -1640,19 +1795,25 @@ function mxTestDrawBodyProgram(act, time) {
   return drawn;
 }
 function mxTestDrawBodyLayer(front, time) {
-  if (!mxTest.active || dead) return 0;
+  if (dead || !char) return 0;
+  // 正式程式模式：返舊 buff 膠囊/腳環，唔出狀態程式對照圖
+  if (!mxTest.active && !mxMatEnabled()) return 0;
   var res = mxTestBodyResolve();
   if (!res.active.length) return 0;
   if (!mxTestBodyMatOn()) {
     return front ? 0 : mxTestDrawBodyProgram(res.active, time);
   }
-  var drawn = 0;
+  var drawn = 0, failed = [];
   if (!front) {
     drawn += mxTestDrawBodyDegradedRings(res.degraded, time);
   }
   res.shown.forEach(function (f) {
     if (mxTestDrawBodySheet(f, front, time)) drawn++;
+    else failed.push(f);
   });
+  // 素材未載入完：程式環+單字後備，唔空白（載入由 sheet 觸發）
+  if (!front && failed.length)
+    drawn += mxTestDrawBodyProgram(failed, time);
   return drawn;
 }
 // 疊加組合預設：套組合＋氣場款，收面板睇優先序/降級
@@ -1733,7 +1894,13 @@ mxTestPreloadSource(function () {
   });
 });
 function mxTestAuditOn(n) {
-  return !!(mxTest.active && mxTestParam("audit", "a" + n));
+  // fx3-175：審查新流程正式跟素材設定（a5聚氣/a6二揀一/
+  // a7原地陣圖/a8室內天氣/a9環分級/a10星塵包絡/a13箭雨/
+  // a14群怪上限/a15預警濃度）；a1-a4傳送死亡復活升級流程
+  // Phase B 先接，呢度開唔會令佢哋喺正式自己觸發（試放函數
+  // 全部有 active 守衛）；a16面板降幀只喺測試面板開住生效。
+  return mxTest.active ? !!mxTestParam("audit", "a" + n)
+    : mxMatEnabled();
 }
 function mxTestOnceReady(id) {
   return mxTest.onceImgState[id] === "loaded" &&
@@ -1746,10 +1913,11 @@ function mxTestDrawOnceSheet(id, x, y, progress, front, alphaMul) {
   if (!f) return false;
   var img = mxTestAlphaCanvasFor("oncefx:" + id);
   if (!img || !(img.naturalWidth || img.width)) {
-    mxLoadOnceFxImage(id);
+    mxMatEnsureLoad("oncefx:" + id, mxTest.onceImgState[id],
+      function () { mxLoadOnceFxImage(id); });
     return false;
   }
-  var mul = mxTestParam("audit", "onceSize") || 1;
+  var mul = mxMatParam("audit", "onceSize") || 1;
   var d = f.size * mul;
   var frame = Math.max(0, Math.min(15,
     Math.floor(progress * 16)));
@@ -1773,24 +1941,46 @@ function mxTestDrawOnceSheet(id, x, y, progress, front, alphaMul) {
 }
 // 自由一次性特效（受擊/會心/聚氣試放）：入 onceFx 陣列前層播
 function mxTestSpawnOnceFx(id, x, y, durSec) {
-  if (!mxTest.active) return false;
-  mxLoadOnceFxImage(id);
+  // fx3-175：正式可用（受擊白閃/真技會心/聚氣青環真觸發；
+  // 升級光柱經 mxMatSpawnLevelupFx；傳送/死亡/復活 Phase B）
+  if (!mxTest.active && !mxMatEnabled()) return false;
+  mxMatEnsureLoad("oncefx:" + id, mxTest.onceImgState[id],
+    function () { mxLoadOnceFxImage(id); });
   mxTest.onceFx.push({ id: id, x: x, y: y, start: Date.now(),
     dur: Math.max(0.1, durSec || 0.5) * 1000 });
   if (mxTest.onceFx.length > 12) mxTest.onceFx.shift();
   return true;
 }
 function mxTestDrawOnceFxList(front) {
-  if (!front || !mxTest.active) return 0;
+  if (!front) return 0;
   var now = Date.now(), drawn = 0;
   mxTest.onceFx = mxTest.onceFx.filter(function (e) {
     return now - e.start <= e.dur;
   });
   mxTest.onceFx.forEach(function (e) {
-    if (mxTestDrawOnceSheet(e.id, e.x, e.y,
+    if (e.tall) { // 升級光柱高版（Phase B gainExp 接線用）
+      if (mxTestDrawLevelupTall((now - e.start) / e.dur, true,
+          e.heightMul)) drawn++;
+    } else if (mxTestDrawOnceSheet(e.id, e.x, e.y,
         (now - e.start) / e.dur, true)) drawn++;
   });
   return drawn;
+}
+// fx3-175：升級光柱正式視覺入口（今 phase 只備函數，
+// gainExp 觸發接線 Phase B 做）。高度/時長用 registry 預設
+// 1.75x/1.9s；素材未載入完返 false，呼叫方行程式提示後備。
+function mxMatSpawnLevelupFx() {
+  if (!mxTest.active && !mxMatEnabled()) return false;
+  if (!char || dead) return false;
+  mxMatEnsureLoad("oncefx:levelup", mxTest.onceImgState.levelup,
+    function () { mxLoadOnceFxImage("levelup"); });
+  mxTest.onceFx.push({ id: "levelup", tall: true,
+    x: player.x, y: player.y, start: Date.now(),
+    heightMul: mxMatParam("audit", "levelHeight") || 1.75,
+    dur: Math.max(0.1,
+      mxMatParam("audit", "levelDur") || 1.9) * 1000 });
+  if (mxTest.onceFx.length > 12) mxTest.onceFx.shift();
+  return true;
 }
 // ---- fx3-169 人物互動第三批三款 ----
 // 打坐：接真 sitting 狀態（面板試放即開/收功，推搖桿/攻擊/
@@ -1834,8 +2024,7 @@ mxTestPreloadSource(function () {
   });
 });
 function mxTestInteractOn(id) {
-  return !!(mxTest.active &&
-    mxTestParam("interact", "ix_" + id));
+  return mxMatToggle("interact", "ix_" + id);
 }
 function mxTestInteractSitMatOn() {
   return mxTestInteractOn("meditate") &&
@@ -1851,10 +2040,12 @@ function mxTestDrawInteractSheet(id, cx, cy, frame, alpha) {
   if (!f) return false;
   var img = mxTestAlphaCanvasFor("interactfx:" + id);
   if (!img || !(img.naturalWidth || img.width)) {
-    mxLoadInteractFxImage(id);
+    mxMatEnsureLoad("interactfx:" + id,
+      mxTest.interactImgState[id],
+      function () { mxLoadInteractFxImage(id); });
     return false;
   }
-  var mul = mxTestParam("interact", "size") || 1;
+  var mul = mxMatParam("interact", "size") || 1;
   var d = f.size * mul;
   frame = Math.max(0, Math.min(15, frame));
   var sx = (frame % 4) * 256, sy = Math.floor(frame / 4) * 256;
@@ -1869,14 +2060,13 @@ function mxTestDrawInteractSheet(id, cx, cy, frame, alpha) {
 // 打坐後層全圖＋前層腳邊下半淡疊（狀態/氣場慣例）；
 // 主體底約格高 0.80，腳底錨：主體底貼 player.y+8
 function mxTestDrawMeditateLayer(front, time) {
-  if (!mxTest.active || dead ||
-      typeof sitting === "undefined" || !sitting) return 0;
+  if (dead || typeof sitting === "undefined" || !sitting) return 0;
   if (!mxTestInteractOn("meditate")) return 0; // 程式橢圓照畫
-  var mul = mxTestParam("interact", "size") || 1;
+  var mul = mxMatParam("interact", "size") || 1;
   var d = 168 * mul;
   var cy = player.y + 8 - d * 0.30;
   var frame = mxTestAuraFrameAt(time,
-    mxTestParam("interact", "duration") || 1.6);
+    mxMatParam("interact", "duration") || 1.6);
   if (!front)
     return mxTestDrawInteractSheet("meditate", player.x, cy,
       frame, 0.94) ? 1 : 0;
@@ -1911,8 +2101,7 @@ function mxTestMeditateSprite(wt, dir) {
     ROBES[char.robe].robe, HAIRS[char.hair], false, 0.40, 0.56, 6);
 }
 function mxTestMeditatePoseOn() {
-  return !!(mxTest.active &&
-    mxTestParam("interact", "ix_pose"));
+  return mxMatToggle("interact", "ix_pose");
 }
 // 03 打坐繪製守衛：盤腿圖載入好先唔壓縮；未載入好照舊企姿
 // 壓縮後備，載入完成下一幀自動換盤腿，唔會壓扁盤腿圖。
@@ -2073,6 +2262,170 @@ function mxTestDrawMeditatePose(x, y, facing) {
   ctx.restore();
   return true;
 }
+
+// ---- fx3-173 倒下／復活人物圖 48 張 ----
+// 六武器四方向 down（倒地）＋ revive（半跪撐起）各 24 張，
+// 866×736 真透明、底錨 y=712 同打坐圖一致（front/back down
+// 原檔 -v2 後綴已統一去走）。袍色經 heroSpriteFrom 同行走圖
+// 同一路徑：袍係深藍灰（b-r 多數 6–18），藍判定門檻放寬到
+// b>r+6 先換得足（同盤腿圖）；半跪圖頭頂約畫布 28%，髮色帶
+// 改 0.26–0.46；倒地圖頭喺畫布下半同靴／武器同高，髮色帶
+// 按 y 分唔開，唔硬換髮色（原深色髮保留），免染埋靴同武器。
+function mxTestDownPoseOn() {
+  // 測試跟面板開關對照灰化佔位；正式跟素材設定（Phase B
+  // 真死亡/復活流程用倒下半跪圖，未載入好行灰化企姿後備）
+  if (mxTest.active) return !!mxTestParam("audit", "downPose");
+  return mxMatEnabled();
+}
+function mxTestDownPoseKey(kind, wt, dir) {
+  return "hero" + kind + "|" + wt + "|" + dir + "|" +
+    char.robe + "|" + char.hair;
+}
+function mxTestDownPoseSprite(kind, wt, dir) {
+  if (!char || !MXTEST_RAISE_WEAPONS[wt] ||
+      typeof heroSpriteFrom !== "function") return null;
+  var hairBand = kind === "revive" ? [0.26, 0.46] : [0.99, 1];
+  return heroSpriteFrom(mxTestDownPoseKey(kind, wt, dir),
+    "assets/hero-" + wt + "-" + dir + "-" + kind +
+      ".webp?v=" + (window.BUILD_VERSION || ""),
+    ROBES[char.robe].robe, HAIRS[char.hair], false,
+    hairBand[0], hairBand[1], 6);
+}
+function mxTestLoadDownPoseImages(wt) {
+  wt = wt || (char ? currentWeaponType(char) : null);
+  if (!MXTEST_RAISE_WEAPONS[wt]) return;
+  ["down", "revive"].forEach(function (kind) {
+    MXTEST_MEDITATE_DIRS.forEach(function (dir) {
+      mxTestDownPoseSprite(kind, wt, dir);
+    });
+  });
+}
+// 當前應顯示邊款人物圖：倒下等待＝down；流程序列 phase 可帶
+// pose（定款）或 poseSeq（復活金焰：頭段 down→中段半跪→
+// 尾段企姿）。開關關／唔喺測試空間一律 null 行舊版。
+function mxTestDownPoseKind() {
+  if (!mxTestDownPoseOn()) return null;
+  if (mxTest.active) {
+    if (mxTest.auditDown && !mxTest.auditSeq) return "down";
+    if (!mxTest.auditSeq) return null;
+    var st = mxTestAuditSeqState();
+    return (st && !st.done && st.pose) || null;
+  }
+  if (mxMatFlow.down && !mxMatFlow.seq) return "down";
+  if (!mxMatFlow.seq) return null;
+  var fst = mxMatSeqState();
+  return (fst && !fst.done && fst.pose) || null;
+}
+function mxTestDownPoseReady(kind) {
+  if (!mxTestDownPoseOn()) return false;
+  kind = kind || mxTestDownPoseKind();
+  if (!kind || !char) return false;
+  return !!mxTestDownPoseSprite(kind, currentWeaponType(char),
+    mxTestMeditateDir(player.facing));
+}
+// fx3-173 單張預載：同盤腿圖一樣用 heroSpriteFrom 換色 cache
+function mxTestLoadDownPoseOne(item) {
+  return new Promise(function (resolve) {
+    var key = item.poseKey;
+    var cache = (typeof _heroSpriteCache !== "undefined")
+      ? _heroSpriteCache : {};
+    var entry = cache[key];
+    if (entry && entry.ready) { resolve("loaded"); return; }
+    if (entry && !entry.ready && entry.retryAt > 0)
+      delete cache[key];
+    item._poseStarted = !cache[key];
+    mxTestDownPoseSprite(item.kind, item.wt, item.dir);
+    var waited = 0;
+    var iv = setInterval(function () {
+      waited += 40;
+      if (item._cancelled) {
+        clearInterval(iv); resolve("cancelled"); return;
+      }
+      var e = cache[key];
+      if (e && e.ready) {
+        clearInterval(iv); resolve("loaded"); return;
+      }
+      if ((e && e.retryAt > 0) || !e || waited >= 30000) {
+        clearInterval(iv); resolve("error");
+      }
+    }, 40);
+  });
+}
+mxTestPreloadSource(function () {
+  var out = [];
+  if (!char) return out;
+  var dirName = { front: "正面", right: "右向", back: "背面",
+    left: "左向" };
+  ["down", "revive"].forEach(function (kind) {
+    Object.keys(MXTEST_RAISE_WEAPONS).forEach(function (wt) {
+      MXTEST_MEDITATE_DIRS.forEach(function (dir) {
+        var item = {
+          key: kind + "pose:" + wt + ":" + dir,
+          cat: "人物倒下復活", catOrder: 10,
+          seq: mxTestPreloadSeq++,
+          name: MXTEST_RAISE_WEAPONS[wt] +
+            (kind === "down" ? "倒下" : "半跪復活") + dirName[dir],
+          kind: kind, wt: wt, dir: dir,
+          poseKey: mxTestDownPoseKey(kind, wt, dir),
+          isLoaded: function () {
+            var e = (typeof _heroSpriteCache !== "undefined")
+              ? _heroSpriteCache[item.poseKey] : null;
+            return !!(e && e.ready);
+          },
+          isLoading: function () {
+            var e = (typeof _heroSpriteCache !== "undefined")
+              ? _heroSpriteCache[item.poseKey] : null;
+            return !!(e && !e.ready && !(e.retryAt > 0));
+          },
+          load: function () {
+            return mxTestLoadDownPoseOne(item);
+          },
+          abort: function () {
+            item._cancelled = true;
+            if (!item._poseStarted) return;
+            var cache = (typeof _heroSpriteCache !== "undefined")
+              ? _heroSpriteCache : {};
+            var e = cache[item.poseKey];
+            if (e && !e.ready) {
+              if (e.img) {
+                e.img.onload = null; e.img.onerror = null;
+                try { e.img.src = ""; } catch (err) {}
+              }
+              delete cache[item.poseKey];
+            }
+          }
+        };
+        out.push(item);
+      });
+    });
+  });
+  return out;
+});
+// 倒下／半跪圖繪製：同行走／盤腿圖同高 96，底錨 y=712 對
+// 企姿腳底 711 唔跳位；跟當前武器＋facing 即時揀圖（倒下中
+// 切武器／推方向即換）。未載入好回 false 行灰化企姿後備。
+function mxTestDrawDownPose(x, y, facing) {
+  var kind = mxTestDownPoseKind();
+  if (!kind || !char) return false;
+  var wt = currentWeaponType(char);
+  var dir = mxTestMeditateDir(facing);
+  var cv = mxTestDownPoseSprite(kind, wt, dir);
+  if (!cv || cv.width < 2 || cv.height < 2) return false;
+  var h = 96, w = h * cv.width / cv.height;
+  mxTest.downPoseLast = { kind: kind, wt: wt, dir: dir,
+    robe: char.robe, hair: char.hair, x: x, y: y, w: w, h: h,
+    baseY: y - h + 4 + h * 712 / 736 };
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "rgba(50,40,20,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(x, y + 3, kind === "down" ? 38 : 24,
+    kind === "down" ? 8 : 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.drawImage(cv, x - w / 2, y - h + 4, w, h);
+  ctx.restore();
+  return true;
+}
 // ---- fx3-171 分層人物試點（華清套 paperdoll）----
 // 試點包 108 格（刀槍弓×四方向×企1走4攻3坐1）470 張不重複
 // 圖層＋61 張染色遮罩，唔原封入包：圖層裁邊＋半縮打包兩張
@@ -2092,7 +2445,7 @@ function mxTestDrawMeditatePose(x, y, facing) {
 // 切換唔掂 phase／raiseAnim／sitting，行走出招打坐唔中斷
 // 唔重置幀序唔跳位。只入測試空間，正式照舊；劍拳暗器未入
 // 試點，切過去自動藍袍舊圖顯示唔空白。唔批量其他裝備。
-var MXTEST_PD_MANIFEST = {"scale":0.5,"atlases":["paperdoll-atlas-0.webp","paperdoll-atlas-1.webp"],"masks":["paperdoll-mask-0.webp"],"frames":{"blade":{"idle/front/1":[["skin",1,120,758,53,62,188,52,-1,0,0],["hair",1,1190,758,54,50,187,21,-1,0,0],["shoeRight",1,375,467,52,72,166,284,-1,0,0],["shoeLeft",1,429,467,44,72,216,285,-1,0,0],["armor",0,354,1323,135,200,148,89,0,212,1054],["handFar",1,954,758,27,52,256,190,-1,0,0],["weapon",1,1038,206,67,89,118,192,-1,0,0],["handNear",1,0,824,28,42,152,184,-1,0,0],["headwear",1,622,898,20,13,192,30,-1,0,0]],"walk/front/1":[["skin",1,1968,304,60,77,184,19,-1,0,0],["shoeLeft",1,441,542,71,70,184,287,-1,0,0],["armor",0,1265,810,131,255,152,94,0,174,796],["handFar",1,173,0,26,100,264,140,-1,0,0],["weapon",1,1310,0,169,99,26,160,-1,0,0],["handNear",1,201,0,26,100,144,140,-1,0,0],["headwear",1,32,898,24,16,190,30,-1,0,0]],"walk/front/2":[["skin",1,0,388,60,77,182,19,-1,0,0],["shoeLeft",1,514,542,64,70,188,287,-1,0,0],["armor",0,169,546,135,260,151,94,0,1053,270],["handFar",1,229,0,28,100,264,140,-1,0,0],["weapon",1,1481,0,169,99,24,162,-1,0,0],["handNear",1,259,0,30,100,140,140,-1,0,0],["headwear",1,58,898,18,16,188,30,-1,0,0]],"walk/front/3":[["skin",1,62,388,60,77,184,19,-1,0,0],["shoeLeft",1,580,542,68,70,182,287,-1,0,0],["armor",0,165,1069,136,246,148,94,0,1030,796],["handFar",1,291,0,28,100,264,140,-1,0,0],["weapon",1,1652,0,169,99,24,164,-1,0,0],["handNear",1,321,0,28,100,142,140,-1,0,0],["headwear",1,78,898,18,16,190,30,-1,0,0]],"walk/front/4":[["skin",1,124,388,60,77,184,19,-1,0,0],["shoeLeft",1,650,542,62,70,188,287,-1,0,0],["armor",0,306,546,144,260,140,94,0,1190,270],["handFar",1,351,0,30,100,264,140,-1,0,0],["weapon",1,1823,0,169,99,24,160,-1,0,0],["handNear",1,383,0,28,100,142,140,-1,0,0],["headwear",1,98,898,24,16,190,30,-1,0,0]],"attack/front/1":[["skin",1,1845,206,137,82,128,19,-1,0,0],["shoeLeft",1,714,542,98,70,176,288,-1,0,0],["armor",0,1698,810,154,252,134,100,0,607,796],["handFar",1,1710,105,29,98,270,146,-1,0,0],["weaponNear",1,1133,206,88,87,126,20,-1,0,0],["handNear",0,1538,1323,58,183,120,60,-1,0,0],["headwear",1,446,898,22,14,200,29,-1,0,0]],"attack/front/2":[["skin",1,0,304,79,82,190,19,-1,0,0],["shoeLeft",1,1495,615,98,69,180,288,-1,0,0],["armor",0,1549,810,147,253,151,99,0,458,796],["handFar",1,1741,105,32,98,274,146,-1,0,0],["weaponNear",0,566,1848,98,121,104,132,-1,0,0],["handNear",0,510,1848,54,122,173,122,-1,0,0],["headwear",1,644,898,24,13,202,29,-1,0,0]],"attack/front/3":[["skin",1,1439,304,54,78,200,19,-1,0,0],["shoeLeft",1,1884,467,96,71,182,286,-1,0,0],["armor",0,0,810,134,257,160,95,0,850,534],["handFar",1,1994,0,32,99,272,143,-1,0,0],["weaponNear",0,1955,1848,73,103,111,192,-1,0,0],["handNear",0,1820,1848,53,104,149,143,-1,0,0],["headwear",1,255,898,24,15,200,29,-1,0,0]],"meditate/front/1":[["skin",1,475,467,52,72,192,158,-1,0,0],["shoeLeft",1,425,824,136,36,156,322,-1,0,0],["armor",0,206,1848,164,128,135,228,0,954,1054],["weapon",1,1444,824,190,28,122,328,-1,0,0],["handNear",1,1246,758,147,48,146,278,-1,0,0],["headwear",1,401,824,22,37,192,166,-1,0,0]],"idle/right/1":[["skin",1,529,467,72,72,182,22,-1,0,0],["shoeLeft",1,603,467,65,72,190,286,-1,0,0],["armor",0,1868,1069,102,202,166,92,0,0,1054],["weapon",1,0,105,169,99,84,181,-1,0,0],["handNear",1,755,304,66,80,184,167,-1,0,0],["headwear",1,124,898,22,16,183,34,-1,0,0]],"walk/right/1":[["skin",1,186,388,73,77,173,19,-1,0,0],["shoeLeft",1,814,542,182,70,125,287,-1,0,0],["armor",0,452,546,176,260,128,94,0,1336,270],["handFar",1,774,758,13,55,264,185,-1,0,0],["weapon",1,171,105,169,99,26,172,-1,0,0],["handNear",1,1332,206,28,84,142,156,-1,0,0],["headwear",1,148,898,14,16,180,32,-1,0,0]],"walk/right/2":[["skin",1,850,388,74,75,164,19,-1,0,0],["shoeLeft",1,998,542,94,70,170,286,-1,0,0],["armor",0,398,280,148,262,140,92,0,1372,0],["handFar",1,1453,758,28,46,264,195,-1,0,0],["weapon",1,342,105,169,99,28,165,-1,0,0],["handNear",1,757,206,24,92,146,150,-1,0,0],["headwear",1,281,898,13,15,170,32,-1,0,0]],"walk/right/3":[["skin",1,926,388,74,75,172,19,-1,0,0],["shoeLeft",1,1094,542,184,70,124,286,-1,0,0],["armor",0,548,280,174,262,130,92,0,1522,0],["handFar",1,1362,206,33,84,264,157,-1,0,0],["weapon",1,513,105,169,99,31,172,-1,0,0],["handNear",1,1397,206,16,84,155,157,-1,0,0],["headwear",1,296,898,13,15,180,32,-1,0,0]],"walk/right/4":[["skin",1,546,388,58,76,189,18,-1,0,0],["shoeLeft",1,670,467,188,72,122,286,-1,0,0],["armor",0,1327,0,186,264,124,92,0,287,0],["handFar",1,30,824,32,42,264,162,-1,0,0],["weapon",1,684,105,169,99,25,164,-1,0,0],["handNear",1,1775,105,27,97,143,144,-1,0,0],["headwear",1,1931,868,22,23,184,25,-1,0,0]],"attack/right/1":[["skin",1,636,687,118,66,144,26,-1,0,0],["shoeLeft",1,0,542,77,71,197,286,-1,0,0],["armor",0,724,280,142,262,144,90,0,1698,0],["handFar",1,44,758,13,63,272,178,-1,0,0],["weaponNear",1,1554,687,84,64,132,19,-1,0,0],["handNear",1,617,758,39,56,134,46,-1,0,0],["headwear",1,735,898,20,12,197,40,-1,0,0]],"attack/right/2":[["skin",1,1495,304,58,78,150,19,-1,0,0],["shoeLeft",1,1280,542,73,70,147,286,-1,0,0],["armor",0,136,810,126,257,128,95,0,986,534],["handFar",1,357,824,42,38,226,122,-1,0,0],["weaponNear",1,1002,388,138,75,242,130,-1,0,0],["handNear",1,1272,824,35,32,252,136,-1,0,0],["headwear",1,756,687,40,66,143,31,-1,0,0]],"attack/right/3":[["skin",1,972,206,64,90,190,19,-1,0,0],["shoeLeft",1,562,687,72,67,191,290,-1,0,0],["armor",0,303,1069,100,244,174,108,0,1168,796],["handFar",1,1555,304,54,78,215,168,-1,0,0],["weaponNear",1,523,206,72,94,159,204,-1,0,0],["handNear",1,606,388,42,76,186,166,-1,0,0],["headwear",1,795,898,13,11,188,33,-1,0,0]],"meditate/right/1":[["skin",1,59,758,59,63,172,158,-1,0,0],["shoeLeft",1,1309,824,70,32,214,322,-1,0,0],["armor",0,1162,1698,152,138,140,218,0,635,1054],["weapon",1,1636,824,190,28,159,328,-1,0,0],["handNear",1,1483,758,38,46,228,276,-1,0,0],["headwear",1,311,898,22,15,174,167,-1,0,0]],"idle/back/1":[["skin",1,1640,687,58,64,188,22,-1,0,0],["weaponFar",1,855,105,169,99,34,168,-1,0,0],["shoeLeft",1,0,467,96,73,168,284,-1,0,0],["armor",0,1616,1069,134,206,150,85,0,1857,796],["handNear",1,823,304,142,80,146,154,-1,0,0],["headwear",1,470,898,18,14,227,35,-1,0,0]],"walk/back/1":[["skin",1,261,388,68,77,182,19,-1,0,0],["weaponFar",1,1026,105,169,99,143,150,-1,0,0],["shoeLeft",1,1355,542,66,70,186,287,-1,0,0],["armor",0,862,1069,128,235,152,94,0,1727,796],["handFar",1,413,0,28,100,264,140,-1,0,0],["handNear",1,443,0,28,100,142,140,-1,0,0],["headwear",1,1997,868,14,18,226,27,-1,0,0]],"walk/back/2":[["skin",1,1142,388,58,75,188,19,-1,0,0],["weaponFar",1,1197,105,169,99,142,157,-1,0,0],["shoeLeft",1,1423,542,71,70,184,286,-1,0,0],["armor",0,868,280,134,262,150,92,0,1842,0],["handFar",1,473,0,28,100,264,142,-1,0,0],["handNear",1,503,0,28,100,142,142,-1,0,0],["headwear",1,2013,868,13,18,226,28,-1,0,0]],"walk/back/3":[["skin",1,331,388,66,77,184,19,-1,0,0],["weaponFar",1,1368,105,169,99,142,154,-1,0,0],["shoeLeft",1,1496,542,76,70,179,287,-1,0,0],["armor",0,264,810,131,257,152,94,0,1114,534],["handFar",1,533,0,28,100,264,140,-1,0,0],["handNear",1,563,0,28,100,142,140,-1,0,0],["headwear",1,2028,868,11,18,228,27,-1,0,0]],"walk/back/4":[["skin",1,1202,388,49,75,197,18,-1,0,0],["weaponFar",1,1539,105,169,99,139,140,-1,0,0],["shoeLeft",1,79,542,86,71,176,286,-1,0,0],["armor",0,1515,0,123,264,158,92,0,475,0],["handFar",1,150,0,21,101,264,140,-1,0,0],["handNear",1,1245,206,21,86,149,143,-1,0,0],["headwear",1,1955,868,20,22,232,25,-1,0,0]],"attack/back/1":[["skin",1,783,206,130,92,166,20,-1,0,0],["shoeLeft",1,798,687,96,66,162,292,-1,0,0],["armor",0,586,1069,146,242,150,110,0,1451,796],["handFar",0,1316,1698,35,138,254,110,-1,0,0],["weaponNear",1,1415,206,84,84,221,19,-1,0,0],["handNear",0,1278,1323,158,187,142,60,-1,0,0],["headwear",1,810,898,18,10,214,34,-1,0,0]],"attack/back/2":[["skin",1,1611,304,127,78,163,19,-1,0,0],["shoeLeft",1,1595,615,268,69,48,288,-1,0,0],["armor",0,554,810,277,256,50,95,0,1404,534],["handFar",0,680,1698,82,146,247,95,-1,0,0],["weaponNear",1,983,758,132,52,286,64,-1,0,0],["handNear",0,629,1527,264,148,56,93,-1,0,0],["headwear",1,1977,868,18,20,212,30,-1,0,0]],"attack/back/3":[["skin",1,597,206,94,94,164,19,-1,0,0],["shoeLeft",1,896,687,90,66,166,292,-1,0,0],["armor",0,734,1069,126,240,148,112,0,1599,796],["handFar",1,915,206,55,92,232,158,-1,0,0],["weaponNear",1,1700,687,47,64,271,211,-1,0,0],["handNear",1,988,687,144,66,143,158,-1,0,0],["headwear",1,1720,388,52,74,181,29,-1,0,0]],"meditate/back/1":[["skin",1,1749,687,50,64,192,158,-1,0,0],["weaponFar",1,1828,824,190,28,122,328,-1,0,0],["shoeLeft",1,851,898,2,2,0,0,-1,0,0],["armor",0,1473,1698,163,137,134,220,0,789,1054],["handNear",1,1523,758,163,46,136,284,-1,0,0],["headwear",1,490,898,15,14,226,167,-1,0,0]],"idle/left/1":[["skin",1,1801,687,73,64,182,22,-1,0,0],["shoeLeft",1,1194,304,66,79,176,278,-1,0,0],["armor",0,0,1323,106,202,164,85,0,104,1054],["weapon",0,666,1848,162,112,88,114,-1,0,0],["handNear",1,967,304,65,80,182,160,-1,0,0],["headwear",1,507,898,21,14,233,36,-1,0,0]],"walk/left/1":[["skin",1,1253,388,72,75,181,19,-1,0,0],["shoeLeft",1,1574,542,172,70,130,286,-1,0,0],["armor",0,1004,280,163,262,134,92,0,0,270],["handFar",1,1223,206,20,87,264,154,-1,0,0],["weapon",0,830,1848,162,112,34,110,-1,0,0],["handNear",1,650,388,24,76,146,166,-1,0,0],["headwear",1,405,758,40,58,208,32,-1,0,0]],"walk/left/2":[["skin",1,1327,388,74,75,180,19,-1,0,0],["shoeLeft",1,1748,542,89,70,170,286,-1,0,0],["armor",0,1169,280,130,262,147,92,0,165,270],["handFar",1,1531,687,21,65,264,154,-1,0,0],["weapon",0,994,1848,162,112,36,124,-1,0,0],["handNear",1,676,388,24,76,147,166,-1,0,0],["headwear",1,447,758,40,58,206,32,-1,0,0]],"walk/left/3":[["skin",1,1403,388,74,75,186,19,-1,0,0],["shoeLeft",1,1839,542,182,70,126,286,-1,0,0],["armor",0,1301,280,174,262,130,92,0,297,270],["handFar",1,1034,304,20,80,264,162,-1,0,0],["weapon",0,1158,1848,162,112,37,110,-1,0,0],["handNear",1,702,388,20,76,150,166,-1,0,0],["headwear",1,489,758,44,58,208,32,-1,0,0]],"walk/left/4":[["skin",1,399,388,73,77,184,19,-1,0,0],["shoeLeft",1,0,615,100,70,162,287,-1,0,0],["armor",0,1477,280,139,262,146,94,0,473,270],["handFar",1,1107,206,24,88,264,152,-1,0,0],["weapon",0,1322,1848,162,112,36,128,-1,0,0],["handNear",1,122,687,24,68,146,172,-1,0,0],["headwear",1,0,898,13,18,237,32,-1,0,0]],"attack/left/1":[["skin",1,81,304,112,82,144,19,-1,0,0],["shoeLeft",1,1865,615,75,69,187,288,-1,0,0],["armor",0,833,810,126,256,162,98,0,1683,534],["handFar",1,1429,824,13,29,264,214,-1,0,0],["weaponNear",1,860,467,78,72,144,29,-1,0,0],["handNear",1,821,758,48,53,145,68,-1,0,0],["headwear",1,670,898,20,13,242,31,-1,0,0]],"attack/left/2":[["skin",1,1501,206,75,84,207,19,-1,0,0],["shoeLeft",1,1942,615,75,69,210,288,-1,0,0],["armor",0,1398,810,149,254,164,100,0,307,796],["weaponNear",1,388,206,133,95,42,122,-1,0,0],["handNear",1,1688,758,64,46,128,118,-1,0,0],["headwear",1,148,687,48,68,238,31,-1,0,0]],"attack/left/3":[["skin",1,1268,206,62,85,200,19,-1,0,0],["shoeLeft",1,0,687,72,69,197,288,-1,0,0],["armor",0,1854,810,100,252,190,102,0,763,796],["handFar",1,724,388,62,76,219,168,-1,0,0],["weaponNear",1,693,206,62,93,136,208,-1,0,0],["handNear",1,98,467,57,73,164,160,-1,0,0],["headwear",1,871,758,33,53,234,31,-1,0,0]],"meditate/left/1":[["skin",1,343,758,60,60,199,158,-1,0,0],["shoeLeft",1,1199,824,71,35,140,319,-1,0,0],["armor",0,944,1698,154,141,140,216,0,479,1054],["weapon",1,0,868,190,28,84,328,-1,0,0],["handNear",1,1754,758,38,46,172,275,-1,0,0],["headwear",1,1381,824,46,32,213,170,-1,0,0]]},"spear":{"idle/front/1":[["skin",1,788,388,60,76,186,22,-1,0,0],["shoeLeft",1,102,615,99,70,166,287,-1,0,0],["armor",0,491,1323,128,200,152,97,0,349,1054],["weapon",0,0,0,50,278,152,50,-1,0,0],["handNear",1,1056,304,136,80,148,167,-1,0,0],["headwear",1,335,898,27,15,186,34,-1,0,0]],"walk/front/1":[["skin",1,1968,304,60,77,184,19,-1,0,0],["shoeLeft",1,441,542,71,70,184,287,-1,0,0],["armor",0,1265,810,131,255,152,94,0,174,796],["handFar",1,173,0,26,100,264,140,-1,0,0],["weapon",0,52,0,50,278,134,30,-1,0,0],["handNear",1,201,0,26,100,144,140,-1,0,0],["headwear",1,32,898,24,16,190,30,-1,0,0]],"walk/front/2":[["skin",1,0,388,60,77,182,19,-1,0,0],["shoeLeft",1,514,542,64,70,188,287,-1,0,0],["armor",0,169,546,135,260,151,94,0,1053,270],["handFar",1,229,0,28,100,264,140,-1,0,0],["weapon",0,104,0,50,278,133,32,-1,0,0],["handNear",1,259,0,30,100,140,140,-1,0,0],["headwear",1,58,898,18,16,188,30,-1,0,0]],"walk/front/3":[["skin",1,62,388,60,77,184,19,-1,0,0],["shoeLeft",1,580,542,68,70,182,287,-1,0,0],["armor",0,165,1069,136,246,148,94,0,1030,796],["handFar",1,291,0,28,100,264,140,-1,0,0],["weapon",0,156,0,50,278,134,34,-1,0,0],["handNear",1,321,0,28,100,142,140,-1,0,0],["headwear",1,78,898,18,16,190,30,-1,0,0]],"walk/front/4":[["skin",1,124,388,60,77,184,19,-1,0,0],["shoeLeft",1,650,542,62,70,188,287,-1,0,0],["armor",0,306,546,144,260,140,94,0,1190,270],["handFar",1,351,0,30,100,264,140,-1,0,0],["weapon",0,208,0,50,278,134,30,-1,0,0],["handNear",1,383,0,28,100,142,140,-1,0,0],["headwear",1,98,898,24,16,190,30,-1,0,0]],"attack/front/1":[["skin",1,1578,206,118,84,136,18,-1,0,0],["shoeLeft",1,198,687,98,68,178,288,-1,0,0],["armor",0,0,1069,163,252,136,100,0,865,796],["handFar",0,1486,1848,80,112,237,132,-1,0,0],["weaponNear",0,621,1323,234,200,92,20,-1,0,0],["handNear",0,1641,1323,44,176,136,68,-1,0,0],["headwear",1,530,898,25,14,200,30,-1,0,0]],"attack/front/2":[["skin",1,445,304,74,81,178,18,-1,0,0],["shoeLeft",1,203,615,98,70,170,287,-1,0,0],["armor",0,961,810,128,256,154,98,0,1811,534],["handFar",0,764,1698,64,146,210,98,-1,0,0],["weaponNear",1,593,0,39,100,200,105,-1,0,0],["handNear",0,884,1698,58,142,163,102,-1,0,0],["headwear",1,557,898,25,14,190,30,-1,0,0]],"attack/front/3":[["skin",1,1262,304,55,79,182,18,-1,0,0],["shoeLeft",1,303,615,96,70,166,286,-1,0,0],["armor",0,1449,546,126,258,150,96,0,316,534],["handFar",0,1875,1848,78,104,232,138,-1,0,0],["weaponNear",1,634,0,287,100,78,134,-1,0,0],["handNear",1,923,0,84,100,114,143,-1,0,0],["headwear",1,364,898,28,15,182,30,-1,0,0]],"meditate/front/1":[["skin",1,475,467,52,72,192,158,-1,0,0],["shoeLeft",1,425,824,136,36,156,322,-1,0,0],["armor",0,206,1848,164,128,135,228,0,954,1054],["weapon",1,500,868,280,26,77,330,-1,0,0],["handNear",1,1246,758,147,48,146,278,-1,0,0],["headwear",1,401,824,22,37,192,166,-1,0,0]],"idle/right/1":[["skin",1,529,467,72,72,182,22,-1,0,0],["shoeLeft",1,603,467,65,72,190,286,-1,0,0],["armor",0,1868,1069,102,202,166,92,0,0,1054],["weapon",0,260,0,50,278,193,50,-1,0,0],["handNear",1,755,304,66,80,184,167,-1,0,0],["headwear",1,124,898,22,16,183,34,-1,0,0]],"walk/right/1":[["skin",1,186,388,73,77,173,19,-1,0,0],["shoeLeft",1,814,542,182,70,125,287,-1,0,0],["armor",0,452,546,176,260,128,94,0,1336,270],["handFar",1,774,758,13,55,264,185,-1,0,0],["weapon",0,312,0,50,278,135,42,-1,0,0],["handNear",1,1332,206,28,84,142,156,-1,0,0],["headwear",1,148,898,14,16,180,32,-1,0,0]],"walk/right/2":[["skin",1,850,388,74,75,164,19,-1,0,0],["shoeLeft",1,998,542,94,70,170,286,-1,0,0],["armor",0,398,280,148,262,140,92,0,1372,0],["handFar",1,1453,758,28,46,264,195,-1,0,0],["weapon",0,364,0,50,278,136,34,-1,0,0],["handNear",1,757,206,24,92,146,150,-1,0,0],["headwear",1,281,898,13,15,170,32,-1,0,0]],"walk/right/3":[["skin",1,926,388,74,75,172,19,-1,0,0],["shoeLeft",1,1094,542,184,70,124,286,-1,0,0],["armor",0,548,280,174,262,130,92,0,1522,0],["handFar",1,1362,206,33,84,264,157,-1,0,0],["weapon",0,416,0,50,278,140,42,-1,0,0],["handNear",1,1397,206,16,84,155,157,-1,0,0],["headwear",1,296,898,13,15,180,32,-1,0,0]],"walk/right/4":[["skin",1,546,388,58,76,189,18,-1,0,0],["shoeLeft",1,670,467,188,72,122,286,-1,0,0],["armor",0,1327,0,186,264,124,92,0,287,0],["handFar",1,30,824,32,42,264,162,-1,0,0],["weapon",0,468,0,50,278,134,33,-1,0,0],["handNear",1,1775,105,27,97,143,144,-1,0,0],["headwear",1,1931,868,22,23,184,25,-1,0,0]],"attack/right/1":[["skin",1,157,467,128,73,130,25,-1,0,0],["shoeLeft",1,401,615,77,70,188,288,-1,0,0],["armor",0,397,810,155,257,130,96,0,1247,534],["handFar",1,1009,0,64,100,252,142,-1,0,0],["weaponNear",0,1281,1069,248,213,91,18,-1,0,0],["handNear",1,1794,758,40,44,130,64,-1,0,0],["headwear",1,584,898,18,14,192,38,-1,0,0]],"attack/right/2":[["skin",1,1740,304,79,78,140,18,-1,0,0],["shoeLeft",1,480,615,79,70,152,287,-1,0,0],["armor",0,630,546,178,260,104,94,0,1514,270],["handFar",0,0,1848,72,130,235,112,-1,0,0],["weaponNear",1,192,868,306,28,92,113,-1,0,0],["handNear",0,1100,1698,60,140,125,102,-1,0,0],["headwear",1,164,898,21,16,150,32,-1,0,0]],"attack/right/3":[["skin",1,1821,304,70,78,140,18,-1,0,0],["shoeLeft",1,561,615,74,70,151,288,-1,0,0],["armor",0,1577,546,124,258,121,94,0,444,534],["handFar",0,1568,1848,100,110,178,131,-1,0,0],["weaponNear",1,0,206,259,96,126,98,-1,0,0],["handNear",1,175,758,60,62,121,142,-1,0,0],["headwear",1,658,758,38,56,141,34,-1,0,0]],"meditate/right/1":[["skin",1,59,758,59,63,172,158,-1,0,0],["shoeLeft",1,1309,824,70,32,214,322,-1,0,0],["armor",0,1162,1698,152,138,140,218,0,635,1054],["weapon",1,782,868,280,26,114,330,-1,0,0],["handNear",1,1483,758,38,46,228,276,-1,0,0],["headwear",1,311,898,22,15,174,167,-1,0,0]],"idle/back/1":[["skin",1,1640,687,58,64,188,22,-1,0,0],["weaponFar",0,520,0,50,278,144,38,-1,0,0],["shoeLeft",1,0,467,96,73,168,284,-1,0,0],["armor",0,1616,1069,134,206,150,85,0,1857,796],["handNear",1,823,304,142,80,146,154,-1,0,0],["headwear",1,470,898,18,14,227,35,-1,0,0]],"walk/back/1":[["skin",1,261,388,68,77,182,19,-1,0,0],["weaponFar",0,572,0,50,278,252,20,-1,0,0],["shoeLeft",1,1355,542,66,70,186,287,-1,0,0],["armor",0,862,1069,128,235,152,94,0,1727,796],["handFar",1,413,0,28,100,264,140,-1,0,0],["handNear",1,443,0,28,100,142,140,-1,0,0],["headwear",1,1997,868,14,18,226,27,-1,0,0]],"walk/back/2":[["skin",1,1142,388,58,75,188,19,-1,0,0],["weaponFar",0,624,0,50,278,252,26,-1,0,0],["shoeLeft",1,1423,542,71,70,184,286,-1,0,0],["armor",0,868,280,134,262,150,92,0,1842,0],["handFar",1,473,0,28,100,264,142,-1,0,0],["handNear",1,503,0,28,100,142,142,-1,0,0],["headwear",1,2013,868,13,18,226,28,-1,0,0]],"walk/back/3":[["skin",1,331,388,66,77,184,19,-1,0,0],["weaponFar",0,676,0,50,278,252,23,-1,0,0],["shoeLeft",1,1496,542,76,70,179,287,-1,0,0],["armor",0,264,810,131,257,152,94,0,1114,534],["handFar",1,533,0,28,100,264,140,-1,0,0],["handNear",1,563,0,28,100,142,140,-1,0,0],["headwear",1,2028,868,11,18,228,27,-1,0,0]],"walk/back/4":[["skin",1,1202,388,49,75,197,18,-1,0,0],["weaponFar",0,728,0,50,278,248,9,-1,0,0],["shoeLeft",1,79,542,86,71,176,286,-1,0,0],["armor",0,1515,0,123,264,158,92,0,475,0],["handFar",1,150,0,21,101,264,140,-1,0,0],["handNear",1,1245,206,21,86,149,143,-1,0,0],["headwear",1,1955,868,20,22,232,25,-1,0,0]],"attack/back/1":[["skin",1,637,615,114,70,137,21,-1,0,0],["shoeLeft",1,940,467,84,72,178,285,-1,0,0],["weaponFar",1,1698,206,145,84,78,18,-1,0,0],["armor",0,1640,0,148,264,134,88,0,600,0],["handFar",1,1117,758,71,51,252,117,-1,0,0],["weaponNear",1,261,206,125,96,220,87,-1,0,0],["handNear",0,1598,1323,41,178,134,61,-1,0,0],["headwear",1,187,898,16,16,234,34,-1,0,0]],"attack/back/2":[["skin",1,1774,388,54,74,191,18,-1,0,0],["shoeLeft",1,1026,467,84,72,175,285,-1,0,0],["armor",0,142,280,122,263,156,90,0,1116,0],["handFar",0,1687,1323,46,170,224,68,-1,0,0],["weaponNear",0,372,1848,31,124,236,52,-1,0,0],["handNear",0,405,1848,103,124,162,114,-1,0,0],["headwear",1,15,898,15,18,228,30,-1,0,0]],"attack/back/3":[["skin",1,1830,388,56,74,194,18,-1,0,0],["shoeLeft",1,167,542,86,71,172,286,-1,0,0],["weaponFar",1,1395,758,56,47,162,158,-1,0,0],["armor",0,1618,280,120,262,153,90,0,614,270],["handFar",0,1670,1848,106,106,162,94,-1,0,0],["weaponNear",1,298,687,66,68,215,80,-1,0,0],["handNear",0,1353,1698,118,138,153,102,-1,0,0],["headwear",1,698,758,40,56,208,31,-1,0,0]],"meditate/back/1":[["skin",1,1749,687,50,64,192,158,-1,0,0],["weaponFar",1,1064,868,280,26,77,330,-1,0,0],["shoeLeft",1,851,898,2,2,0,0,-1,0,0],["armor",0,1473,1698,163,137,134,220,0,789,1054],["handNear",1,1523,758,163,46,136,284,-1,0,0],["headwear",1,490,898,15,14,226,167,-1,0,0]],"idle/left/1":[["skin",1,1801,687,73,64,182,22,-1,0,0],["shoeLeft",1,1194,304,66,79,176,278,-1,0,0],["armor",0,0,1323,106,202,164,85,0,104,1054],["weapon",0,780,0,50,278,190,42,-1,0,0],["handNear",1,967,304,65,80,182,160,-1,0,0],["headwear",1,507,898,21,14,233,36,-1,0,0]],"walk/left/1":[["skin",1,1253,388,72,75,181,19,-1,0,0],["shoeLeft",1,1574,542,172,70,130,286,-1,0,0],["armor",0,1004,280,163,262,134,92,0,0,270],["handFar",1,1223,206,20,87,264,154,-1,0,0],["weapon",0,832,0,50,278,136,39,-1,0,0],["handNear",1,650,388,24,76,146,166,-1,0,0],["headwear",1,405,758,40,58,208,32,-1,0,0]],"walk/left/2":[["skin",1,1327,388,74,75,180,19,-1,0,0],["shoeLeft",1,1748,542,89,70,170,286,-1,0,0],["armor",0,1169,280,130,262,147,92,0,165,270],["handFar",1,1531,687,21,65,264,154,-1,0,0],["weapon",0,884,0,50,278,138,53,-1,0,0],["handNear",1,676,388,24,76,147,166,-1,0,0],["headwear",1,447,758,40,58,206,32,-1,0,0]],"walk/left/3":[["skin",1,1403,388,74,75,186,19,-1,0,0],["shoeLeft",1,1839,542,182,70,126,286,-1,0,0],["armor",0,1301,280,174,262,130,92,0,297,270],["handFar",1,1034,304,20,80,264,162,-1,0,0],["weapon",0,936,0,50,278,138,39,-1,0,0],["handNear",1,702,388,20,76,150,166,-1,0,0],["headwear",1,489,758,44,58,208,32,-1,0,0]],"walk/left/4":[["skin",1,399,388,73,77,184,19,-1,0,0],["shoeLeft",1,0,615,100,70,162,287,-1,0,0],["armor",0,1477,280,139,262,146,94,0,473,270],["handFar",1,1107,206,24,88,264,152,-1,0,0],["weapon",0,988,0,50,278,137,57,-1,0,0],["handNear",1,122,687,24,68,146,172,-1,0,0],["headwear",1,0,898,13,18,237,32,-1,0,0]],"attack/left/1":[["skin",1,1112,467,108,72,176,18,-1,0,0],["shoeLeft",1,1222,467,70,72,165,285,-1,0,0],["armor",0,1790,0,222,264,141,88,0,750,0],["handFar",1,64,824,52,40,232,66,-1,0,0],["weaponNear",0,108,1323,244,202,86,20,-1,0,0],["handNear",1,1134,687,62,66,108,136,-1,0,0],["headwear",1,394,898,20,15,224,32,-1,0,0]],"attack/left/2":[["skin",1,1893,304,73,78,209,18,-1,0,0],["shoeLeft",1,753,615,69,70,198,288,-1,0,0],["armor",0,810,546,192,260,141,94,0,1694,270],["handFar",0,1702,1698,179,135,114,106,-1,0,0],["weaponNear",1,1628,868,301,25,43,115,-1,0,0],["handNear",0,1883,1698,126,131,141,110,-1,0,0],["headwear",1,1876,687,44,64,234,32,-1,0,0]],"attack/left/3":[["skin",1,474,388,70,77,227,18,-1,0,0],["shoeLeft",1,824,615,66,70,216,287,-1,0,0],["armor",0,1004,546,127,260,183,94,0,1888,270],["handFar",1,0,0,148,103,160,138,-1,0,0],["weaponNear",1,195,304,248,82,56,112,-1,0,0],["handNear",1,366,687,124,68,152,134,-1,0,0],["headwear",1,1922,687,43,64,252,32,-1,0,0]],"meditate/left/1":[["skin",1,343,758,60,60,199,158,-1,0,0],["shoeLeft",1,1199,824,71,35,140,319,-1,0,0],["armor",0,944,1698,154,141,140,216,0,479,1054],["weapon",1,1346,868,280,26,40,330,-1,0,0],["handNear",1,1754,758,38,46,172,275,-1,0,0],["headwear",1,1381,824,46,32,213,170,-1,0,0]]},"bow":{"idle/front/1":[["skin",1,788,388,60,76,186,22,-1,0,0],["shoeLeft",1,102,615,99,70,166,287,-1,0,0],["armor",0,491,1323,128,200,152,97,0,349,1054],["weapon",0,895,1527,76,148,148,137,-1,0,0],["handNear",1,1056,304,136,80,148,167,-1,0,0],["headwear",1,335,898,27,15,186,34,-1,0,0]],"walk/front/1":[["skin",1,1968,304,60,77,184,19,-1,0,0],["shoeLeft",1,441,542,71,70,184,287,-1,0,0],["armor",0,1265,810,131,255,152,94,0,174,796],["handFar",1,173,0,26,100,264,140,-1,0,0],["weapon",0,973,1527,76,148,130,116,-1,0,0],["handNear",1,201,0,26,100,144,140,-1,0,0],["headwear",1,32,898,24,16,190,30,-1,0,0]],"walk/front/2":[["skin",1,0,388,60,77,182,19,-1,0,0],["shoeLeft",1,514,542,64,70,188,287,-1,0,0],["armor",0,169,546,135,260,151,94,0,1053,270],["handFar",1,229,0,28,100,264,140,-1,0,0],["weapon",0,1051,1527,76,148,128,119,-1,0,0],["handNear",1,259,0,30,100,140,140,-1,0,0],["headwear",1,58,898,18,16,188,30,-1,0,0]],"walk/front/3":[["skin",1,62,388,60,77,184,19,-1,0,0],["shoeLeft",1,580,542,68,70,182,287,-1,0,0],["armor",0,165,1069,136,246,148,94,0,1030,796],["handFar",1,291,0,28,100,264,140,-1,0,0],["weapon",0,1129,1527,76,148,129,121,-1,0,0],["handNear",1,321,0,28,100,142,140,-1,0,0],["headwear",1,78,898,18,16,190,30,-1,0,0]],"walk/front/4":[["skin",1,124,388,60,77,184,19,-1,0,0],["shoeLeft",1,650,542,62,70,188,287,-1,0,0],["armor",0,306,546,144,260,140,94,0,1190,270],["handFar",1,351,0,30,100,264,140,-1,0,0],["weapon",0,1207,1527,76,148,129,117,-1,0,0],["handNear",1,383,0,28,100,142,140,-1,0,0],["headwear",1,98,898,24,16,190,30,-1,0,0]],"attack/front/1":[["skin",1,1319,304,58,79,203,20,-1,0,0],["shoeLeft",1,892,615,88,70,177,287,-1,0,0],["armor",0,1703,546,130,258,161,96,0,570,534],["handFar",0,416,1527,69,152,218,90,-1,0,0],["weaponNear",0,1531,1069,83,210,141,18,-1,0,0],["handNear",1,906,758,46,53,158,101,-1,0,0]],"attack/front/2":[["skin",1,521,304,232,81,124,33,-1,0,0],["shoeLeft",1,1198,687,162,66,124,291,-1,0,0],["armor",0,405,1069,179,244,124,112,0,1270,796],["handFar",0,228,1527,120,156,184,93,-1,0,0],["weaponNear",0,1139,1069,140,216,202,18,-1,0,0],["handNear",0,1285,1527,189,148,144,102,-1,0,0],["headwear",1,74,687,46,69,148,38,-1,0,0]],"attack/front/3":[["skin",1,1379,304,58,79,192,18,-1,0,0],["shoeLeft",1,982,615,88,70,180,286,-1,0,0],["armor",0,1133,546,166,260,128,96,0,0,534],["handFar",1,1075,0,54,100,244,143,-1,0,0],["weaponNear",0,992,1069,93,228,124,68,-1,0,0],["handNear",1,1131,0,60,100,142,143,-1,0,0],["headwear",1,416,898,28,15,192,28,-1,0,0]],"meditate/front/1":[["skin",1,475,467,52,72,192,158,-1,0,0],["shoeLeft",1,425,824,136,36,156,322,-1,0,0],["armor",0,206,1848,164,128,135,228,0,954,1054],["weapon",1,563,824,157,36,138,320,-1,0,0],["handNear",1,1246,758,147,48,146,278,-1,0,0],["headwear",1,401,824,22,37,192,166,-1,0,0]],"idle/right/1":[["skin",1,529,467,72,72,182,22,-1,0,0],["shoeLeft",1,603,467,65,72,190,286,-1,0,0],["armor",0,1868,1069,102,202,166,92,0,0,1054],["weapon",0,1476,1527,76,148,188,138,-1,0,0],["handNear",1,755,304,66,80,184,167,-1,0,0],["headwear",1,124,898,22,16,183,34,-1,0,0]],"walk/right/1":[["skin",1,186,388,73,77,173,19,-1,0,0],["shoeLeft",1,814,542,182,70,125,287,-1,0,0],["armor",0,452,546,176,260,128,94,0,1336,270],["handFar",1,774,758,13,55,264,185,-1,0,0],["weapon",0,1554,1527,76,148,130,129,-1,0,0],["handNear",1,1332,206,28,84,142,156,-1,0,0],["headwear",1,148,898,14,16,180,32,-1,0,0]],"walk/right/2":[["skin",1,850,388,74,75,164,19,-1,0,0],["shoeLeft",1,998,542,94,70,170,286,-1,0,0],["armor",0,398,280,148,262,140,92,0,1372,0],["handFar",1,1453,758,28,46,264,195,-1,0,0],["weapon",0,1632,1527,76,148,132,122,-1,0,0],["handNear",1,757,206,24,92,146,150,-1,0,0],["headwear",1,281,898,13,15,170,32,-1,0,0]],"walk/right/3":[["skin",1,926,388,74,75,172,19,-1,0,0],["shoeLeft",1,1094,542,184,70,124,286,-1,0,0],["armor",0,548,280,174,262,130,92,0,1522,0],["handFar",1,1362,206,33,84,264,157,-1,0,0],["weapon",0,1710,1527,76,148,136,129,-1,0,0],["handNear",1,1397,206,16,84,155,157,-1,0,0],["headwear",1,296,898,13,15,180,32,-1,0,0]],"walk/right/4":[["skin",1,546,388,58,76,189,18,-1,0,0],["shoeLeft",1,670,467,188,72,122,286,-1,0,0],["armor",0,1327,0,186,264,124,92,0,287,0],["handFar",1,30,824,32,42,264,162,-1,0,0],["weapon",0,1788,1527,76,148,130,120,-1,0,0],["handNear",1,1775,105,27,97,143,144,-1,0,0],["headwear",1,1931,868,22,23,184,25,-1,0,0]],"attack/right/1":[["skin",1,255,542,95,71,172,25,-1,0,0],["shoeLeft",1,1072,615,64,70,174,287,-1,0,0],["armor",0,1740,280,146,262,144,94,0,736,270],["handFar",1,1193,0,115,100,186,94,-1,0,0],["weaponNear",0,1186,1323,90,188,230,18,-1,0,0],["handNear",1,1836,758,149,44,172,94,-1,0,0],["headwear",1,205,898,26,16,173,38,-1,0,0]],"attack/right/2":[["skin",1,1479,388,146,75,154,25,-1,0,0],["shoeLeft",1,492,687,68,68,175,288,-1,0,0],["armor",0,1091,810,172,256,130,98,0,0,796],["handFar",0,487,1527,140,152,164,91,-1,0,0],["weaponNear",0,1081,1323,103,192,230,18,-1,0,0],["handNear",1,118,824,184,40,148,95,-1,0,0],["headwear",1,830,898,19,10,170,42,-1,0,0]],"attack/right/3":[["skin",1,1138,615,129,70,166,18,-1,0,0],["shoeLeft",1,1294,467,66,72,172,285,-1,0,0],["armor",0,1040,0,147,268,143,87,0,0,0],["handFar",0,74,1848,130,129,172,90,-1,0,0],["weaponNear",0,1752,1069,114,204,206,30,-1,0,0],["handNear",1,1362,687,167,66,143,87,-1,0,0],["headwear",1,789,758,30,54,170,34,-1,0,0]],"meditate/right/1":[["skin",1,59,758,59,63,172,158,-1,0,0],["shoeLeft",1,1309,824,70,32,214,322,-1,0,0],["armor",0,1162,1698,152,138,140,218,0,635,1054],["weapon",1,722,824,157,36,175,320,-1,0,0],["handNear",1,1483,758,38,46,228,276,-1,0,0],["headwear",1,311,898,22,15,174,167,-1,0,0]],"idle/back/1":[["skin",1,1640,687,58,64,188,22,-1,0,0],["weaponFar",0,1866,1527,76,148,139,124,-1,0,0],["shoeLeft",1,0,467,96,73,168,284,-1,0,0],["armor",0,1616,1069,134,206,150,85,0,1857,796],["handNear",1,823,304,142,80,146,154,-1,0,0],["headwear",1,470,898,18,14,227,35,-1,0,0]],"walk/back/1":[["skin",1,261,388,68,77,182,19,-1,0,0],["weaponFar",0,1944,1527,76,148,248,107,-1,0,0],["shoeLeft",1,1355,542,66,70,186,287,-1,0,0],["armor",0,862,1069,128,235,152,94,0,1727,796],["handFar",1,413,0,28,100,264,140,-1,0,0],["handNear",1,443,0,28,100,142,140,-1,0,0],["headwear",1,1997,868,14,18,226,27,-1,0,0]],"walk/back/2":[["skin",1,1142,388,58,75,188,19,-1,0,0],["weaponFar",0,0,1698,76,148,247,114,-1,0,0],["shoeLeft",1,1423,542,71,70,184,286,-1,0,0],["armor",0,868,280,134,262,150,92,0,1842,0],["handFar",1,473,0,28,100,264,142,-1,0,0],["handNear",1,503,0,28,100,142,142,-1,0,0],["headwear",1,2013,868,13,18,226,28,-1,0,0]],"walk/back/3":[["skin",1,331,388,66,77,184,19,-1,0,0],["weaponFar",0,78,1698,76,148,247,110,-1,0,0],["shoeLeft",1,1496,542,76,70,179,287,-1,0,0],["armor",0,264,810,131,257,152,94,0,1114,534],["handFar",1,533,0,28,100,264,140,-1,0,0],["handNear",1,563,0,28,100,142,140,-1,0,0],["headwear",1,2028,868,11,18,228,27,-1,0,0]],"walk/back/4":[["skin",1,1202,388,49,75,197,18,-1,0,0],["weaponFar",0,156,1698,76,148,244,96,-1,0,0],["shoeLeft",1,79,542,86,71,176,286,-1,0,0],["armor",0,1515,0,123,264,158,92,0,475,0],["handFar",1,150,0,21,101,264,140,-1,0,0],["handNear",1,1245,206,21,86,149,143,-1,0,0],["headwear",1,1955,868,20,22,232,25,-1,0,0]],"attack/back/1":[["skin",1,287,467,86,73,196,20,-1,0,0],["shoeLeft",1,1269,615,88,70,172,287,-1,0,0],["weaponFar",0,1438,1323,98,186,127,18,-1,0,0],["armor",0,0,280,140,264,144,90,0,974,0],["handFar",1,304,824,51,39,238,84,-1,0,0],["weaponNear",1,604,898,16,14,224,60,-1,0,0],["handNear",0,830,1698,52,144,127,95,-1,0,0],["headwear",1,740,758,32,56,220,36,-1,0,0]],"attack/back/2":[["skin",1,1888,388,140,74,152,20,-1,0,0],["shoeLeft",1,1362,467,90,72,175,286,-1,0,0],["weaponFar",0,977,1323,102,194,120,18,-1,0,0],["armor",0,0,546,167,262,139,92,0,884,270],["handFar",0,168,1527,58,162,238,79,-1,0,0],["weaponNear",1,233,898,20,16,219,62,-1,0,0],["handNear",0,624,1698,54,147,120,94,-1,0,0],["headwear",1,757,898,12,12,240,36,-1,0,0]],"attack/back/3":[["skin",1,1627,388,91,75,164,18,-1,0,0],["shoeLeft",1,352,542,87,71,180,286,-1,0,0],["weaponFar",0,1087,1069,50,220,140,49,-1,0,0],["armor",0,266,280,130,263,158,92,0,1240,0],["handFar",0,1638,1698,62,137,224,103,-1,0,0],["handNear",0,1778,1848,40,106,144,133,-1,0,0],["headwear",1,535,758,34,58,220,34,-1,0,0]],"meditate/back/1":[["skin",1,1749,687,50,64,192,158,-1,0,0],["weaponFar",1,881,824,157,36,138,320,-1,0,0],["shoeLeft",1,851,898,2,2,0,0,-1,0,0],["armor",0,1473,1698,163,137,134,220,0,789,1054],["handNear",1,1523,758,163,46,136,284,-1,0,0],["headwear",1,490,898,15,14,226,167,-1,0,0]],"idle/left/1":[["skin",1,1801,687,73,64,182,22,-1,0,0],["shoeLeft",1,1194,304,66,79,176,278,-1,0,0],["armor",0,0,1323,106,202,164,85,0,104,1054],["weapon",0,234,1698,76,148,185,130,-1,0,0],["handNear",1,967,304,65,80,182,160,-1,0,0],["headwear",1,507,898,21,14,233,36,-1,0,0]],"walk/left/1":[["skin",1,1253,388,72,75,181,19,-1,0,0],["shoeLeft",1,1574,542,172,70,130,286,-1,0,0],["armor",0,1004,280,163,262,134,92,0,0,270],["handFar",1,1223,206,20,87,264,154,-1,0,0],["weapon",0,312,1698,76,148,131,126,-1,0,0],["handNear",1,650,388,24,76,146,166,-1,0,0],["headwear",1,405,758,40,58,208,32,-1,0,0]],"walk/left/2":[["skin",1,1327,388,74,75,180,19,-1,0,0],["shoeLeft",1,1748,542,89,70,170,286,-1,0,0],["armor",0,1169,280,130,262,147,92,0,165,270],["handFar",1,1531,687,21,65,264,154,-1,0,0],["weapon",0,390,1698,76,148,133,140,-1,0,0],["handNear",1,676,388,24,76,147,166,-1,0,0],["headwear",1,447,758,40,58,206,32,-1,0,0]],"walk/left/3":[["skin",1,1403,388,74,75,186,19,-1,0,0],["shoeLeft",1,1839,542,182,70,126,286,-1,0,0],["armor",0,1301,280,174,262,130,92,0,297,270],["handFar",1,1034,304,20,80,264,162,-1,0,0],["weapon",0,468,1698,76,148,134,126,-1,0,0],["handNear",1,702,388,20,76,150,166,-1,0,0],["headwear",1,489,758,44,58,208,32,-1,0,0]],"walk/left/4":[["skin",1,399,388,73,77,184,19,-1,0,0],["shoeLeft",1,0,615,100,70,162,287,-1,0,0],["armor",0,1477,280,139,262,146,94,0,473,270],["handFar",1,1107,206,24,88,264,152,-1,0,0],["weapon",0,546,1698,76,148,132,144,-1,0,0],["handNear",1,122,687,24,68,146,172,-1,0,0],["headwear",1,0,898,13,18,237,32,-1,0,0]],"attack/left/1":[["skin",1,1454,467,132,72,145,25,-1,0,0],["shoeLeft",1,1359,615,67,70,199,286,-1,0,0],["armor",0,1301,546,146,259,155,96,0,168,534],["handFar",1,1967,687,57,64,241,90,-1,0,0],["weaponNear",0,1735,1323,170,170,84,18,-1,0,0],["handNear",1,0,758,42,64,127,96,-1,0,0],["headwear",1,771,898,22,12,254,44,-1,0,0]],"attack/left/2":[["skin",1,1588,467,136,72,147,25,-1,0,0],["shoeLeft",1,1428,615,65,70,205,286,-1,0,0],["armor",0,1835,546,146,258,158,96,0,702,534],["handFar",0,350,1527,64,155,238,87,-1,0,0],["weaponNear",0,0,1527,166,169,90,18,-1,0,0],["handNear",1,1987,758,42,44,132,96,-1,0,0],["headwear",1,692,898,19,13,261,42,-1,0,0]],"attack/left/3":[["skin",1,1726,467,88,72,180,18,-1,0,0],["shoeLeft",1,1816,467,66,72,196,285,-1,0,0],["armor",0,1189,0,136,268,153,88,0,149,0],["handFar",1,571,758,44,57,225,142,-1,0,0],["weaponNear",0,857,1323,118,200,96,50,-1,0,0],["handNear",1,237,758,104,62,136,138,-1,0,0],["headwear",1,713,898,20,13,246,34,-1,0,0]],"meditate/left/1":[["skin",1,343,758,60,60,199,158,-1,0,0],["shoeLeft",1,1199,824,71,35,140,319,-1,0,0],["armor",0,944,1698,154,141,140,216,0,479,1054],["weapon",1,1040,824,157,36,100,320,-1,0,0],["handNear",1,1754,758,38,46,172,275,-1,0,0],["headwear",1,1381,824,46,32,213,170,-1,0,0]]}}};
+var MXTEST_PD_MANIFEST = {"scale":0.5,"atlases":["paperdoll-atlas-0.webp","paperdoll-atlas-1.webp","paperdoll-armor-atlas-0.webp","paperdoll-armor-atlas-1.webp"],"masks":["paperdoll-mask-0.webp","paperdoll-armor-mask-0.webp"],"frames":{"blade":{"idle/front/1":[["skin",1,120,758,53,62,188,52,-1,0,0],["hair",1,1190,758,54,50,187,21,-1,0,0],["shoeRight",1,375,467,52,72,166,284,-1,0,0],["shoeLeft",1,429,467,44,72,216,285,-1,0,0],["armor",0,354,1323,135,200,148,89,0,212,1054],["handFar",1,954,758,27,52,256,190,-1,0,0],["weapon",1,1038,206,67,89,118,192,-1,0,0],["handNear",1,0,824,28,42,152,184,-1,0,0],["headwear",1,622,898,20,13,192,30,-1,0,0]],"walk/front/1":[["skin",1,1968,304,60,77,184,19,-1,0,0],["shoeLeft",1,441,542,71,70,184,287,-1,0,0],["armor",0,1265,810,131,255,152,94,0,174,796],["handFar",1,173,0,26,100,264,140,-1,0,0],["weapon",1,1310,0,169,99,26,160,-1,0,0],["handNear",1,201,0,26,100,144,140,-1,0,0],["headwear",1,32,898,24,16,190,30,-1,0,0]],"walk/front/2":[["skin",1,0,388,60,77,182,19,-1,0,0],["shoeLeft",1,514,542,64,70,188,287,-1,0,0],["armor",0,169,546,135,260,151,94,0,1053,270],["handFar",1,229,0,28,100,264,140,-1,0,0],["weapon",1,1481,0,169,99,24,162,-1,0,0],["handNear",1,259,0,30,100,140,140,-1,0,0],["headwear",1,58,898,18,16,188,30,-1,0,0]],"walk/front/3":[["skin",1,62,388,60,77,184,19,-1,0,0],["shoeLeft",1,580,542,68,70,182,287,-1,0,0],["armor",0,165,1069,136,246,148,94,0,1030,796],["handFar",1,291,0,28,100,264,140,-1,0,0],["weapon",1,1652,0,169,99,24,164,-1,0,0],["handNear",1,321,0,28,100,142,140,-1,0,0],["headwear",1,78,898,18,16,190,30,-1,0,0]],"walk/front/4":[["skin",1,124,388,60,77,184,19,-1,0,0],["shoeLeft",1,650,542,62,70,188,287,-1,0,0],["armor",0,306,546,144,260,140,94,0,1190,270],["handFar",1,351,0,30,100,264,140,-1,0,0],["weapon",1,1823,0,169,99,24,160,-1,0,0],["handNear",1,383,0,28,100,142,140,-1,0,0],["headwear",1,98,898,24,16,190,30,-1,0,0]],"attack/front/1":[["skin",1,1845,206,137,82,128,19,-1,0,0],["shoeLeft",1,714,542,98,70,176,288,-1,0,0],["armor",0,1698,810,154,252,134,100,0,607,796],["handFar",1,1710,105,29,98,270,146,-1,0,0],["weaponNear",1,1133,206,88,87,126,20,-1,0,0],["handNear",0,1538,1323,58,183,120,60,-1,0,0],["headwear",1,446,898,22,14,200,29,-1,0,0]],"attack/front/2":[["skin",1,0,304,79,82,190,19,-1,0,0],["shoeLeft",1,1495,615,98,69,180,288,-1,0,0],["armor",0,1549,810,147,253,151,99,0,458,796],["handFar",1,1741,105,32,98,274,146,-1,0,0],["weaponNear",0,566,1848,98,121,104,132,-1,0,0],["handNear",0,510,1848,54,122,173,122,-1,0,0],["headwear",1,644,898,24,13,202,29,-1,0,0]],"attack/front/3":[["skin",1,1439,304,54,78,200,19,-1,0,0],["shoeLeft",1,1884,467,96,71,182,286,-1,0,0],["armor",0,0,810,134,257,160,95,0,850,534],["handFar",1,1994,0,32,99,272,143,-1,0,0],["weaponNear",0,1955,1848,73,103,111,192,-1,0,0],["handNear",0,1820,1848,53,104,149,143,-1,0,0],["headwear",1,255,898,24,15,200,29,-1,0,0]],"meditate/front/1":[["skin",1,475,467,52,72,192,158,-1,0,0],["shoeLeft",1,425,824,136,36,156,322,-1,0,0],["armor",0,206,1848,164,128,135,228,0,954,1054],["weapon",1,1444,824,190,28,122,328,-1,0,0],["handNear",1,1246,758,147,48,146,278,-1,0,0],["headwear",1,401,824,22,37,192,166,-1,0,0]],"idle/right/1":[["skin",1,529,467,72,72,182,22,-1,0,0],["shoeLeft",1,603,467,65,72,190,286,-1,0,0],["armor",0,1868,1069,102,202,166,92,0,0,1054],["weapon",1,0,105,169,99,84,181,-1,0,0],["handNear",1,755,304,66,80,184,167,-1,0,0],["headwear",1,124,898,22,16,183,34,-1,0,0]],"walk/right/1":[["skin",1,186,388,73,77,173,19,-1,0,0],["shoeLeft",1,814,542,182,70,125,287,-1,0,0],["armor",0,452,546,176,260,128,94,0,1336,270],["handFar",1,774,758,13,55,264,185,-1,0,0],["weapon",1,171,105,169,99,26,172,-1,0,0],["handNear",1,1332,206,28,84,142,156,-1,0,0],["headwear",1,148,898,14,16,180,32,-1,0,0]],"walk/right/2":[["skin",1,850,388,74,75,164,19,-1,0,0],["shoeLeft",1,998,542,94,70,170,286,-1,0,0],["armor",0,398,280,148,262,140,92,0,1372,0],["handFar",1,1453,758,28,46,264,195,-1,0,0],["weapon",1,342,105,169,99,28,165,-1,0,0],["handNear",1,757,206,24,92,146,150,-1,0,0],["headwear",1,281,898,13,15,170,32,-1,0,0]],"walk/right/3":[["skin",1,926,388,74,75,172,19,-1,0,0],["shoeLeft",1,1094,542,184,70,124,286,-1,0,0],["armor",0,548,280,174,262,130,92,0,1522,0],["handFar",1,1362,206,33,84,264,157,-1,0,0],["weapon",1,513,105,169,99,31,172,-1,0,0],["handNear",1,1397,206,16,84,155,157,-1,0,0],["headwear",1,296,898,13,15,180,32,-1,0,0]],"walk/right/4":[["skin",1,546,388,58,76,189,18,-1,0,0],["shoeLeft",1,670,467,188,72,122,286,-1,0,0],["armor",0,1327,0,186,264,124,92,0,287,0],["handFar",1,30,824,32,42,264,162,-1,0,0],["weapon",1,684,105,169,99,25,164,-1,0,0],["handNear",1,1775,105,27,97,143,144,-1,0,0],["headwear",1,1931,868,22,23,184,25,-1,0,0]],"attack/right/1":[["skin",1,636,687,118,66,144,26,-1,0,0],["shoeLeft",1,0,542,77,71,197,286,-1,0,0],["armor",0,724,280,142,262,144,90,0,1698,0],["handFar",1,44,758,13,63,272,178,-1,0,0],["weaponNear",1,1554,687,84,64,132,19,-1,0,0],["handNear",1,617,758,39,56,134,46,-1,0,0],["headwear",1,735,898,20,12,197,40,-1,0,0]],"attack/right/2":[["skin",1,1495,304,58,78,150,19,-1,0,0],["shoeLeft",1,1280,542,73,70,147,286,-1,0,0],["armor",0,136,810,126,257,128,95,0,986,534],["handFar",1,357,824,42,38,226,122,-1,0,0],["weaponNear",1,1002,388,138,75,242,130,-1,0,0],["handNear",1,1272,824,35,32,252,136,-1,0,0],["headwear",1,756,687,40,66,143,31,-1,0,0]],"attack/right/3":[["skin",1,972,206,64,90,190,19,-1,0,0],["shoeLeft",1,562,687,72,67,191,290,-1,0,0],["armor",0,303,1069,100,244,174,108,0,1168,796],["handFar",1,1555,304,54,78,215,168,-1,0,0],["weaponNear",1,523,206,72,94,159,204,-1,0,0],["handNear",1,606,388,42,76,186,166,-1,0,0],["headwear",1,795,898,13,11,188,33,-1,0,0]],"meditate/right/1":[["skin",1,59,758,59,63,172,158,-1,0,0],["shoeLeft",1,1309,824,70,32,214,322,-1,0,0],["armor",0,1162,1698,152,138,140,218,0,635,1054],["weapon",1,1636,824,190,28,159,328,-1,0,0],["handNear",1,1483,758,38,46,228,276,-1,0,0],["headwear",1,311,898,22,15,174,167,-1,0,0]],"idle/back/1":[["skin",1,1640,687,58,64,188,22,-1,0,0],["weaponFar",1,855,105,169,99,34,168,-1,0,0],["shoeLeft",1,0,467,96,73,168,284,-1,0,0],["armor",0,1616,1069,134,206,150,85,0,1857,796],["handNear",1,823,304,142,80,146,154,-1,0,0],["headwear",1,470,898,18,14,227,35,-1,0,0]],"walk/back/1":[["skin",1,261,388,68,77,182,19,-1,0,0],["weaponFar",1,1026,105,169,99,143,150,-1,0,0],["shoeLeft",1,1355,542,66,70,186,287,-1,0,0],["armor",0,862,1069,128,235,152,94,0,1727,796],["handFar",1,413,0,28,100,264,140,-1,0,0],["handNear",1,443,0,28,100,142,140,-1,0,0],["headwear",1,1997,868,14,18,226,27,-1,0,0]],"walk/back/2":[["skin",1,1142,388,58,75,188,19,-1,0,0],["weaponFar",1,1197,105,169,99,142,157,-1,0,0],["shoeLeft",1,1423,542,71,70,184,286,-1,0,0],["armor",0,868,280,134,262,150,92,0,1842,0],["handFar",1,473,0,28,100,264,142,-1,0,0],["handNear",1,503,0,28,100,142,142,-1,0,0],["headwear",1,2013,868,13,18,226,28,-1,0,0]],"walk/back/3":[["skin",1,331,388,66,77,184,19,-1,0,0],["weaponFar",1,1368,105,169,99,142,154,-1,0,0],["shoeLeft",1,1496,542,76,70,179,287,-1,0,0],["armor",0,264,810,131,257,152,94,0,1114,534],["handFar",1,533,0,28,100,264,140,-1,0,0],["handNear",1,563,0,28,100,142,140,-1,0,0],["headwear",1,2028,868,11,18,228,27,-1,0,0]],"walk/back/4":[["skin",1,1202,388,49,75,197,18,-1,0,0],["weaponFar",1,1539,105,169,99,139,140,-1,0,0],["shoeLeft",1,79,542,86,71,176,286,-1,0,0],["armor",0,1515,0,123,264,158,92,0,475,0],["handFar",1,150,0,21,101,264,140,-1,0,0],["handNear",1,1245,206,21,86,149,143,-1,0,0],["headwear",1,1955,868,20,22,232,25,-1,0,0]],"attack/back/1":[["skin",1,783,206,130,92,166,20,-1,0,0],["shoeLeft",1,798,687,96,66,162,292,-1,0,0],["armor",0,586,1069,146,242,150,110,0,1451,796],["handFar",0,1316,1698,35,138,254,110,-1,0,0],["weaponNear",1,1415,206,84,84,221,19,-1,0,0],["handNear",0,1278,1323,158,187,142,60,-1,0,0],["headwear",1,810,898,18,10,214,34,-1,0,0]],"attack/back/2":[["skin",1,1611,304,127,78,163,19,-1,0,0],["shoeLeft",1,1595,615,268,69,48,288,-1,0,0],["armor",0,554,810,277,256,50,95,0,1404,534],["handFar",0,680,1698,82,146,247,95,-1,0,0],["weaponNear",1,983,758,132,52,286,64,-1,0,0],["handNear",0,629,1527,264,148,56,93,-1,0,0],["headwear",1,1977,868,18,20,212,30,-1,0,0]],"attack/back/3":[["skin",1,597,206,94,94,164,19,-1,0,0],["shoeLeft",1,896,687,90,66,166,292,-1,0,0],["armor",0,734,1069,126,240,148,112,0,1599,796],["handFar",1,915,206,55,92,232,158,-1,0,0],["weaponNear",1,1700,687,47,64,271,211,-1,0,0],["handNear",1,988,687,144,66,143,158,-1,0,0],["headwear",1,1720,388,52,74,181,29,-1,0,0]],"meditate/back/1":[["skin",1,1749,687,50,64,192,158,-1,0,0],["weaponFar",1,1828,824,190,28,122,328,-1,0,0],["shoeLeft",1,851,898,2,2,0,0,-1,0,0],["armor",0,1473,1698,163,137,134,220,0,789,1054],["handNear",1,1523,758,163,46,136,284,-1,0,0],["headwear",1,490,898,15,14,226,167,-1,0,0]],"idle/left/1":[["skin",1,1801,687,73,64,182,22,-1,0,0],["shoeLeft",1,1194,304,66,79,176,278,-1,0,0],["armor",0,0,1323,106,202,164,85,0,104,1054],["weapon",0,666,1848,162,112,88,114,-1,0,0],["handNear",1,967,304,65,80,182,160,-1,0,0],["headwear",1,507,898,21,14,233,36,-1,0,0]],"walk/left/1":[["skin",1,1253,388,72,75,181,19,-1,0,0],["shoeLeft",1,1574,542,172,70,130,286,-1,0,0],["armor",0,1004,280,163,262,134,92,0,0,270],["handFar",1,1223,206,20,87,264,154,-1,0,0],["weapon",0,830,1848,162,112,34,110,-1,0,0],["handNear",1,650,388,24,76,146,166,-1,0,0],["headwear",1,405,758,40,58,208,32,-1,0,0]],"walk/left/2":[["skin",1,1327,388,74,75,180,19,-1,0,0],["shoeLeft",1,1748,542,89,70,170,286,-1,0,0],["armor",0,1169,280,130,262,147,92,0,165,270],["handFar",1,1531,687,21,65,264,154,-1,0,0],["weapon",0,994,1848,162,112,36,124,-1,0,0],["handNear",1,676,388,24,76,147,166,-1,0,0],["headwear",1,447,758,40,58,206,32,-1,0,0]],"walk/left/3":[["skin",1,1403,388,74,75,186,19,-1,0,0],["shoeLeft",1,1839,542,182,70,126,286,-1,0,0],["armor",0,1301,280,174,262,130,92,0,297,270],["handFar",1,1034,304,20,80,264,162,-1,0,0],["weapon",0,1158,1848,162,112,37,110,-1,0,0],["handNear",1,702,388,20,76,150,166,-1,0,0],["headwear",1,489,758,44,58,208,32,-1,0,0]],"walk/left/4":[["skin",1,399,388,73,77,184,19,-1,0,0],["shoeLeft",1,0,615,100,70,162,287,-1,0,0],["armor",0,1477,280,139,262,146,94,0,473,270],["handFar",1,1107,206,24,88,264,152,-1,0,0],["weapon",0,1322,1848,162,112,36,128,-1,0,0],["handNear",1,122,687,24,68,146,172,-1,0,0],["headwear",1,0,898,13,18,237,32,-1,0,0]],"attack/left/1":[["skin",1,81,304,112,82,144,19,-1,0,0],["shoeLeft",1,1865,615,75,69,187,288,-1,0,0],["armor",0,833,810,126,256,162,98,0,1683,534],["handFar",1,1429,824,13,29,264,214,-1,0,0],["weaponNear",1,860,467,78,72,144,29,-1,0,0],["handNear",1,821,758,48,53,145,68,-1,0,0],["headwear",1,670,898,20,13,242,31,-1,0,0]],"attack/left/2":[["skin",1,1501,206,75,84,207,19,-1,0,0],["shoeLeft",1,1942,615,75,69,210,288,-1,0,0],["armor",0,1398,810,149,254,164,100,0,307,796],["weaponNear",1,388,206,133,95,42,122,-1,0,0],["handNear",1,1688,758,64,46,128,118,-1,0,0],["headwear",1,148,687,48,68,238,31,-1,0,0]],"attack/left/3":[["skin",1,1268,206,62,85,200,19,-1,0,0],["shoeLeft",1,0,687,72,69,197,288,-1,0,0],["armor",0,1854,810,100,252,190,102,0,763,796],["handFar",1,724,388,62,76,219,168,-1,0,0],["weaponNear",1,693,206,62,93,136,208,-1,0,0],["handNear",1,98,467,57,73,164,160,-1,0,0],["headwear",1,871,758,33,53,234,31,-1,0,0]],"meditate/left/1":[["skin",1,343,758,60,60,199,158,-1,0,0],["shoeLeft",1,1199,824,71,35,140,319,-1,0,0],["armor",0,944,1698,154,141,140,216,0,479,1054],["weapon",1,0,868,190,28,84,328,-1,0,0],["handNear",1,1754,758,38,46,172,275,-1,0,0],["headwear",1,1381,824,46,32,213,170,-1,0,0]]},"spear":{"idle/front/1":[["skin",1,788,388,60,76,186,22,-1,0,0],["shoeLeft",1,102,615,99,70,166,287,-1,0,0],["armor",0,491,1323,128,200,152,97,0,349,1054],["weapon",0,0,0,50,278,152,50,-1,0,0],["handNear",1,1056,304,136,80,148,167,-1,0,0],["headwear",1,335,898,27,15,186,34,-1,0,0]],"walk/front/1":[["skin",1,1968,304,60,77,184,19,-1,0,0],["shoeLeft",1,441,542,71,70,184,287,-1,0,0],["armor",0,1265,810,131,255,152,94,0,174,796],["handFar",1,173,0,26,100,264,140,-1,0,0],["weapon",0,52,0,50,278,134,30,-1,0,0],["handNear",1,201,0,26,100,144,140,-1,0,0],["headwear",1,32,898,24,16,190,30,-1,0,0]],"walk/front/2":[["skin",1,0,388,60,77,182,19,-1,0,0],["shoeLeft",1,514,542,64,70,188,287,-1,0,0],["armor",0,169,546,135,260,151,94,0,1053,270],["handFar",1,229,0,28,100,264,140,-1,0,0],["weapon",0,104,0,50,278,133,32,-1,0,0],["handNear",1,259,0,30,100,140,140,-1,0,0],["headwear",1,58,898,18,16,188,30,-1,0,0]],"walk/front/3":[["skin",1,62,388,60,77,184,19,-1,0,0],["shoeLeft",1,580,542,68,70,182,287,-1,0,0],["armor",0,165,1069,136,246,148,94,0,1030,796],["handFar",1,291,0,28,100,264,140,-1,0,0],["weapon",0,156,0,50,278,134,34,-1,0,0],["handNear",1,321,0,28,100,142,140,-1,0,0],["headwear",1,78,898,18,16,190,30,-1,0,0]],"walk/front/4":[["skin",1,124,388,60,77,184,19,-1,0,0],["shoeLeft",1,650,542,62,70,188,287,-1,0,0],["armor",0,306,546,144,260,140,94,0,1190,270],["handFar",1,351,0,30,100,264,140,-1,0,0],["weapon",0,208,0,50,278,134,30,-1,0,0],["handNear",1,383,0,28,100,142,140,-1,0,0],["headwear",1,98,898,24,16,190,30,-1,0,0]],"attack/front/1":[["skin",1,1578,206,118,84,136,18,-1,0,0],["shoeLeft",1,198,687,98,68,178,288,-1,0,0],["armor",0,0,1069,163,252,136,100,0,865,796],["handFar",0,1486,1848,80,112,237,132,-1,0,0],["weaponNear",0,621,1323,234,200,92,20,-1,0,0],["handNear",0,1641,1323,44,176,136,68,-1,0,0],["headwear",1,530,898,25,14,200,30,-1,0,0]],"attack/front/2":[["skin",1,445,304,74,81,178,18,-1,0,0],["shoeLeft",1,203,615,98,70,170,287,-1,0,0],["armor",0,961,810,128,256,154,98,0,1811,534],["handFar",0,764,1698,64,146,210,98,-1,0,0],["weaponNear",1,593,0,39,100,200,105,-1,0,0],["handNear",0,884,1698,58,142,163,102,-1,0,0],["headwear",1,557,898,25,14,190,30,-1,0,0]],"attack/front/3":[["skin",1,1262,304,55,79,182,18,-1,0,0],["shoeLeft",1,303,615,96,70,166,286,-1,0,0],["armor",0,1449,546,126,258,150,96,0,316,534],["handFar",0,1875,1848,78,104,232,138,-1,0,0],["weaponNear",1,634,0,287,100,78,134,-1,0,0],["handNear",1,923,0,84,100,114,143,-1,0,0],["headwear",1,364,898,28,15,182,30,-1,0,0]],"meditate/front/1":[["skin",1,475,467,52,72,192,158,-1,0,0],["shoeLeft",1,425,824,136,36,156,322,-1,0,0],["armor",0,206,1848,164,128,135,228,0,954,1054],["weapon",1,500,868,280,26,77,330,-1,0,0],["handNear",1,1246,758,147,48,146,278,-1,0,0],["headwear",1,401,824,22,37,192,166,-1,0,0]],"idle/right/1":[["skin",1,529,467,72,72,182,22,-1,0,0],["shoeLeft",1,603,467,65,72,190,286,-1,0,0],["armor",0,1868,1069,102,202,166,92,0,0,1054],["weapon",0,260,0,50,278,193,50,-1,0,0],["handNear",1,755,304,66,80,184,167,-1,0,0],["headwear",1,124,898,22,16,183,34,-1,0,0]],"walk/right/1":[["skin",1,186,388,73,77,173,19,-1,0,0],["shoeLeft",1,814,542,182,70,125,287,-1,0,0],["armor",0,452,546,176,260,128,94,0,1336,270],["handFar",1,774,758,13,55,264,185,-1,0,0],["weapon",0,312,0,50,278,135,42,-1,0,0],["handNear",1,1332,206,28,84,142,156,-1,0,0],["headwear",1,148,898,14,16,180,32,-1,0,0]],"walk/right/2":[["skin",1,850,388,74,75,164,19,-1,0,0],["shoeLeft",1,998,542,94,70,170,286,-1,0,0],["armor",0,398,280,148,262,140,92,0,1372,0],["handFar",1,1453,758,28,46,264,195,-1,0,0],["weapon",0,364,0,50,278,136,34,-1,0,0],["handNear",1,757,206,24,92,146,150,-1,0,0],["headwear",1,281,898,13,15,170,32,-1,0,0]],"walk/right/3":[["skin",1,926,388,74,75,172,19,-1,0,0],["shoeLeft",1,1094,542,184,70,124,286,-1,0,0],["armor",0,548,280,174,262,130,92,0,1522,0],["handFar",1,1362,206,33,84,264,157,-1,0,0],["weapon",0,416,0,50,278,140,42,-1,0,0],["handNear",1,1397,206,16,84,155,157,-1,0,0],["headwear",1,296,898,13,15,180,32,-1,0,0]],"walk/right/4":[["skin",1,546,388,58,76,189,18,-1,0,0],["shoeLeft",1,670,467,188,72,122,286,-1,0,0],["armor",0,1327,0,186,264,124,92,0,287,0],["handFar",1,30,824,32,42,264,162,-1,0,0],["weapon",0,468,0,50,278,134,33,-1,0,0],["handNear",1,1775,105,27,97,143,144,-1,0,0],["headwear",1,1931,868,22,23,184,25,-1,0,0]],"attack/right/1":[["skin",1,157,467,128,73,130,25,-1,0,0],["shoeLeft",1,401,615,77,70,188,288,-1,0,0],["armor",0,397,810,155,257,130,96,0,1247,534],["handFar",1,1009,0,64,100,252,142,-1,0,0],["weaponNear",0,1281,1069,248,213,91,18,-1,0,0],["handNear",1,1794,758,40,44,130,64,-1,0,0],["headwear",1,584,898,18,14,192,38,-1,0,0]],"attack/right/2":[["skin",1,1740,304,79,78,140,18,-1,0,0],["shoeLeft",1,480,615,79,70,152,287,-1,0,0],["armor",0,630,546,178,260,104,94,0,1514,270],["handFar",0,0,1848,72,130,235,112,-1,0,0],["weaponNear",1,192,868,306,28,92,113,-1,0,0],["handNear",0,1100,1698,60,140,125,102,-1,0,0],["headwear",1,164,898,21,16,150,32,-1,0,0]],"attack/right/3":[["skin",1,1821,304,70,78,140,18,-1,0,0],["shoeLeft",1,561,615,74,70,151,288,-1,0,0],["armor",0,1577,546,124,258,121,94,0,444,534],["handFar",0,1568,1848,100,110,178,131,-1,0,0],["weaponNear",1,0,206,259,96,126,98,-1,0,0],["handNear",1,175,758,60,62,121,142,-1,0,0],["headwear",1,658,758,38,56,141,34,-1,0,0]],"meditate/right/1":[["skin",1,59,758,59,63,172,158,-1,0,0],["shoeLeft",1,1309,824,70,32,214,322,-1,0,0],["armor",0,1162,1698,152,138,140,218,0,635,1054],["weapon",1,782,868,280,26,114,330,-1,0,0],["handNear",1,1483,758,38,46,228,276,-1,0,0],["headwear",1,311,898,22,15,174,167,-1,0,0]],"idle/back/1":[["skin",1,1640,687,58,64,188,22,-1,0,0],["weaponFar",0,520,0,50,278,144,38,-1,0,0],["shoeLeft",1,0,467,96,73,168,284,-1,0,0],["armor",0,1616,1069,134,206,150,85,0,1857,796],["handNear",1,823,304,142,80,146,154,-1,0,0],["headwear",1,470,898,18,14,227,35,-1,0,0]],"walk/back/1":[["skin",1,261,388,68,77,182,19,-1,0,0],["weaponFar",0,572,0,50,278,252,20,-1,0,0],["shoeLeft",1,1355,542,66,70,186,287,-1,0,0],["armor",0,862,1069,128,235,152,94,0,1727,796],["handFar",1,413,0,28,100,264,140,-1,0,0],["handNear",1,443,0,28,100,142,140,-1,0,0],["headwear",1,1997,868,14,18,226,27,-1,0,0]],"walk/back/2":[["skin",1,1142,388,58,75,188,19,-1,0,0],["weaponFar",0,624,0,50,278,252,26,-1,0,0],["shoeLeft",1,1423,542,71,70,184,286,-1,0,0],["armor",0,868,280,134,262,150,92,0,1842,0],["handFar",1,473,0,28,100,264,142,-1,0,0],["handNear",1,503,0,28,100,142,142,-1,0,0],["headwear",1,2013,868,13,18,226,28,-1,0,0]],"walk/back/3":[["skin",1,331,388,66,77,184,19,-1,0,0],["weaponFar",0,676,0,50,278,252,23,-1,0,0],["shoeLeft",1,1496,542,76,70,179,287,-1,0,0],["armor",0,264,810,131,257,152,94,0,1114,534],["handFar",1,533,0,28,100,264,140,-1,0,0],["handNear",1,563,0,28,100,142,140,-1,0,0],["headwear",1,2028,868,11,18,228,27,-1,0,0]],"walk/back/4":[["skin",1,1202,388,49,75,197,18,-1,0,0],["weaponFar",0,728,0,50,278,248,9,-1,0,0],["shoeLeft",1,79,542,86,71,176,286,-1,0,0],["armor",0,1515,0,123,264,158,92,0,475,0],["handFar",1,150,0,21,101,264,140,-1,0,0],["handNear",1,1245,206,21,86,149,143,-1,0,0],["headwear",1,1955,868,20,22,232,25,-1,0,0]],"attack/back/1":[["skin",1,637,615,114,70,137,21,-1,0,0],["shoeLeft",1,940,467,84,72,178,285,-1,0,0],["weaponFar",1,1698,206,145,84,78,18,-1,0,0],["armor",0,1640,0,148,264,134,88,0,600,0],["handFar",1,1117,758,71,51,252,117,-1,0,0],["weaponNear",1,261,206,125,96,220,87,-1,0,0],["handNear",0,1598,1323,41,178,134,61,-1,0,0],["headwear",1,187,898,16,16,234,34,-1,0,0]],"attack/back/2":[["skin",1,1774,388,54,74,191,18,-1,0,0],["shoeLeft",1,1026,467,84,72,175,285,-1,0,0],["armor",0,142,280,122,263,156,90,0,1116,0],["handFar",0,1687,1323,46,170,224,68,-1,0,0],["weaponNear",0,372,1848,31,124,236,52,-1,0,0],["handNear",0,405,1848,103,124,162,114,-1,0,0],["headwear",1,15,898,15,18,228,30,-1,0,0]],"attack/back/3":[["skin",1,1830,388,56,74,194,18,-1,0,0],["shoeLeft",1,167,542,86,71,172,286,-1,0,0],["weaponFar",1,1395,758,56,47,162,158,-1,0,0],["armor",0,1618,280,120,262,153,90,0,614,270],["handFar",0,1670,1848,106,106,162,94,-1,0,0],["weaponNear",1,298,687,66,68,215,80,-1,0,0],["handNear",0,1353,1698,118,138,153,102,-1,0,0],["headwear",1,698,758,40,56,208,31,-1,0,0]],"meditate/back/1":[["skin",1,1749,687,50,64,192,158,-1,0,0],["weaponFar",1,1064,868,280,26,77,330,-1,0,0],["shoeLeft",1,851,898,2,2,0,0,-1,0,0],["armor",0,1473,1698,163,137,134,220,0,789,1054],["handNear",1,1523,758,163,46,136,284,-1,0,0],["headwear",1,490,898,15,14,226,167,-1,0,0]],"idle/left/1":[["skin",1,1801,687,73,64,182,22,-1,0,0],["shoeLeft",1,1194,304,66,79,176,278,-1,0,0],["armor",0,0,1323,106,202,164,85,0,104,1054],["weapon",0,780,0,50,278,190,42,-1,0,0],["handNear",1,967,304,65,80,182,160,-1,0,0],["headwear",1,507,898,21,14,233,36,-1,0,0]],"walk/left/1":[["skin",1,1253,388,72,75,181,19,-1,0,0],["shoeLeft",1,1574,542,172,70,130,286,-1,0,0],["armor",0,1004,280,163,262,134,92,0,0,270],["handFar",1,1223,206,20,87,264,154,-1,0,0],["weapon",0,832,0,50,278,136,39,-1,0,0],["handNear",1,650,388,24,76,146,166,-1,0,0],["headwear",1,405,758,40,58,208,32,-1,0,0]],"walk/left/2":[["skin",1,1327,388,74,75,180,19,-1,0,0],["shoeLeft",1,1748,542,89,70,170,286,-1,0,0],["armor",0,1169,280,130,262,147,92,0,165,270],["handFar",1,1531,687,21,65,264,154,-1,0,0],["weapon",0,884,0,50,278,138,53,-1,0,0],["handNear",1,676,388,24,76,147,166,-1,0,0],["headwear",1,447,758,40,58,206,32,-1,0,0]],"walk/left/3":[["skin",1,1403,388,74,75,186,19,-1,0,0],["shoeLeft",1,1839,542,182,70,126,286,-1,0,0],["armor",0,1301,280,174,262,130,92,0,297,270],["handFar",1,1034,304,20,80,264,162,-1,0,0],["weapon",0,936,0,50,278,138,39,-1,0,0],["handNear",1,702,388,20,76,150,166,-1,0,0],["headwear",1,489,758,44,58,208,32,-1,0,0]],"walk/left/4":[["skin",1,399,388,73,77,184,19,-1,0,0],["shoeLeft",1,0,615,100,70,162,287,-1,0,0],["armor",0,1477,280,139,262,146,94,0,473,270],["handFar",1,1107,206,24,88,264,152,-1,0,0],["weapon",0,988,0,50,278,137,57,-1,0,0],["handNear",1,122,687,24,68,146,172,-1,0,0],["headwear",1,0,898,13,18,237,32,-1,0,0]],"attack/left/1":[["skin",1,1112,467,108,72,176,18,-1,0,0],["shoeLeft",1,1222,467,70,72,165,285,-1,0,0],["armor",0,1790,0,222,264,141,88,0,750,0],["handFar",1,64,824,52,40,232,66,-1,0,0],["weaponNear",0,108,1323,244,202,86,20,-1,0,0],["handNear",1,1134,687,62,66,108,136,-1,0,0],["headwear",1,394,898,20,15,224,32,-1,0,0]],"attack/left/2":[["skin",1,1893,304,73,78,209,18,-1,0,0],["shoeLeft",1,753,615,69,70,198,288,-1,0,0],["armor",0,810,546,192,260,141,94,0,1694,270],["handFar",0,1702,1698,179,135,114,106,-1,0,0],["weaponNear",1,1628,868,301,25,43,115,-1,0,0],["handNear",0,1883,1698,126,131,141,110,-1,0,0],["headwear",1,1876,687,44,64,234,32,-1,0,0]],"attack/left/3":[["skin",1,474,388,70,77,227,18,-1,0,0],["shoeLeft",1,824,615,66,70,216,287,-1,0,0],["armor",0,1004,546,127,260,183,94,0,1888,270],["handFar",1,0,0,148,103,160,138,-1,0,0],["weaponNear",1,195,304,248,82,56,112,-1,0,0],["handNear",1,366,687,124,68,152,134,-1,0,0],["headwear",1,1922,687,43,64,252,32,-1,0,0]],"meditate/left/1":[["skin",1,343,758,60,60,199,158,-1,0,0],["shoeLeft",1,1199,824,71,35,140,319,-1,0,0],["armor",0,944,1698,154,141,140,216,0,479,1054],["weapon",1,1346,868,280,26,40,330,-1,0,0],["handNear",1,1754,758,38,46,172,275,-1,0,0],["headwear",1,1381,824,46,32,213,170,-1,0,0]]},"bow":{"idle/front/1":[["skin",1,788,388,60,76,186,22,-1,0,0],["shoeLeft",1,102,615,99,70,166,287,-1,0,0],["armor",0,491,1323,128,200,152,97,0,349,1054],["weapon",0,895,1527,76,148,148,137,-1,0,0],["handNear",1,1056,304,136,80,148,167,-1,0,0],["headwear",1,335,898,27,15,186,34,-1,0,0]],"walk/front/1":[["skin",1,1968,304,60,77,184,19,-1,0,0],["shoeLeft",1,441,542,71,70,184,287,-1,0,0],["armor",0,1265,810,131,255,152,94,0,174,796],["handFar",1,173,0,26,100,264,140,-1,0,0],["weapon",0,973,1527,76,148,130,116,-1,0,0],["handNear",1,201,0,26,100,144,140,-1,0,0],["headwear",1,32,898,24,16,190,30,-1,0,0]],"walk/front/2":[["skin",1,0,388,60,77,182,19,-1,0,0],["shoeLeft",1,514,542,64,70,188,287,-1,0,0],["armor",0,169,546,135,260,151,94,0,1053,270],["handFar",1,229,0,28,100,264,140,-1,0,0],["weapon",0,1051,1527,76,148,128,119,-1,0,0],["handNear",1,259,0,30,100,140,140,-1,0,0],["headwear",1,58,898,18,16,188,30,-1,0,0]],"walk/front/3":[["skin",1,62,388,60,77,184,19,-1,0,0],["shoeLeft",1,580,542,68,70,182,287,-1,0,0],["armor",0,165,1069,136,246,148,94,0,1030,796],["handFar",1,291,0,28,100,264,140,-1,0,0],["weapon",0,1129,1527,76,148,129,121,-1,0,0],["handNear",1,321,0,28,100,142,140,-1,0,0],["headwear",1,78,898,18,16,190,30,-1,0,0]],"walk/front/4":[["skin",1,124,388,60,77,184,19,-1,0,0],["shoeLeft",1,650,542,62,70,188,287,-1,0,0],["armor",0,306,546,144,260,140,94,0,1190,270],["handFar",1,351,0,30,100,264,140,-1,0,0],["weapon",0,1207,1527,76,148,129,117,-1,0,0],["handNear",1,383,0,28,100,142,140,-1,0,0],["headwear",1,98,898,24,16,190,30,-1,0,0]],"attack/front/1":[["skin",1,1319,304,58,79,203,20,-1,0,0],["shoeLeft",1,892,615,88,70,177,287,-1,0,0],["armor",0,1703,546,130,258,161,96,0,570,534],["handFar",0,416,1527,69,152,218,90,-1,0,0],["weaponNear",0,1531,1069,83,210,141,18,-1,0,0],["handNear",1,906,758,46,53,158,101,-1,0,0]],"attack/front/2":[["skin",1,521,304,232,81,124,33,-1,0,0],["shoeLeft",1,1198,687,162,66,124,291,-1,0,0],["armor",0,405,1069,179,244,124,112,0,1270,796],["handFar",0,228,1527,120,156,184,93,-1,0,0],["weaponNear",0,1139,1069,140,216,202,18,-1,0,0],["handNear",0,1285,1527,189,148,144,102,-1,0,0],["headwear",1,74,687,46,69,148,38,-1,0,0]],"attack/front/3":[["skin",1,1379,304,58,79,192,18,-1,0,0],["shoeLeft",1,982,615,88,70,180,286,-1,0,0],["armor",0,1133,546,166,260,128,96,0,0,534],["handFar",1,1075,0,54,100,244,143,-1,0,0],["weaponNear",0,992,1069,93,228,124,68,-1,0,0],["handNear",1,1131,0,60,100,142,143,-1,0,0],["headwear",1,416,898,28,15,192,28,-1,0,0]],"meditate/front/1":[["skin",1,475,467,52,72,192,158,-1,0,0],["shoeLeft",1,425,824,136,36,156,322,-1,0,0],["armor",0,206,1848,164,128,135,228,0,954,1054],["weapon",1,563,824,157,36,138,320,-1,0,0],["handNear",1,1246,758,147,48,146,278,-1,0,0],["headwear",1,401,824,22,37,192,166,-1,0,0]],"idle/right/1":[["skin",1,529,467,72,72,182,22,-1,0,0],["shoeLeft",1,603,467,65,72,190,286,-1,0,0],["armor",0,1868,1069,102,202,166,92,0,0,1054],["weapon",0,1476,1527,76,148,188,138,-1,0,0],["handNear",1,755,304,66,80,184,167,-1,0,0],["headwear",1,124,898,22,16,183,34,-1,0,0]],"walk/right/1":[["skin",1,186,388,73,77,173,19,-1,0,0],["shoeLeft",1,814,542,182,70,125,287,-1,0,0],["armor",0,452,546,176,260,128,94,0,1336,270],["handFar",1,774,758,13,55,264,185,-1,0,0],["weapon",0,1554,1527,76,148,130,129,-1,0,0],["handNear",1,1332,206,28,84,142,156,-1,0,0],["headwear",1,148,898,14,16,180,32,-1,0,0]],"walk/right/2":[["skin",1,850,388,74,75,164,19,-1,0,0],["shoeLeft",1,998,542,94,70,170,286,-1,0,0],["armor",0,398,280,148,262,140,92,0,1372,0],["handFar",1,1453,758,28,46,264,195,-1,0,0],["weapon",0,1632,1527,76,148,132,122,-1,0,0],["handNear",1,757,206,24,92,146,150,-1,0,0],["headwear",1,281,898,13,15,170,32,-1,0,0]],"walk/right/3":[["skin",1,926,388,74,75,172,19,-1,0,0],["shoeLeft",1,1094,542,184,70,124,286,-1,0,0],["armor",0,548,280,174,262,130,92,0,1522,0],["handFar",1,1362,206,33,84,264,157,-1,0,0],["weapon",0,1710,1527,76,148,136,129,-1,0,0],["handNear",1,1397,206,16,84,155,157,-1,0,0],["headwear",1,296,898,13,15,180,32,-1,0,0]],"walk/right/4":[["skin",1,546,388,58,76,189,18,-1,0,0],["shoeLeft",1,670,467,188,72,122,286,-1,0,0],["armor",0,1327,0,186,264,124,92,0,287,0],["handFar",1,30,824,32,42,264,162,-1,0,0],["weapon",0,1788,1527,76,148,130,120,-1,0,0],["handNear",1,1775,105,27,97,143,144,-1,0,0],["headwear",1,1931,868,22,23,184,25,-1,0,0]],"attack/right/1":[["skin",1,255,542,95,71,172,25,-1,0,0],["shoeLeft",1,1072,615,64,70,174,287,-1,0,0],["armor",0,1740,280,146,262,144,94,0,736,270],["handFar",1,1193,0,115,100,186,94,-1,0,0],["weaponNear",0,1186,1323,90,188,230,18,-1,0,0],["handNear",1,1836,758,149,44,172,94,-1,0,0],["headwear",1,205,898,26,16,173,38,-1,0,0]],"attack/right/2":[["skin",1,1479,388,146,75,154,25,-1,0,0],["shoeLeft",1,492,687,68,68,175,288,-1,0,0],["armor",0,1091,810,172,256,130,98,0,0,796],["handFar",0,487,1527,140,152,164,91,-1,0,0],["weaponNear",0,1081,1323,103,192,230,18,-1,0,0],["handNear",1,118,824,184,40,148,95,-1,0,0],["headwear",1,830,898,19,10,170,42,-1,0,0]],"attack/right/3":[["skin",1,1138,615,129,70,166,18,-1,0,0],["shoeLeft",1,1294,467,66,72,172,285,-1,0,0],["armor",0,1040,0,147,268,143,87,0,0,0],["handFar",0,74,1848,130,129,172,90,-1,0,0],["weaponNear",0,1752,1069,114,204,206,30,-1,0,0],["handNear",1,1362,687,167,66,143,87,-1,0,0],["headwear",1,789,758,30,54,170,34,-1,0,0]],"meditate/right/1":[["skin",1,59,758,59,63,172,158,-1,0,0],["shoeLeft",1,1309,824,70,32,214,322,-1,0,0],["armor",0,1162,1698,152,138,140,218,0,635,1054],["weapon",1,722,824,157,36,175,320,-1,0,0],["handNear",1,1483,758,38,46,228,276,-1,0,0],["headwear",1,311,898,22,15,174,167,-1,0,0]],"idle/back/1":[["skin",1,1640,687,58,64,188,22,-1,0,0],["weaponFar",0,1866,1527,76,148,139,124,-1,0,0],["shoeLeft",1,0,467,96,73,168,284,-1,0,0],["armor",0,1616,1069,134,206,150,85,0,1857,796],["handNear",1,823,304,142,80,146,154,-1,0,0],["headwear",1,470,898,18,14,227,35,-1,0,0]],"walk/back/1":[["skin",1,261,388,68,77,182,19,-1,0,0],["weaponFar",0,1944,1527,76,148,248,107,-1,0,0],["shoeLeft",1,1355,542,66,70,186,287,-1,0,0],["armor",0,862,1069,128,235,152,94,0,1727,796],["handFar",1,413,0,28,100,264,140,-1,0,0],["handNear",1,443,0,28,100,142,140,-1,0,0],["headwear",1,1997,868,14,18,226,27,-1,0,0]],"walk/back/2":[["skin",1,1142,388,58,75,188,19,-1,0,0],["weaponFar",0,0,1698,76,148,247,114,-1,0,0],["shoeLeft",1,1423,542,71,70,184,286,-1,0,0],["armor",0,868,280,134,262,150,92,0,1842,0],["handFar",1,473,0,28,100,264,142,-1,0,0],["handNear",1,503,0,28,100,142,142,-1,0,0],["headwear",1,2013,868,13,18,226,28,-1,0,0]],"walk/back/3":[["skin",1,331,388,66,77,184,19,-1,0,0],["weaponFar",0,78,1698,76,148,247,110,-1,0,0],["shoeLeft",1,1496,542,76,70,179,287,-1,0,0],["armor",0,264,810,131,257,152,94,0,1114,534],["handFar",1,533,0,28,100,264,140,-1,0,0],["handNear",1,563,0,28,100,142,140,-1,0,0],["headwear",1,2028,868,11,18,228,27,-1,0,0]],"walk/back/4":[["skin",1,1202,388,49,75,197,18,-1,0,0],["weaponFar",0,156,1698,76,148,244,96,-1,0,0],["shoeLeft",1,79,542,86,71,176,286,-1,0,0],["armor",0,1515,0,123,264,158,92,0,475,0],["handFar",1,150,0,21,101,264,140,-1,0,0],["handNear",1,1245,206,21,86,149,143,-1,0,0],["headwear",1,1955,868,20,22,232,25,-1,0,0]],"attack/back/1":[["skin",1,287,467,86,73,196,20,-1,0,0],["shoeLeft",1,1269,615,88,70,172,287,-1,0,0],["weaponFar",0,1438,1323,98,186,127,18,-1,0,0],["armor",0,0,280,140,264,144,90,0,974,0],["handFar",1,304,824,51,39,238,84,-1,0,0],["weaponNear",1,604,898,16,14,224,60,-1,0,0],["handNear",0,830,1698,52,144,127,95,-1,0,0],["headwear",1,740,758,32,56,220,36,-1,0,0]],"attack/back/2":[["skin",1,1888,388,140,74,152,20,-1,0,0],["shoeLeft",1,1362,467,90,72,175,286,-1,0,0],["weaponFar",0,977,1323,102,194,120,18,-1,0,0],["armor",0,0,546,167,262,139,92,0,884,270],["handFar",0,168,1527,58,162,238,79,-1,0,0],["weaponNear",1,233,898,20,16,219,62,-1,0,0],["handNear",0,624,1698,54,147,120,94,-1,0,0],["headwear",1,757,898,12,12,240,36,-1,0,0]],"attack/back/3":[["skin",1,1627,388,91,75,164,18,-1,0,0],["shoeLeft",1,352,542,87,71,180,286,-1,0,0],["weaponFar",0,1087,1069,50,220,140,49,-1,0,0],["armor",0,266,280,130,263,158,92,0,1240,0],["handFar",0,1638,1698,62,137,224,103,-1,0,0],["handNear",0,1778,1848,40,106,144,133,-1,0,0],["headwear",1,535,758,34,58,220,34,-1,0,0]],"meditate/back/1":[["skin",1,1749,687,50,64,192,158,-1,0,0],["weaponFar",1,881,824,157,36,138,320,-1,0,0],["shoeLeft",1,851,898,2,2,0,0,-1,0,0],["armor",0,1473,1698,163,137,134,220,0,789,1054],["handNear",1,1523,758,163,46,136,284,-1,0,0],["headwear",1,490,898,15,14,226,167,-1,0,0]],"idle/left/1":[["skin",1,1801,687,73,64,182,22,-1,0,0],["shoeLeft",1,1194,304,66,79,176,278,-1,0,0],["armor",0,0,1323,106,202,164,85,0,104,1054],["weapon",0,234,1698,76,148,185,130,-1,0,0],["handNear",1,967,304,65,80,182,160,-1,0,0],["headwear",1,507,898,21,14,233,36,-1,0,0]],"walk/left/1":[["skin",1,1253,388,72,75,181,19,-1,0,0],["shoeLeft",1,1574,542,172,70,130,286,-1,0,0],["armor",0,1004,280,163,262,134,92,0,0,270],["handFar",1,1223,206,20,87,264,154,-1,0,0],["weapon",0,312,1698,76,148,131,126,-1,0,0],["handNear",1,650,388,24,76,146,166,-1,0,0],["headwear",1,405,758,40,58,208,32,-1,0,0]],"walk/left/2":[["skin",1,1327,388,74,75,180,19,-1,0,0],["shoeLeft",1,1748,542,89,70,170,286,-1,0,0],["armor",0,1169,280,130,262,147,92,0,165,270],["handFar",1,1531,687,21,65,264,154,-1,0,0],["weapon",0,390,1698,76,148,133,140,-1,0,0],["handNear",1,676,388,24,76,147,166,-1,0,0],["headwear",1,447,758,40,58,206,32,-1,0,0]],"walk/left/3":[["skin",1,1403,388,74,75,186,19,-1,0,0],["shoeLeft",1,1839,542,182,70,126,286,-1,0,0],["armor",0,1301,280,174,262,130,92,0,297,270],["handFar",1,1034,304,20,80,264,162,-1,0,0],["weapon",0,468,1698,76,148,134,126,-1,0,0],["handNear",1,702,388,20,76,150,166,-1,0,0],["headwear",1,489,758,44,58,208,32,-1,0,0]],"walk/left/4":[["skin",1,399,388,73,77,184,19,-1,0,0],["shoeLeft",1,0,615,100,70,162,287,-1,0,0],["armor",0,1477,280,139,262,146,94,0,473,270],["handFar",1,1107,206,24,88,264,152,-1,0,0],["weapon",0,546,1698,76,148,132,144,-1,0,0],["handNear",1,122,687,24,68,146,172,-1,0,0],["headwear",1,0,898,13,18,237,32,-1,0,0]],"attack/left/1":[["skin",1,1454,467,132,72,145,25,-1,0,0],["shoeLeft",1,1359,615,67,70,199,286,-1,0,0],["armor",0,1301,546,146,259,155,96,0,168,534],["handFar",1,1967,687,57,64,241,90,-1,0,0],["weaponNear",0,1735,1323,170,170,84,18,-1,0,0],["handNear",1,0,758,42,64,127,96,-1,0,0],["headwear",1,771,898,22,12,254,44,-1,0,0]],"attack/left/2":[["skin",1,1588,467,136,72,147,25,-1,0,0],["shoeLeft",1,1428,615,65,70,205,286,-1,0,0],["armor",0,1835,546,146,258,158,96,0,702,534],["handFar",0,350,1527,64,155,238,87,-1,0,0],["weaponNear",0,0,1527,166,169,90,18,-1,0,0],["handNear",1,1987,758,42,44,132,96,-1,0,0],["headwear",1,692,898,19,13,261,42,-1,0,0]],"attack/left/3":[["skin",1,1726,467,88,72,180,18,-1,0,0],["shoeLeft",1,1816,467,66,72,196,285,-1,0,0],["armor",0,1189,0,136,268,153,88,0,149,0],["handFar",1,571,758,44,57,225,142,-1,0,0],["weaponNear",0,857,1323,118,200,96,50,-1,0,0],["handNear",1,237,758,104,62,136,138,-1,0,0],["headwear",1,713,898,20,13,246,34,-1,0,0]],"meditate/left/1":[["skin",1,343,758,60,60,199,158,-1,0,0],["shoeLeft",1,1199,824,71,35,140,319,-1,0,0],["armor",0,944,1698,154,141,140,216,0,479,1054],["weapon",1,1040,824,157,36,100,320,-1,0,0],["handNear",1,1754,758,38,46,172,275,-1,0,0],["headwear",1,1381,824,46,32,213,170,-1,0,0]]}}};
 var MXTEST_PD_WEAPONS = { blade: "刀", spear: "槍", bow: "弓" };
 var MXTEST_PD_DYES = {
   none: ["原色", null], red: ["朱紅", [176, 58, 36]],
@@ -2104,6 +2457,10 @@ var MXTEST_PD_ACTIONS = {
   idle: ["企姿", 1], walk: ["行走", 4],
   attack: ["出招", 3], meditate: ["打坐", 1]
 };
+// fx3-174 布衣/沙行衣 armor＋hem 圖層（reference 層重用試點圖集）
+var MXTEST_PD_ARMOR = {"cloth":{"blade":{"idle/front/1":[["armor",2,1912,1433,135,156,148,89,1,0,819],["hem",3,875,0,122,46,153,242,1,248,1217]],"walk/front/1":[["armor",2,583,1031,131,199,152,94,1,1353,416],["hem",2,81,1846,68,58,182,291,1,1374,977]],"walk/front/2":[["armor",2,0,624,135,202,151,94,1,1053,210],["hem",2,1422,1784,49,59,195,294,1,667,977]],"walk/front/3":[["armor",2,1588,1233,136,192,148,94,1,855,619],["hem",2,239,1967,84,56,172,284,1,1579,1099]],"walk/front/4":[["armor",2,137,624,144,202,140,94,1,1190,210],["hem",2,1473,1784,48,59,197,294,1,718,977]],"attack/front/1":[["armor",2,470,1233,154,197,134,100,1,296,619],["hem",2,151,1846,92,58,178,294,1,1444,977]],"attack/front/2":[["armor",2,849,1031,147,198,151,99,1,1486,416],["hem",2,245,1846,94,58,182,294,1,1538,977]],"attack/front/3":[["armor",2,128,828,134,200,160,95,1,128,416],["hem",2,341,1846,92,58,184,294,1,1634,977]],"meditate/front/1":[["armor",2,1217,1626,156,100,142,228,1,677,819],["hem",3,882,56,164,30,135,326,1,165,1271]],"idle/right/1":[["armor",2,1548,1433,88,158,174,92,1,1818,619],["hem",3,999,0,102,46,166,248,1,372,1217]],"walk/right/1":[["armor",2,283,624,144,202,136,94,1,1336,210],["hem",2,1523,1784,176,59,128,294,1,768,977]],"walk/right/2":[["armor",2,1016,210,148,204,140,92,1,1499,0],["hem",2,1655,1626,82,60,175,294,1,957,819]],"walk/right/3":[["armor",2,1166,210,145,204,137,92,1,1649,0],["hem",2,1739,1626,174,60,130,294,1,1041,819]],"walk/right/4":[["armor",2,574,0,132,206,138,92,1,287,0],["hem",2,0,1784,186,60,124,296,1,1217,819]],"attack/right/1":[["armor",2,142,210,142,205,144,90,1,1062,0],["hem",2,188,1784,74,60,199,292,1,1405,819]],"attack/right/2":[["armor",2,264,828,126,200,128,95,1,264,416],["hem",2,435,1846,66,58,152,294,1,1728,977]],"attack/right/3":[["armor",2,1864,1233,100,191,174,108,1,993,619],["hem",2,325,1967,66,56,195,296,1,1665,1099]],"meditate/right/1":[["armor",2,665,1626,132,108,158,218,1,401,819],["hem",3,244,56,152,32,140,324,1,1545,1217]],"idle/back/1":[["armor",2,1276,1433,134,161,150,85,1,1682,619],["hem",3,743,0,130,48,152,244,1,116,1217]],"walk/back/1":[["armor",2,1016,1433,128,184,152,94,1,1552,619],["hem",3,0,0,96,54,170,276,1,1410,1159]],"walk/back/2":[["armor",2,1112,1233,134,196,150,92,1,617,619],["hem",2,503,1846,26,58,194,296,1,1796,977]],"walk/back/3":[["armor",2,392,828,131,200,152,94,1,392,416],["hem",2,531,1846,58,58,186,292,1,1824,977]],"walk/back/4":[["armor",2,708,0,123,206,158,92,1,421,0],["hem",2,264,1784,70,60,175,296,1,1481,819]],"attack/back/1":[["armor",2,464,1433,146,189,150,110,1,1276,619],["hem",2,1666,1967,86,55,168,297,1,1028,1159]],"attack/back/2":[["armor",2,525,828,243,200,84,95,1,525,416],["hem",2,591,1846,261,58,50,292,1,0,1039]],"attack/back/3":[["armor",2,760,1433,126,188,148,112,1,1424,619],["hem",2,1754,1967,82,55,170,297,1,1116,1159]],"meditate/back/1":[["armor",2,933,1626,140,107,150,220,1,535,819],["hem",3,398,56,163,32,134,325,1,1699,1217]],"idle/left/1":[["armor",2,1638,1433,90,158,170,85,1,1908,619],["hem",3,1103,0,106,46,164,241,1,476,1217]],"walk/left/1":[["armor",2,1313,210,136,204,154,92,1,1796,0],["hem",2,336,1784,163,60,134,294,1,1553,819]],"walk/left/2":[["armor",2,1451,210,130,204,147,92,1,0,210],["hem",2,501,1784,76,60,180,294,1,1718,819]],"walk/left/3":[["armor",2,1583,210,134,204,159,92,1,132,210],["hem",2,579,1784,174,60,130,294,1,1796,819]],"walk/left/4":[["armor",2,1719,210,139,204,146,94,1,268,210],["hem",2,755,1784,88,60,166,296,1,0,977]],"attack/left/1":[["armor",2,770,828,126,200,162,98,1,770,416],["hem",2,854,1846,70,58,187,296,1,263,1039]],"attack/left/2":[["armor",2,998,1031,149,198,164,100,1,1635,416],["hem",2,926,1846,70,58,212,296,1,335,1039]],"attack/left/3":[["armor",2,1248,1233,100,196,190,102,1,753,619],["hem",2,998,1846,68,58,197,296,1,407,1039]],"meditate/left/1":[["armor",2,397,1626,132,110,146,216,1,267,819],["hem",3,0,56,154,33,140,324,1,1301,1217]]},"spear":{"idle/front/1":[["armor",2,0,1626,128,156,152,97,1,137,819],["hem",3,1211,0,124,46,154,250,1,584,1217]],"walk/front/1":[["armor",2,583,1031,131,199,152,94,1,1353,416],["hem",2,81,1846,68,58,182,291,1,1374,977]],"walk/front/2":[["armor",2,0,624,135,202,151,94,1,1053,210],["hem",2,1422,1784,49,59,195,294,1,667,977]],"walk/front/3":[["armor",2,1588,1233,136,192,148,94,1,855,619],["hem",2,239,1967,84,56,172,284,1,1579,1099]],"walk/front/4":[["armor",2,137,624,144,202,140,94,1,1190,210],["hem",2,1473,1784,48,59,197,294,1,718,977]],"attack/front/1":[["armor",2,626,1233,163,197,136,100,1,452,619],["hem",2,1068,1846,96,58,178,296,1,477,1039]],"attack/front/2":[["armor",2,898,828,128,200,154,98,1,898,416],["hem",2,1166,1846,96,58,172,295,1,575,1039]],"attack/front/3":[["armor",2,1896,624,126,201,150,96,1,0,416],["hem",2,1264,1846,90,58,169,294,1,673,1039]],"meditate/front/1":[["armor",2,1217,1626,156,100,142,228,1,677,819],["hem",3,882,56,164,30,135,326,1,165,1271]],"idle/right/1":[["armor",2,1548,1433,88,158,174,92,1,1818,619],["hem",3,999,0,102,46,166,248,1,372,1217]],"walk/right/1":[["armor",2,283,624,144,202,136,94,1,1336,210],["hem",2,1523,1784,176,59,128,294,1,768,977]],"walk/right/2":[["armor",2,1016,210,148,204,140,92,1,1499,0],["hem",2,1655,1626,82,60,175,294,1,957,819]],"walk/right/3":[["armor",2,1166,210,145,204,137,92,1,1649,0],["hem",2,1739,1626,174,60,130,294,1,1041,819]],"walk/right/4":[["armor",2,574,0,132,206,138,92,1,287,0],["hem",2,0,1784,186,60,124,296,1,1217,819]],"attack/right/1":[["armor",2,1028,828,155,200,130,96,1,1028,416],["hem",2,1356,1846,72,58,192,294,1,765,1039]],"attack/right/2":[["armor",2,1262,418,178,203,104,94,1,679,210],["hem",2,845,1784,73,60,155,295,1,90,977]],"attack/right/3":[["armor",2,429,624,124,202,121,94,1,1482,210],["hem",2,1701,1784,70,59,154,294,1,946,977]],"meditate/right/1":[["armor",2,665,1626,132,108,158,218,1,401,819],["hem",3,244,56,152,32,140,324,1,1545,1217]],"idle/back/1":[["armor",2,1276,1433,134,161,150,85,1,1682,619],["hem",3,743,0,130,48,152,244,1,116,1217]],"walk/back/1":[["armor",2,1016,1433,128,184,152,94,1,1552,619],["hem",3,0,0,96,54,170,276,1,1410,1159]],"walk/back/2":[["armor",2,1112,1233,134,196,150,92,1,617,619],["hem",2,503,1846,26,58,194,296,1,1796,977]],"walk/back/3":[["armor",2,392,828,131,200,152,94,1,392,416],["hem",2,531,1846,58,58,186,292,1,1824,977]],"walk/back/4":[["armor",2,708,0,123,206,158,92,1,421,0],["hem",2,264,1784,70,60,175,296,1,1481,819]],"attack/back/1":[["armor",2,833,0,148,206,134,88,1,546,0],["hem",2,920,1784,78,60,180,293,1,165,977]],"attack/back/2":[["armor",2,286,210,122,205,156,90,1,1206,0],["hem",2,1000,1784,80,60,176,293,1,245,977]],"attack/back/3":[["armor",2,1860,210,120,204,153,90,1,409,210],["hem",2,1430,1846,77,58,176,294,1,839,1039]],"meditate/back/1":[["armor",2,933,1626,140,107,150,220,1,535,819],["hem",3,398,56,163,32,134,325,1,1699,1217]],"idle/left/1":[["armor",2,1638,1433,90,158,170,85,1,1908,619],["hem",3,1103,0,106,46,164,241,1,476,1217]],"walk/left/1":[["armor",2,1313,210,136,204,154,92,1,1796,0],["hem",2,336,1784,163,60,134,294,1,1553,819]],"walk/left/2":[["armor",2,1451,210,130,204,147,92,1,0,210],["hem",2,501,1784,76,60,180,294,1,1718,819]],"walk/left/3":[["armor",2,1583,210,134,204,159,92,1,132,210],["hem",2,579,1784,174,60,130,294,1,1796,819]],"walk/left/4":[["armor",2,1719,210,139,204,146,94,1,268,210],["hem",2,755,1784,88,60,166,296,1,0,977]],"attack/left/1":[["armor",2,983,0,222,206,141,88,1,696,0],["hem",2,1082,1784,66,60,166,293,1,327,977]],"attack/left/2":[["armor",2,1442,418,192,203,141,94,1,859,210],["hem",2,1773,1784,64,59,199,296,1,1018,977]],"attack/left/3":[["armor",2,555,624,127,202,183,94,1,1608,210],["hem",2,1839,1784,62,59,217,294,1,1084,977]],"meditate/left/1":[["armor",2,397,1626,132,110,146,216,1,267,819],["hem",3,0,56,154,33,140,324,1,1301,1217]]},"bow":{"idle/front/1":[["armor",2,0,1626,128,156,152,97,1,137,819],["hem",3,1211,0,124,46,154,250,1,584,1217]],"walk/front/1":[["armor",2,583,1031,131,199,152,94,1,1353,416],["hem",2,81,1846,68,58,182,291,1,1374,977]],"walk/front/2":[["armor",2,0,624,135,202,151,94,1,1053,210],["hem",2,1422,1784,49,59,195,294,1,667,977]],"walk/front/3":[["armor",2,1588,1233,136,192,148,94,1,855,619],["hem",2,239,1967,84,56,172,284,1,1579,1099]],"walk/front/4":[["armor",2,137,624,144,202,140,94,1,1190,210],["hem",2,1473,1784,48,59,197,294,1,718,977]],"attack/front/1":[["armor",2,684,624,130,202,161,96,1,1737,210],["hem",2,1528,1907,81,57,181,298,1,865,1099]],"attack/front/2":[["armor",2,102,1433,179,190,124,112,1,1095,619],["hem",2,393,1967,160,56,124,300,1,1733,1099]],"attack/front/3":[["armor",2,1185,828,166,200,128,96,1,1185,416],["hem",2,555,1967,81,56,184,300,1,1895,1099]],"meditate/front/1":[["armor",2,1217,1626,156,100,142,228,1,677,819],["hem",3,882,56,164,30,135,326,1,165,1271]],"idle/right/1":[["armor",2,1548,1433,88,158,174,92,1,1818,619],["hem",3,999,0,102,46,166,248,1,372,1217]],"walk/right/1":[["armor",2,283,624,144,202,136,94,1,1336,210],["hem",2,1523,1784,176,59,128,294,1,768,977]],"walk/right/2":[["armor",2,1016,210,148,204,140,92,1,1499,0],["hem",2,1655,1626,82,60,175,294,1,957,819]],"walk/right/3":[["armor",2,1166,210,145,204,137,92,1,1649,0],["hem",2,1739,1626,174,60,130,294,1,1041,819]],"walk/right/4":[["armor",2,574,0,132,206,138,92,1,287,0],["hem",2,0,1784,186,60,124,296,1,1217,819]],"attack/right/1":[["armor",2,0,418,146,204,144,94,1,531,210],["hem",2,1150,1784,55,60,180,296,1,395,977]],"attack/right/2":[["armor",2,1149,1031,172,198,130,98,1,1786,416],["hem",2,1509,1846,58,58,180,297,1,918,1039]],"attack/right/3":[["armor",2,0,0,147,208,143,87,1,0,0],["hem",2,1533,1626,56,61,176,294,1,835,819]],"meditate/right/1":[["armor",2,665,1626,132,108,158,218,1,401,819],["hem",3,244,56,152,32,140,324,1,1545,1217]],"idle/back/1":[["armor",2,1276,1433,134,161,150,85,1,1682,619],["hem",3,743,0,130,48,152,244,1,116,1217]],"walk/back/1":[["armor",2,1016,1433,128,184,152,94,1,1552,619],["hem",3,0,0,96,54,170,276,1,1410,1159]],"walk/back/2":[["armor",2,1112,1233,134,196,150,92,1,617,619],["hem",2,503,1846,26,58,194,296,1,1796,977]],"walk/back/3":[["armor",2,392,828,131,200,152,94,1,392,416],["hem",2,531,1846,58,58,186,292,1,1824,977]],"walk/back/4":[["armor",2,708,0,123,206,158,92,1,421,0],["hem",2,264,1784,70,60,175,296,1,1481,819]],"attack/back/1":[["armor",2,1207,0,140,206,144,90,1,920,0],["hem",2,1207,1784,83,60,178,294,1,452,977]],"attack/back/2":[["armor",2,410,210,167,205,139,92,1,1330,0],["hem",2,1292,1784,74,60,184,295,1,537,977]],"attack/back/3":[["armor",2,816,624,130,202,158,92,1,1869,210],["hem",2,638,1967,79,56,182,298,1,0,1159]],"meditate/back/1":[["armor",2,933,1626,140,107,150,220,1,535,819],["hem",3,398,56,163,32,134,325,1,1699,1217]],"idle/left/1":[["armor",2,1638,1433,90,158,170,85,1,1908,619],["hem",3,1103,0,106,46,164,241,1,476,1217]],"walk/left/1":[["armor",2,1313,210,136,204,154,92,1,1796,0],["hem",2,336,1784,163,60,134,294,1,1553,819]],"walk/left/2":[["armor",2,1451,210,130,204,147,92,1,0,210],["hem",2,501,1784,76,60,180,294,1,1718,819]],"walk/left/3":[["armor",2,1583,210,134,204,159,92,1,132,210],["hem",2,579,1784,174,60,130,294,1,1796,819]],"walk/left/4":[["armor",2,1719,210,139,204,146,94,1,268,210],["hem",2,755,1784,88,60,166,296,1,0,977]],"attack/left/1":[["armor",2,1323,1031,146,198,155,96,1,0,619],["hem",2,719,1967,58,56,203,299,1,81,1159]],"attack/left/2":[["armor",2,1471,1031,146,198,158,96,1,148,619],["hem",2,1838,1967,58,55,209,298,1,1200,1159]],"attack/left/3":[["armor",2,149,0,136,208,153,88,1,149,0],["hem",2,1591,1626,62,61,198,295,1,893,819]],"meditate/left/1":[["armor",2,397,1626,132,110,146,216,1,267,819],["hem",3,0,56,154,33,140,324,1,1301,1217]]}},"sand":{"blade":{"idle/front/1":[["armor",2,130,1626,135,156,148,89,1,0,819],["hem",3,1571,0,121,44,154,242,1,944,1217]],"walk/front/1":[["armor",2,716,1031,131,199,152,94,1,1353,416],["hem",2,779,1967,54,56,195,291,1,141,1159]],"walk/front/2":[["armor",2,948,624,135,202,151,94,1,1053,210],["hem",2,1569,1846,46,58,197,294,1,978,1039]],"walk/front/3":[["armor",2,1726,1233,136,192,148,94,1,855,619],["hem",2,1898,1967,70,55,182,284,1,1260,1159]],"walk/front/4":[["armor",2,1085,624,144,202,140,94,1,1190,210],["hem",2,1617,1846,46,58,199,294,1,1026,1039]],"attack/front/1":[["armor",2,791,1233,154,197,134,100,1,296,619],["hem",2,835,1967,89,56,180,294,1,197,1159]],"attack/front/2":[["armor",2,1619,1031,147,198,151,99,1,1486,416],["hem",2,926,1967,92,56,184,294,1,288,1159]],"attack/front/3":[["armor",2,1353,828,134,200,160,95,1,128,416],["hem",2,1020,1967,87,56,186,295,1,382,1159]],"meditate/front/1":[["armor",2,1375,1626,156,100,142,228,1,677,819],["hem",3,1048,56,163,29,135,326,1,331,1271]],"idle/right/1":[["armor",2,1730,1433,88,158,174,92,1,1818,619],["hem",3,1467,0,102,45,166,248,1,840,1217]],"walk/right/1":[["armor",2,1231,624,144,202,136,94,1,1336,210],["hem",2,1665,1846,171,58,128,294,1,1074,1039]],"walk/right/2":[["armor",2,148,418,148,204,140,92,1,1499,0],["hem",2,1838,1846,80,58,175,294,1,1247,1039]],"walk/right/3":[["armor",2,298,418,145,204,137,92,1,1649,0],["hem",2,0,1907,170,58,130,294,1,1329,1039]],"walk/right/4":[["armor",2,1349,0,132,206,138,92,1,287,0],["hem",2,172,1907,186,58,124,296,1,1501,1039]],"attack/right/1":[["armor",2,579,210,142,205,144,90,1,1062,0],["hem",2,1611,1907,70,57,202,294,1,948,1099]],"attack/right/2":[["armor",2,1489,828,126,200,128,95,1,264,416],["hem",2,360,1907,64,58,154,294,1,1689,1039]],"attack/right/3":[["armor",2,0,1433,100,191,174,108,1,993,619],["hem",3,98,0,63,54,196,296,1,1508,1159]],"meditate/right/1":[["armor",2,799,1626,132,108,158,218,1,401,819],["hem",3,563,56,152,32,140,324,1,1864,1217]],"idle/back/1":[["armor",2,1412,1433,134,161,150,85,1,1682,619],["hem",3,1337,0,128,46,153,244,1,710,1217]],"walk/back/1":[["armor",2,1146,1433,128,184,152,94,1,1552,619],["hem",3,669,0,72,50,184,276,1,42,1217]],"walk/back/2":[["armor",2,1350,1233,134,196,150,92,1,617,619],["hem",2,1109,1967,26,56,194,296,1,471,1159]],"walk/back/3":[["armor",2,1617,828,131,200,152,94,1,392,416],["hem",2,1683,1907,56,57,188,292,1,1020,1099]],"walk/back/4":[["armor",2,1483,0,123,206,158,92,1,421,0],["hem",2,426,1907,70,58,175,296,1,1755,1039]],"attack/back/1":[["armor",2,612,1433,146,189,150,110,1,1276,619],["hem",3,163,0,86,54,168,297,1,1573,1159]],"attack/back/2":[["armor",2,1750,828,243,200,84,95,1,525,416],["hem",2,1741,1907,260,57,50,292,1,1078,1099]],"attack/back/3":[["armor",2,888,1433,126,188,148,112,1,1424,619],["hem",3,251,0,81,54,172,297,1,1661,1159]],"meditate/back/1":[["armor",2,1075,1626,140,107,150,220,1,535,819],["hem",3,717,56,163,32,134,325,1,0,1271]],"idle/left/1":[["armor",2,1820,1433,90,158,170,85,1,1908,619],["hem",3,1694,0,106,44,164,241,1,1067,1217]],"walk/left/1":[["armor",2,445,418,136,204,154,92,1,1796,0],["hem",2,498,1907,163,58,134,294,1,1827,1039]],"walk/left/2":[["armor",2,583,418,130,204,147,92,1,0,210],["hem",2,663,1907,76,58,180,294,1,0,1099]],"walk/left/3":[["armor",2,715,418,134,204,159,92,1,132,210],["hem",2,741,1907,171,58,130,294,1,78,1099]],"walk/left/4":[["armor",2,851,418,139,204,146,94,1,268,210],["hem",2,914,1907,88,58,166,296,1,251,1099]],"attack/left/1":[["armor",2,0,1031,126,200,162,98,1,770,416],["hem",2,1137,1967,67,56,190,296,1,499,1159]],"attack/left/2":[["armor",2,1768,1031,149,198,164,100,1,1635,416],["hem",2,1206,1967,66,56,213,296,1,568,1159]],"attack/left/3":[["armor",2,1486,1233,100,196,190,102,1,753,619],["hem",2,1274,1967,65,56,200,296,1,636,1159]],"meditate/left/1":[["armor",2,531,1626,132,110,146,216,1,267,819],["hem",3,156,56,86,33,206,324,1,1457,1217]]},"spear":{"idle/front/1":[["armor",2,267,1626,128,156,152,97,1,137,819],["hem",3,1802,0,124,44,155,250,1,1175,1217]],"walk/front/1":[["armor",2,716,1031,131,199,152,94,1,1353,416],["hem",2,779,1967,54,56,195,291,1,141,1159]],"walk/front/2":[["armor",2,948,624,135,202,151,94,1,1053,210],["hem",2,1569,1846,46,58,197,294,1,978,1039]],"walk/front/3":[["armor",2,1726,1233,136,192,148,94,1,855,619],["hem",2,1898,1967,70,55,182,284,1,1260,1159]],"walk/front/4":[["armor",2,1085,624,144,202,140,94,1,1190,210],["hem",2,1617,1846,46,58,199,294,1,1026,1039]],"attack/front/1":[["armor",2,947,1233,163,197,136,100,1,452,619],["hem",2,1341,1967,90,56,181,296,1,703,1159]],"attack/front/2":[["armor",2,128,1031,128,200,154,98,1,898,416],["hem",2,1433,1967,93,56,173,295,1,795,1159]],"attack/front/3":[["armor",2,0,828,126,201,150,96,1,0,416],["hem",2,0,1967,88,57,169,294,1,1340,1099]],"meditate/front/1":[["armor",2,1375,1626,156,100,142,228,1,677,819],["hem",3,1048,56,163,29,135,326,1,331,1271]],"idle/right/1":[["armor",2,1730,1433,88,158,174,92,1,1818,619],["hem",3,1467,0,102,45,166,248,1,840,1217]],"walk/right/1":[["armor",2,1231,624,144,202,136,94,1,1336,210],["hem",2,1665,1846,171,58,128,294,1,1074,1039]],"walk/right/2":[["armor",2,148,418,148,204,140,92,1,1499,0],["hem",2,1838,1846,80,58,175,294,1,1247,1039]],"walk/right/3":[["armor",2,298,418,145,204,137,92,1,1649,0],["hem",2,0,1907,170,58,130,294,1,1329,1039]],"walk/right/4":[["armor",2,1349,0,132,206,138,92,1,287,0],["hem",2,172,1907,186,58,124,296,1,1501,1039]],"attack/right/1":[["armor",2,258,1031,155,200,130,96,1,1028,416],["hem",2,90,1967,69,57,194,294,1,1430,1099]],"attack/right/2":[["armor",2,1636,418,178,203,104,94,1,679,210],["hem",2,1004,1907,72,58,155,295,1,341,1099]],"attack/right/3":[["armor",2,1377,624,124,202,121,94,1,1482,210],["hem",2,1078,1907,62,58,156,294,1,415,1099]],"meditate/right/1":[["armor",2,799,1626,132,108,158,218,1,401,819],["hem",3,563,56,152,32,140,324,1,1864,1217]],"idle/back/1":[["armor",2,1412,1433,134,161,150,85,1,1682,619],["hem",3,1337,0,128,46,153,244,1,710,1217]],"walk/back/1":[["armor",2,1146,1433,128,184,152,94,1,1552,619],["hem",3,669,0,72,50,184,276,1,42,1217]],"walk/back/2":[["armor",2,1350,1233,134,196,150,92,1,617,619],["hem",2,1109,1967,26,56,194,296,1,471,1159]],"walk/back/3":[["armor",2,1617,828,131,200,152,94,1,392,416],["hem",2,1683,1907,56,57,188,292,1,1020,1099]],"walk/back/4":[["armor",2,1483,0,123,206,158,92,1,421,0],["hem",2,426,1907,70,58,175,296,1,1755,1039]],"attack/back/1":[["armor",2,1608,0,148,206,134,88,1,546,0],["hem",2,1903,1784,77,59,180,293,1,1148,977]],"attack/back/2":[["armor",2,723,210,122,205,156,90,1,1206,0],["hem",2,1142,1907,76,58,176,293,1,479,1099]],"attack/back/3":[["armor",2,992,418,120,204,153,90,1,409,210],["hem",2,161,1967,76,57,176,294,1,1501,1099]],"meditate/back/1":[["armor",2,1075,1626,140,107,150,220,1,535,819],["hem",3,717,56,163,32,134,325,1,0,1271]],"idle/left/1":[["armor",2,1820,1433,90,158,170,85,1,1908,619],["hem",3,1694,0,106,44,164,241,1,1067,1217]],"walk/left/1":[["armor",2,445,418,136,204,154,92,1,1796,0],["hem",2,498,1907,163,58,134,294,1,1827,1039]],"walk/left/2":[["armor",2,583,418,130,204,147,92,1,0,210],["hem",2,663,1907,76,58,180,294,1,0,1099]],"walk/left/3":[["armor",2,715,418,134,204,159,92,1,132,210],["hem",2,741,1907,171,58,130,294,1,78,1099]],"walk/left/4":[["armor",2,851,418,139,204,146,94,1,268,210],["hem",2,914,1907,88,58,166,296,1,251,1099]],"attack/left/1":[["armor",2,1758,0,222,206,141,88,1,696,0],["hem",2,1982,1784,64,59,168,293,1,1227,977]],"attack/left/2":[["armor",2,1816,418,192,203,141,94,1,859,210],["hem",2,1220,1907,59,58,204,296,1,557,1099]],"attack/left/3":[["armor",2,1503,624,127,202,183,94,1,1608,210],["hem",2,1281,1907,60,58,217,294,1,618,1099]],"meditate/left/1":[["armor",2,531,1626,132,110,146,216,1,267,819],["hem",3,156,56,86,33,206,324,1,1457,1217]]},"bow":{"idle/front/1":[["armor",2,267,1626,128,156,152,97,1,137,819],["hem",3,1802,0,124,44,155,250,1,1175,1217]],"walk/front/1":[["armor",2,716,1031,131,199,152,94,1,1353,416],["hem",2,779,1967,54,56,195,291,1,141,1159]],"walk/front/2":[["armor",2,948,624,135,202,151,94,1,1053,210],["hem",2,1569,1846,46,58,197,294,1,978,1039]],"walk/front/3":[["armor",2,1726,1233,136,192,148,94,1,855,619],["hem",2,1898,1967,70,55,182,284,1,1260,1159]],"walk/front/4":[["armor",2,1085,624,144,202,140,94,1,1190,210],["hem",2,1617,1846,46,58,199,294,1,1026,1039]],"attack/front/1":[["armor",2,1632,624,130,202,161,96,1,1737,210],["hem",2,1528,1967,76,56,181,298,1,890,1159]],"attack/front/2":[["armor",2,283,1433,179,190,124,112,1,1095,619],["hem",3,334,0,160,54,124,300,1,1744,1159]],"attack/front/3":[["armor",2,415,1031,166,200,128,96,1,1185,416],["hem",2,1970,1967,76,55,186,300,1,1332,1159]],"meditate/front/1":[["armor",2,1375,1626,156,100,142,228,1,677,819],["hem",3,1048,56,163,29,135,326,1,331,1271]],"idle/right/1":[["armor",2,1730,1433,88,158,174,92,1,1818,619],["hem",3,1467,0,102,45,166,248,1,840,1217]],"walk/right/1":[["armor",2,1231,624,144,202,136,94,1,1336,210],["hem",2,1665,1846,171,58,128,294,1,1074,1039]],"walk/right/2":[["armor",2,148,418,148,204,140,92,1,1499,0],["hem",2,1838,1846,80,58,175,294,1,1247,1039]],"walk/right/3":[["armor",2,298,418,145,204,137,92,1,1649,0],["hem",2,0,1907,170,58,130,294,1,1329,1039]],"walk/right/4":[["armor",2,1349,0,132,206,138,92,1,287,0],["hem",2,172,1907,186,58,124,296,1,1501,1039]],"attack/right/1":[["armor",2,1114,418,146,204,144,94,1,531,210],["hem",2,1343,1907,50,58,180,296,1,680,1099]],"attack/right/2":[["armor",2,0,1233,172,198,130,98,1,1786,416],["hem",2,1606,1967,58,56,180,297,1,968,1159]],"attack/right/3":[["armor",2,287,0,147,208,143,87,1,0,0],["hem",2,1368,1784,52,60,178,294,1,613,977]],"meditate/right/1":[["armor",2,799,1626,132,108,158,218,1,401,819],["hem",3,563,56,152,32,140,324,1,1864,1217]],"idle/back/1":[["armor",2,1412,1433,134,161,150,85,1,1682,619],["hem",3,1337,0,128,46,153,244,1,710,1217]],"walk/back/1":[["armor",2,1146,1433,128,184,152,94,1,1552,619],["hem",3,669,0,72,50,184,276,1,42,1217]],"walk/back/2":[["armor",2,1350,1233,134,196,150,92,1,617,619],["hem",2,1109,1967,26,56,194,296,1,471,1159]],"walk/back/3":[["armor",2,1617,828,131,200,152,94,1,392,416],["hem",2,1683,1907,56,57,188,292,1,1020,1099]],"walk/back/4":[["armor",2,1483,0,123,206,158,92,1,421,0],["hem",2,426,1907,70,58,175,296,1,1755,1039]],"attack/back/1":[["armor",2,0,210,140,206,144,90,1,920,0],["hem",2,0,1846,79,59,178,294,1,1293,977]],"attack/back/2":[["armor",2,847,210,167,205,139,92,1,1330,0],["hem",2,1395,1907,73,58,185,295,1,732,1099]],"attack/back/3":[["armor",2,1764,624,130,202,158,92,1,1869,210],["hem",3,496,0,70,54,189,298,1,1906,1159]],"meditate/back/1":[["armor",2,1075,1626,140,107,150,220,1,535,819],["hem",3,717,56,163,32,134,325,1,0,1271]],"idle/left/1":[["armor",2,1820,1433,90,158,170,85,1,1908,619],["hem",3,1694,0,106,44,164,241,1,1067,1217]],"walk/left/1":[["armor",2,445,418,136,204,154,92,1,1796,0],["hem",2,498,1907,163,58,134,294,1,1827,1039]],"walk/left/2":[["armor",2,583,418,130,204,147,92,1,0,210],["hem",2,663,1907,76,58,180,294,1,0,1099]],"walk/left/3":[["armor",2,715,418,134,204,159,92,1,132,210],["hem",2,741,1907,171,58,130,294,1,78,1099]],"walk/left/4":[["armor",2,851,418,139,204,146,94,1,268,210],["hem",2,914,1907,88,58,166,296,1,251,1099]],"attack/left/1":[["armor",2,174,1233,146,198,155,96,1,0,619],["hem",3,568,0,57,54,204,299,1,1978,1159]],"attack/left/2":[["armor",2,322,1233,146,198,158,96,1,148,619],["hem",3,627,0,40,52,222,299,1,0,1217]],"attack/left/3":[["armor",2,436,0,136,208,153,88,1,149,0],["hem",2,1470,1907,56,58,200,296,1,807,1099]],"meditate/left/1":[["armor",2,531,1626,132,110,146,216,1,267,819],["hem",3,156,56,86,33,206,324,1,1457,1217]]}}};
+var MXTEST_PD_OUTFITS = { blue: "藍袍", huaqing: "華清套",
+  cloth: "布衣", sand: "沙行衣" };
 function mxTestPdParam(key) { return mxTestParam("paperdoll", key); }
 function mxTestPdAtlasFiles() {
   return MXTEST_PD_MANIFEST.atlases.concat(MXTEST_PD_MANIFEST.masks);
@@ -2129,7 +2486,8 @@ function mxTestPdLoad() {
 }
 mxTestPreloadSource(function () {
   var names = ["分層圖集一（470 圖層）", "分層圖集二",
-    "防具染色遮罩圖集"];
+    "布衣沙行衣圖集一（244 圖層）", "布衣沙行衣圖集二",
+    "防具染色遮罩圖集", "布衣沙行衣遮罩圖集"];
   return mxTestPdAtlasFiles().map(function (f, i) {
     return mxTestSheetItem("paperdoll:" + i, "分層換裝", 9,
       names[i] || f, mxTest.pdImgState, String(i),
@@ -2146,9 +2504,14 @@ function mxTestPdWeapon() {
   var wt = char ? currentWeaponType(char) : null;
   return MXTEST_PD_WEAPONS[wt] ? wt : null;
 }
+function mxTestPdOutfit() {
+  var o = mxTestPdParam("outfit");
+  if (mxTestPdParam("inspect") && o === "blue") o = "huaqing";
+  return MXTEST_PD_OUTFITS[o] ? o : "blue";
+}
 function mxTestPdOn() {
   return !!(mxTest.active && char && !dead &&
-    (mxTestPdParam("outfit") === "huaqing" ||
+    (mxTestPdParam("outfit") !== "blue" ||
      mxTestPdParam("inspect")));
 }
 function mxTestPdFrameSpec(facing, moving, phase) {
@@ -2185,7 +2548,8 @@ function mxTestPdFrameSpec(facing, moving, phase) {
   var key = action + "/" + dir + "/" + frame;
   if (!MXTEST_PD_MANIFEST.frames[wt][key]) return null;
   return { wt: wt, action: action, dir: dir, frame: frame,
-    key: key, dye: mxTestPdParam("dye") || "none" };
+    key: key, dye: mxTestPdParam("dye") || "none",
+    outfit: mxTestPdOutfit() };
 }
 function mxTestPdDyedArmor(layer, dyeRgb) {
   // layer: [id,atlas,sx,sy,w,h,dx,dy,maskAtlas,msx,msy]（半縮座標）
@@ -2220,7 +2584,8 @@ function mxTestPdDyedArmor(layer, dyeRgb) {
   return cv;
 }
 function mxTestPdCompose(spec) {
-  var cacheKey = spec.wt + "|" + spec.key + "|" + spec.dye;
+  var cacheKey = (spec.outfit || "huaqing") + "|" + spec.wt +
+    "|" + spec.key + "|" + spec.dye;
   var hit = mxTest.pdCache[cacheKey];
   if (hit) {
     var oi = mxTest.pdCacheOrder.indexOf(cacheKey);
@@ -2234,11 +2599,22 @@ function mxTestPdCompose(spec) {
   var c = cv.getContext("2d");
   var dyeRgb = (MXTEST_PD_DYES[spec.dye] || [])[1];
   var layers = MXTEST_PD_MANIFEST.frames[spec.wt][spec.key];
+  if (spec.outfit && spec.outfit !== "huaqing" &&
+      MXTEST_PD_ARMOR[spec.outfit]) {
+    // 布衣/沙行衣：reference 層照試點，armor 層換新套 armor＋hem
+    var swap = MXTEST_PD_ARMOR[spec.outfit][spec.wt][spec.key];
+    var merged = [];
+    layers.forEach(function (L) {
+      if (L[0] === "armor") { merged.push(swap[0]); merged.push(swap[1]); }
+      else merged.push(L);
+    });
+    layers = merged;
+  }
   for (var i = 0; i < layers.length; i++) {
     var L = layers[i];
     var dx = L[6] / 2, dy = L[7] / 2;
     var dw = L[4] / 2, dh = L[5] / 2;
-    if (L[0] === "armor" && dyeRgb) {
+    if ((L[0] === "armor" || L[0] === "hem") && dyeRgb) {
       c.drawImage(mxTestPdDyedArmor(L, dyeRgb), dx, dy, dw, dh);
     } else {
       c.drawImage(mxTest.pdImg[L[1]], L[2], L[3], L[4], L[5],
@@ -2255,20 +2631,22 @@ function mxTestPdCompose(spec) {
   }
   return cv;
 }
-function mxTestPdPrewarm(wt, dye) {
+function mxTestPdPrewarm(wt, dye, outfit) {
   if (!mxTestPdAtlasReady()) { mxTestPdLoad(); return 0; }
   wt = wt || mxTestPdWeapon();
   if (!wt) return 0;
   dye = dye || mxTestPdParam("dye") || "none";
+  outfit = outfit || mxTestPdOutfit();
+  if (outfit === "blue") outfit = "huaqing";
   var gen = ++mxTest.pdWarmGen;
   var queue = [];
   Object.keys(MXTEST_PD_ACTIONS).forEach(function (action) {
     MXTEST_PD_DIRS.forEach(function (dir) {
       for (var f = 1; f <= MXTEST_PD_ACTIONS[action][1]; f++) {
         var key = action + "/" + dir + "/" + f;
-        if (!mxTest.pdCache[wt + "|" + key + "|" + dye])
+        if (!mxTest.pdCache[outfit + "|" + wt + "|" + key + "|" + dye])
           queue.push({ wt: wt, action: action, dir: dir,
-            frame: f, key: key, dye: dye });
+            frame: f, key: key, dye: dye, outfit: outfit });
       }
     });
   });
@@ -2284,10 +2662,12 @@ function mxTestPdPrewarm(wt, dye) {
 }
 function mxTestPdStatusText() {
   var wt = char ? currentWeaponType(char) : null;
-  var outfit = mxTestPdParam("inspect") ? "逐格檢視" :
-    (mxTestPdParam("outfit") === "huaqing"
-      ? (MXTEST_PD_WEAPONS[wt] ? "華清套" : "華清套（此武器未入試點）")
-      : "藍袍");
+  var o = mxTestPdParam("outfit");
+  var oname = MXTEST_PD_OUTFITS[o] || "藍袍";
+  var outfit = mxTestPdParam("inspect")
+    ? "逐格檢視（" + (o === "blue" ? "華清套" : oname) + "）"
+    : (o !== "blue" && !MXTEST_PD_WEAPONS[wt]
+      ? oname + "（此武器未入分層）" : oname);
   var wname = MXTEST_RAISE_WEAPONS[wt] || wt || "—";
   var dye = (MXTEST_PD_DYES[mxTestPdParam("dye")] || ["原色"])[0];
   return outfit + " · " + wname + " · " + dye +
@@ -2321,9 +2701,13 @@ function mxTestPdSetAuto(on) {
   mxTestPdLoad(); mxTestPdPrewarm();
   mxTest.pdAutoTimer = setInterval(function () {
     if (!mxTest.active) { mxTestPdStopAuto(); return; }
+    var order = ["blue", "huaqing", "cloth", "sand"];
+    var cur = order.indexOf(MXTEST_PARAMS.paperdoll.outfit);
     MXTEST_PARAMS.paperdoll.outfit =
-      MXTEST_PARAMS.paperdoll.outfit === "huaqing"
-        ? "blue" : "huaqing";
+      order[(cur + 1) % order.length];
+    if (MXTEST_PARAMS.paperdoll.outfit !== "blue")
+      mxTestPdPrewarm(null, null,
+        MXTEST_PARAMS.paperdoll.outfit);
     mxTestPdSyncStatus();
   }, 2000);
   mxTestPdClosePanel();
@@ -2339,7 +2723,7 @@ function mxTestPdDraw(x, y, facing, phase, moving, running) {
     ? Math.sin(phase * 0.4) * 1.2 : 0;
   mxTest.pdLast = { wt: spec.wt, action: spec.action,
     dir: spec.dir, frame: spec.frame, dye: spec.dye,
-    outfit: mxTestPdParam("outfit"),
+    outfit: spec.outfit,
     inspect: !!mxTestPdParam("inspect"), x: x, y: y,
     footY: y - bob - h + 4 + h * 711 / 736,
     cacheSize: mxTest.pdCacheOrder.length };
@@ -2381,15 +2765,18 @@ function mxTestPdAttackDrawing() {
 }
 mxTestRegister({
   id: "paperdoll", cat: "paperdoll", catLabel: "分層換裝",
-  title: "分層人物試點：華清套（刀槍弓）",
+  title: "分層換裝：華清套／布衣／沙行衣（刀槍弓）",
   desc: "華清絲甲＋玉簪＋踏雲靴分層試點：刀槍弓四方向企／走／攻／坐共 108 格，按圖層次序疊合（肢體互遮、腳腕位跟掛點），跑動中切套裝／武器／染色唔中斷動作唔重置幀序。染色只套防具層，皮膚頭髮唔變色。劍拳暗器未入試點，切過去自動藍袍舊圖。只入測試空間，正式玩法照舊，試完先批量。",
   controls: [
     { key: "outfit", type: "select", label: "套裝（一撳切換）",
       def: "blue",
-      options: [["blue", "藍袍"], ["huaqing", "華清套"]],
+      options: [["blue", "藍袍"], ["huaqing", "華清套"],
+        ["cloth", "布衣"], ["sand", "沙行衣"]],
       desc: "撳完預設即收面板返場景睇跑動；行走／出招／打坐中切換唔停動作。",
       onChange: function (v) {
-        if (v === "huaqing") { mxTestPdLoad(); mxTestPdPrewarm(); }
+        if (v !== "blue") {
+          mxTestPdLoad(); mxTestPdPrewarm(null, null, v);
+        }
         mxTestPdMaybeClose();
       } },
     { key: "weapon", type: "select", label: "武器（一撳切換）",
@@ -2405,7 +2792,7 @@ mxTestRegister({
       def: "none",
       options: [["none", "原色"], ["red", "朱紅"], ["blue", "靛藍"],
         ["green", "松綠"], ["purple", "紫棠"], ["gold", "金黃"]],
-      desc: "遮罩只套華清絲甲防具層，皮膚、頭髮、玉簪、靴唔變色；撳完收面板。",
+      desc: "遮罩只套防具層（華清絲甲／布衣／沙行衣連下襬），皮膚、頭髮、玉簪、靴唔變色；撳完收面板。",
       onChange: function () {
         mxTestPdLoad(); mxTestPdPrewarm();
         mxTestPdMaybeClose();
@@ -2414,12 +2801,12 @@ mxTestRegister({
       label: "切換兼收面板",
       desc: "開：切套裝／武器／染色即收面板唔遮人物。關：留喺面板逐項對照。" },
     { key: "autoRotate", type: "toggle", def: false,
-      label: "自動輪換藍袍↔華清（2 秒）",
-      desc: "開即收面板，每 2 秒自動切換，行走中睇閃唔閃跳唔跳；再開面板熄返或離場自動停。",
+      label: "自動輪換四套（2 秒）",
+      desc: "開即收面板，每 2 秒藍袍→華清套→布衣→沙行衣循環切換，行走中睇閃唔閃跳唔跳；再開面板熄返或離場自動停。",
       onChange: function (v) { mxTestPdSetAuto(v); } },
     { key: "inspect", type: "toggle", def: false,
       label: "逐格檢視（定格）",
-      desc: "開：人物定格顯示下面揀嘅動作／方向／格數，快速驗 108 格，唔使逐格行出嚟；武器用上面武器掣切。",
+      desc: "開：人物定格顯示當前套裝（藍袍時用華清套）下面揀嘅動作／方向／格數，快速驗每套 108 格，唔使逐格行出嚟；套裝同武器用上面掣切。",
       onChange: function (v) {
         if (v) { mxTestPdLoad(); mxTestPdPrewarm(); }
         mxTestPdSyncStatus();
@@ -2442,7 +2829,7 @@ mxTestRegister({
 });
 // 被鎖定偵測：aggro 名單差集，新怪首次鎖定先觸發閃現
 function mxTestInteractAggroTick() {
-  if (!mxTest.active || dead) return false;
+  if (dead || !char) return false;
   var cur = (typeof monsters !== "undefined" ? monsters : [])
     .filter(function (m) { return m && !m.dead && m.aggro; });
   var fresh = cur.filter(function (m) {
@@ -2451,13 +2838,22 @@ function mxTestInteractAggroTick() {
   mxTest.interactAggro = cur;
   if (fresh.length) {
     mxTest.interactLockStart = Date.now();
-    mxLoadInteractFxImage("locked");
+    mxMatEnsureLoad("interactfx:locked",
+      mxTest.interactImgState.locked,
+      function () { mxLoadInteractFxImage("locked"); });
     return true;
   }
   return false;
 }
 function mxTestDrawLockedLayer(time) {
-  if (!mxTest.active || dead) return 0;
+  if (dead || !char) return 0;
+  if (!mxTest.active && !mxMatEnabled()) {
+    mxTest.interactAggro = (typeof monsters !== "undefined"
+      ? monsters : []).filter(function (m) {
+        return m && !m.dead && m.aggro;
+      });
+    return 0; // 程式模式唔出被鎖定記號（舊版本來冇）
+  }
   mxTestInteractAggroTick();
   var start = mxTest.interactLockStart;
   if (!start) return 0;
@@ -2493,15 +2889,17 @@ function mxTestDrawLockedLayer(time) {
 function mxTestDrawQuestMark(x, y, time, dy) {
   if (!mxTestInteractOn("quest")) return false;
   if (!mxTestInteractReady("quest")) {
-    mxLoadInteractFxImage("quest");
+    mxMatEnsureLoad("interactfx:quest",
+      mxTest.interactImgState.quest,
+      function () { mxLoadInteractFxImage("quest"); });
     return false; // 未載入完程式記號後備
   }
-  var mul = mxTestParam("interact", "size") || 1;
+  var mul = mxMatParam("interact", "size") || 1;
   var d = 118 * mul;
   var bounce = Math.sin((time || 0) * 3.8) * 3;
   var cy = y - (dy || 112) + bounce + d * 0.295;
   var frame = mxTestAuraFrameAt(time || 0,
-    mxTestParam("interact", "duration") || 1.6);
+    mxMatParam("interact", "duration") || 1.6);
   return mxTestDrawInteractSheet("quest", x, cy, frame, 0.96);
 }
 function mxTestDrawQuestProgramMark(x, y, time) {
@@ -2592,7 +2990,7 @@ function mxTestTryQuestNpc() {
     : "任務記號程式版對照：金圓加感嘆號。", 3000);
 }
 function mxTestDrawInteractLayer(front, time) {
-  if (!mxTest.active || dead) return 0;
+  if (dead || !char) return 0;
   var drawn = mxTestDrawMeditateLayer(front, time);
   if (front) {
     drawn += mxTestDrawLockedLayer(time);
@@ -2603,17 +3001,37 @@ function mxTestDrawInteractLayer(front, time) {
 
 // ---- 流程序列引擎（傳送/死亡/復活/升級模擬）----
 // phases: [{fx,dur,visFrom,visTo,grey,label,atStart}]
-function mxTestAuditStartSeq(kind, phases, onDone) {
-  mxTest.auditSeq = { kind: kind, phases: phases,
+function mxSeqMake(kind, phases, onDone) {
+  var seq = { kind: kind, phases: phases,
     start: Date.now(), onDone: onDone || null,
     doneHandled: false, startedPhases: {} };
   phases.forEach(function (ph) {
     if (ph.fx) mxLoadOnceFxImage(ph.fx);
   });
+  return seq;
+}
+function mxTestAuditStartSeq(kind, phases, onDone) {
+  mxTest.auditSeq = mxSeqMake(kind, phases, onDone);
   return mxTest.auditSeq;
 }
+// fx3-175 Phase B：正式流程同測試模擬共用序列引擎，狀態槽
+// 分開（mxMatFlow.seq vs mxTest.auditSeq），互唔污染。
+function mxMatStartSeq(kind, phases, onDone) {
+  mxMatFlow.seq = mxSeqMake(kind, phases, onDone);
+  mxMatFlow.lastKind = kind;
+  return mxMatFlow.seq;
+}
 function mxTestAuditSeqState(now) {
-  var seq = mxTest.auditSeq;
+  return mxSeqStateOf(mxTest.auditSeq, now, function () {
+    mxTest.auditSeq = null;
+  });
+}
+function mxMatSeqState(now) {
+  return mxSeqStateOf(mxMatFlow.seq, now, function () {
+    mxMatFlow.seq = null;
+  });
+}
+function mxSeqStateOf(seq, now, clearFn) {
   if (!seq) return null;
   now = now || Date.now();
   var t = (now - seq.start) / 1000, acc = 0;
@@ -2625,7 +3043,14 @@ function mxTestAuditSeqState(now) {
         if (ph.atStart) ph.atStart();
       }
       var p = ph.dur > 0 ? (t - acc) / ph.dur : 1;
+      var pose = ph.pose || null;
+      if (ph.poseSeq) {
+        pose = p < ph.poseSeq.midAt ? ph.poseSeq.start
+          : (p < ph.poseSeq.endAt ? ph.poseSeq.mid
+            : ph.poseSeq.end);
+      }
       return { kind: seq.kind, phase: i, fx: ph.fx || null,
+        pose: pose,
         progress: p, label: ph.label || "",
         vis: (ph.visFrom == null ? 1 : ph.visFrom) +
           ((ph.visTo == null ? 1 : ph.visTo) -
@@ -2637,41 +3062,135 @@ function mxTestAuditSeqState(now) {
   if (!seq.doneHandled) {
     seq.doneHandled = true;
     var cb = seq.onDone;
-    mxTest.auditSeq = null;
+    clearFn();
     if (cb) cb();
   }
   return { kind: seq.kind, done: true, vis: 1, grey: false,
-    fx: null, progress: 1, label: "" };
+    fx: null, pose: null, progress: 1, label: "" };
 }
 function mxTestAuditPlayerVis() {
-  if (!mxTest.active || !mxTest.auditSeq)
-    return { alpha: 1, grey: false };
-  var st = mxTestAuditSeqState();
+  // fx3-173 倒下等待揀復活：倒地圖載入好就實色顯示倒地圖；
+  // 開關關／未載入好照 fx3-172 灰化淡出企姿佔位。正式真
+  // 倒下（mxMatFlow.down）同一規則。
+  var downWait = mxTest.active
+    ? (mxTest.auditDown && !mxTest.auditSeq)
+    : (mxMatFlow.down && !mxMatFlow.seq);
+  if (downWait) {
+    if (mxTestDownPoseReady("down"))
+      return { alpha: 1, grey: false };
+    return { alpha: 0.35, grey: true };
+  }
+  var seq = mxTest.active ? mxTest.auditSeq : mxMatFlow.seq;
+  if (!seq) return { alpha: 1, grey: false };
+  var st = mxTest.active ? mxTestAuditSeqState()
+    : mxMatSeqState();
   if (!st || st.done) return { alpha: 1, grey: false };
   return { alpha: Math.max(0, Math.min(1, st.vis)),
     grey: st.grey };
 }
+// fx3-172 升級光柱更高更長：素材垂直拉高（光柱類非等比可
+// 接受，人物唔拉）＋程式上升金粒／地面擴散環／頂部光暈輔助，
+// 唔淨係放大到糊。高度倍率／時長面板滑桿，預設 1.75×／1.9 秒
+// （舊版 216 方形約 0.9 秒）；關 a4 開關返舊尺寸舊時長對照。
+function mxTestDrawLevelupTall(progress, front, heightMul) {
+  var img = mxTestAlphaCanvasFor("oncefx:levelup");
+  if (!img || !(img.naturalWidth || img.width)) {
+    mxMatEnsureLoad("oncefx:levelup", mxTest.onceImgState.levelup,
+      function () { mxLoadOnceFxImage("levelup"); });
+    return false;
+  }
+  var mul = mxMatParam("audit", "onceSize") || 1;
+  var w = 216 * 1.18 * mul;
+  var h = 216 * (heightMul || 1.75) * mul;
+  var frame = Math.max(0, Math.min(15, Math.floor(progress * 16)));
+  var sx = (frame % 4) * 256, sy = Math.floor(frame / 4) * 256;
+  var bottom = player.y + 16;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  if (front) {
+    ctx.beginPath();
+    ctx.rect(player.x - w / 2, player.y - 6, w, h / 2);
+    ctx.clip();
+    ctx.globalAlpha = 0.4;
+  } else {
+    ctx.globalAlpha = 0.98;
+  }
+  ctx.drawImage(img, sx, sy, 256, 256,
+    player.x - w / 2, bottom - h, w, h);
+  ctx.restore();
+  if (front) return true;
+  // 程式輔助（後層，唔遮名牌）：地面擴散雙環＋上升金粒＋頂光暈
+  var fade = Math.sin(Math.min(1, progress) * Math.PI);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  [0, 0.45].forEach(function (off) {
+    var rp = ((progress * 1.6 + off) % 1);
+    ctx.globalAlpha = 0.55 * (1 - rp) * fade + 0.08;
+    ctx.strokeStyle = "#f2c14e";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y + 6, 34 + rp * 120,
+      (34 + rp * 120) * 0.36, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  for (var i = 0; i < 42; i++) {
+    var seed = (i * 2654435761 % 1000) / 1000;
+    var seed2 = (i * 40503 % 1000) / 1000;
+    var rise = (progress * (0.75 + seed2 * 0.6) + seed) % 1;
+    var px = player.x + (seed - 0.5) * 150 +
+      Math.sin((progress * 6 + i) * 1.7) * 9;
+    var py = player.y + 10 - rise * (h * 0.92);
+    ctx.globalAlpha = 0.85 * fade * (1 - rise * 0.55);
+    ctx.fillStyle = i % 3 ? "#ffd76b" : "#fff3c4";
+    ctx.beginPath();
+    ctx.arc(px, py, 2 + seed2 * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  var glow = ctx.createRadialGradient(player.x, bottom - h * 0.96,
+    4, player.x, bottom - h * 0.96, 86);
+  glow.addColorStop(0, "rgba(255,226,140," + (0.75 * fade) + ")");
+  glow.addColorStop(1, "rgba(255,226,140,0)");
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(player.x, bottom - h * 0.96, 86, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  return true;
+}
+function mxTestAuditOpLocked() {
+  if (mxTest.active)
+    return !!(mxTest.auditDown ||
+      Date.now() < mxTest.auditLockUntil);
+  // 正式：死亡化墨/倒下等待/復活/傳送序列期間鎖操作
+  // （普攻/技能經 tryAttackHit/castSkill 既有守衛，面板/
+  // 對話/打坐/食藥經 Phase B wrapper，移動經釘位）
+  return !!(mxMatFlow.seq || mxMatFlow.down);
+}
 function mxTestDrawAuditSeqLayer(front) {
-  if (!mxTest.active) return 0;
+  // 測試模擬同正式真流程共用繪製；狀態槽分開揀
+  var inkBag = mxTest.active ? mxTest : mxMatFlow;
+  var inkKey = mxTest.active ? "auditInk" : "ink";
   var drawn = 0;
   // 死亡淡墨痕（地面，後層）
-  if (!front && mxTest.auditInk) {
-    var remain = mxTest.auditInk.until - Date.now();
-    if (remain <= 0) mxTest.auditInk = null;
+  if (!front && inkBag[inkKey]) {
+    var remain = inkBag[inkKey].until - Date.now();
+    if (remain <= 0) inkBag[inkKey] = null;
     else {
       ctx.save();
       ctx.globalAlpha = Math.min(0.5, remain / 4000);
       ctx.fillStyle = "#2e3440";
       ctx.beginPath();
-      ctx.ellipse(mxTest.auditInk.x, mxTest.auditInk.y + 4,
+      ctx.ellipse(inkBag[inkKey].x, inkBag[inkKey].y + 4,
         54, 19, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       drawn++;
     }
   }
-  // 第 9 項三層環半徑預覽（地面後層，標籤分級）
-  if (!front && Date.now() < mxTest.auditRingPreviewUntil) {
+  // 第 9 項三層環半徑預覽（地面後層，標籤分級，只測試）
+  if (mxTest.active && !front &&
+      Date.now() < mxTest.auditRingPreviewUntil) {
     var radii = mxTestAuditRingRadii();
     [["buff貼腳", radii.buff, "#57c84d"],
      ["陣圖中圈", radii.sustain, "#2ec4b6"],
@@ -2693,9 +3212,35 @@ function mxTestDrawAuditSeqLayer(front) {
       drawn++;
     });
   }
-  var st = mxTest.auditSeq ? mxTestAuditSeqState() : null;
+  // fx3-172 倒下操作鎖：釘返倒下位置／方向，搖桿推唔郁人物；
+  // 浮字＋細掣跟人物螢幕位置逐幀定位（鏡頭郁都跟住）。
+  var downPos = mxTest.active
+    ? (mxTest.auditDown ? mxTest.auditDownPos : null)
+    : (mxMatFlow.down ? mxMatFlow.downPos : null);
+  if (downPos) {
+    player.x = downPos.x;
+    player.y = downPos.y;
+    // fx3-173 位置照釘唔郁得，方向跟當前 facing（推搖桿轉向
+    // 即換倒地圖方向，方便驗四方向；切武器同理即換圖）
+    downPos.facing = player.facing;
+    player.moving = false; player.running = false;
+    if (front) mxTestDownUiPlace();
+  }
+  // 正式傳送/復活序列釘位：搖桿/自動導航推唔郁（操作鎖）
+  if (!mxTest.active && mxMatFlow.seq && mxMatFlow.pinPos) {
+    player.x = mxMatFlow.pinPos.x;
+    player.y = mxMatFlow.pinPos.y;
+    player.moving = false; player.running = false;
+  }
+  var seqObj = mxTest.active ? mxTest.auditSeq : mxMatFlow.seq;
+  var st = seqObj ? (mxTest.active ? mxTestAuditSeqState()
+    : mxMatSeqState()) : null;
   if (st && !st.done && st.fx) {
-    if (mxTestDrawOnceSheet(st.fx, player.x, player.y,
+    if (st.fx === "levelup" && st.kind === "levelup") {
+      var ph = seqObj && seqObj.phases[st.phase];
+      if (mxTestDrawLevelupTall(st.progress, front,
+          ph && ph.heightMul)) drawn++;
+    } else if (mxTestDrawOnceSheet(st.fx, player.x, player.y,
         st.progress, front)) drawn++;
     if (!front && st.label) {
       ctx.save();
@@ -2745,7 +3290,10 @@ function mxTestAuditTryWalkBoundary() {
   player.x = Math.min(2260, player.x + 140);
   showToast("行路過邊界：唔播傳送漩渦，唔拖慢探索。", 3000);
 }
-// 第 2 項：死亡先化墨灰化→先彈（假）死亡視窗，留淡墨痕
+// 第 2 項（fx3-172 改版）：死亡唔彈窗——化墨灰化→人物上方
+// 浮動字「你已倒下」停留＋人物兩旁細掣「原地復活／安全區
+// 復活」，倒下期間操作鎖。關 a2 開關返舊彈窗流程對照。
+// 人物倒下／復活動作素材稍後製作，今輪灰化淡出佔位。
 function mxTestAuditDeathWindow(show) {
   var el = document.getElementById("mxTestAuditDeathWin");
   if (!show) { if (el) el.remove(); return; }
@@ -2754,7 +3302,7 @@ function mxTestAuditDeathWindow(show) {
   el.id = "mxTestAuditDeathWin";
   el.className = "mxTestAuditDeathWin";
   el.innerHTML = '<div class="mxPopTitle">你倒下了（試放）</div>' +
-    '<div class="mxTestCtlDesc">化墨播完先彈窗；腳下留淡墨痕。' +
+    '<div class="mxTestCtlDesc">舊流程對照：死亡視窗彈出遮人。' +
     "唔扣經驗、唔跌裝、唔真死。</div>" +
     '<button type="button" class="mxPopBtn" ' +
     'id="mxTestAuditReviveBtn">復活試放</button>';
@@ -2764,10 +3312,67 @@ function mxTestAuditDeathWindow(show) {
       mxTestAuditTryRevive();
     });
 }
+function mxTestDownUi(show) {
+  var el = document.getElementById("mxTestDownUi");
+  if (!show) { if (el) el.remove(); return; }
+  if (el) { mxTestDownUiPlace(); return; }
+  el = document.createElement("div");
+  el.id = "mxTestDownUi";
+  el.className = "mxTestDownUi";
+  el.innerHTML =
+    '<div class="mxTestDownText">你已倒下</div>' +
+    '<div class="mxTestDownBtns">' +
+    '<button type="button" class="mxPopBtn mxTestDownBtn" ' +
+    'id="mxTestReviveHereBtn">原地復活</button>' +
+    '<button type="button" class="mxPopBtn mxTestDownBtn" ' +
+    'id="mxTestReviveSafeBtn">安全區復活</button></div>';
+  document.body.appendChild(el);
+  // 同一 DOM 兩套狀態分清：測試內行模擬復活，正式行真復活
+  el.querySelector("#mxTestReviveHereBtn")
+    .addEventListener("click", function () {
+      if (mxTest.active) mxTestAuditReviveChoice("here");
+      else mxMatReviveChoice("here");
+    });
+  el.querySelector("#mxTestReviveSafeBtn")
+    .addEventListener("click", function () {
+      if (mxTest.active) mxTestAuditReviveChoice("safe");
+      else mxMatReviveChoice("safe");
+    });
+  mxTestDownUiPlace();
+}
+function mxTestDownUiPlace() {
+  var el = document.getElementById("mxTestDownUi");
+  if (!el) return;
+  if (!mxTest.active && !mxMatFlow.down) return;
+  var cv = document.querySelector("canvas");
+  var rect = cv ? cv.getBoundingClientRect()
+    : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  var scale = (typeof lastView !== "undefined" && lastView.scale)
+    || 1;
+  var sx = rect.left + (player.x - cam.x) * scale;
+  var sy = rect.top + (player.y - cam.y) * scale;
+  var w = el.offsetWidth || 320, h = el.offsetHeight || 170;
+  // 浮字喺人物上方、兩細掣分列人物兩旁（CSS 間距讓開本體）；
+  // 成組跟人物螢幕位置，鉗喺畫面內唔凸邊。
+  var left = Math.max(w / 2 + 6,
+    Math.min(innerWidth - w / 2 - 6, sx));
+  var top = Math.max(h / 2 + 6,
+    Math.min(innerHeight - h / 2 - 6, sy - 34 * scale));
+  el.style.left = left + "px";
+  el.style.top = top + "px";
+  el.dataset.playerScreenX = String(Math.round(sx));
+  el.dataset.playerScreenY = String(Math.round(sy));
+}
+function mxTestAuditClearDown() {
+  mxTest.auditDown = false;
+  mxTest.auditDownPos = null;
+  mxTestDownUi(false);
+}
 function mxTestAuditTryDeath() {
   if (!mxTest.active || !char || dead) return;
   mxTestAuditClosePanel();
   mxTestAuditDeathWindow(false);
+  mxTestAuditClearDown();
   if (!mxTestAuditOn(2)) {
     mxTestAuditDeathWindow(true);
     showToast("舊流程對照：死亡視窗即彈遮人，化墨睇唔到。", 3000);
@@ -2775,53 +3380,339 @@ function mxTestAuditTryDeath() {
   }
   var dur = mxTestParam("audit", "deathDur") || 0.8;
   mxTestAuditStartSeq("death", [
-    { fx: "death", dur: dur, visFrom: 1, visTo: 0.15,
+    { fx: "death", dur: dur, visFrom: 1, visTo: 0.35,
       grey: true, label: "死亡化墨 · 灰化中" }
   ], function () {
     mxTest.auditInk = { x: player.x, y: player.y,
       until: Date.now() + 30000 };
-    mxTestAuditDeathWindow(true);
+    mxTest.auditDown = true;
+    mxTest.auditDownPos = { x: player.x, y: player.y,
+      facing: player.facing };
+    player.moving = false; player.running = false;
+    autoAtk = false; clearTarget();
+    mxTestDownUi(true); // 唔彈窗：浮字＋人物旁細掣
   });
 }
-// 第 3 項：復活閂窗後金焰淡入，期間無敵＋鎖操作，播完先郁得
-function mxTestAuditTryRevive() {
+// 第 3 項：復活金焰淡入，期間無敵＋鎖操作，播完先郁得。
+// fx3-172：原地復活照此；安全區復活先傳送出淡出→移去場地
+// 入口安全位（中心以南）→傳送入→金焰，模擬返安全區復活。
+function mxTestAuditReviveChoice(where) {
+  if (!mxTest.active || !char || !mxTest.auditDown) return;
+  mxTestAuditClearDown();
+  mxTestAuditTryRevive(where, true);
+}
+function mxTestAuditTryRevive(where, wasDown) {
   if (!mxTest.active || !char) return;
   mxTestAuditDeathWindow(false);
+  mxTestAuditClearDown();
   mxTestAuditClosePanel();
   if (!mxTestAuditOn(3)) {
     mxTest.auditInk = null;
+    if (where === "safe") {
+      player.x = MXTEST_CX; player.y = MXTEST_CY + 300;
+      cam.snapped = false;
+    }
     showToast("舊流程對照：撳掣即企起，冇淡入冇無敵窗。", 3000);
     return;
   }
   var dur = mxTestParam("audit", "reviveDur") || 0.7;
+  // fx3-173 金焰時序：頭段維持倒地（直接試放就半跪起）→
+  // 半跪切入時點（面板滑桿，預設 25%）換半跪撐起圖→尾段
+  // 80% 還原企姿；人物圖開住 alpha 由 0.85 淡入唔突然跌淡。
+  var poseOn = mxTestDownPoseOn();
+  var poseSeq = poseOn ? {
+    start: wasDown ? "down" : "revive", mid: "revive",
+    end: null,
+    midAt: wasDown
+      ? (mxTestParam("audit", "revivePoseAt") == null
+        ? 0.25 : mxTestParam("audit", "revivePoseAt")) : 0,
+    endAt: 0.8 } : null;
+  var vis0 = poseOn ? 0.85 : 0.35;
+  if (where === "safe") {
+    var tp = mxTestParam("audit", "tpDur") || 0.5;
+    mxTest.auditLockUntil =
+      Date.now() + (tp * 2 + 0.18 + dur) * 1000;
+    mxTestAuditStartSeq("revive-safe", [
+      { fx: "teleport-out", dur: tp,
+        visFrom: poseOn ? 1 : 0.35, visTo: 0,
+        grey: true, pose: poseOn ? "down" : null,
+        label: "安全區復活 · 傳送出" },
+      { fx: null, dur: 0.18, visFrom: 0, visTo: 0,
+        pose: poseOn ? "down" : null,
+        label: "返安全區（模擬）",
+        atStart: function () {
+          mxTest.auditInk = null;
+          player.x = MXTEST_CX;
+          player.y = MXTEST_CY + 300;
+          cam.snapped = false;
+        } },
+      { fx: "teleport-in", dur: tp, visFrom: 0, visTo: vis0,
+        grey: true, pose: poseOn ? "down" : null,
+        label: "安全區復活 · 傳送入" },
+      { fx: "revive", dur: dur, visFrom: vis0, visTo: 1,
+        poseSeq: poseSeq,
+        label: "復活金焰 · 期間無敵" }
+    ], function () {
+      mxTest.auditLockUntil = 0;
+      showToast("安全區復活完成（模擬移去場地入口安全位），" +
+        "可以操作。", 3000);
+    });
+    return;
+  }
   mxTest.auditLockUntil = Date.now() + dur * 1000;
   mxTestAuditStartSeq("revive", [
-    { fx: "revive", dur: dur, visFrom: 0, visTo: 1,
+    { fx: "revive", dur: dur, visFrom: vis0, visTo: 1,
+      poseSeq: poseSeq,
       label: "復活金焰 · 期間無敵",
       atStart: function () { mxTest.auditInk = null; } }
   ], function () {
     mxTest.auditLockUntil = 0;
-    showToast("復活完成，可以操作。", 2600);
+    showToast("原地復活完成，可以操作。", 2600);
   });
 }
-// 第 4 項：升級光柱播完先彈提示；關開關=彈窗即出遮光柱
+// 第 4 項（fx3-172）：升級光柱更高更長＋提示延遲到播完先出；
+// 關開關=舊版原尺寸原時長＋彈窗即出對照。
 function mxTestAuditTryLevelup() {
   if (!mxTest.active || !char || dead) return;
   mxTestAuditClosePanel();
-  var dur = mxTestParam("audit", "levelDur") || 0.9;
   if (!mxTestAuditOn(4)) {
+    mxTest.auditLevelLast = { tall: false, heightMul: 1,
+      dur: 0.9, startedAt: Date.now(), toastAt: Date.now() };
     showToast("升級！（舊流程：彈窗即出，可能遮光柱）", 3000);
-    mxTestSpawnOnceFx("levelup", player.x, player.y, dur);
+    mxTestSpawnOnceFx("levelup", player.x, player.y, 0.9);
     return;
   }
+  var dur = mxTestParam("audit", "levelDur") || 1.9;
+  var heightMul = mxTestParam("audit", "levelHeight") || 1.75;
+  mxTest.auditLevelLast = { tall: true, heightMul: heightMul,
+    dur: dur, startedAt: Date.now(), toastAt: 0 };
   mxTestAuditStartSeq("levelup", [
     { fx: "levelup", dur: dur, visFrom: 1, visTo: 1,
-      label: "升級光柱" }
+      heightMul: heightMul, label: "升級光柱" }
   ], function () {
+    if (mxTest.auditLevelLast)
+      mxTest.auditLevelLast.toastAt = Date.now();
     showToast("升級！（彈窗延遲到光柱播完先出）", 3200);
-    addFloater(player.x, player.y - 150, "升級提示（延遲）",
+    addFloater(player.x, player.y - 170, "升級提示（延遲）",
       "#f2d16b", 22);
   });
+}
+// ---- fx3-175 Phase B 正式真流程（死亡/復活/傳送/升級）----
+// 素材模式先行；程式模式唔入呢度（舊彈窗/即時切圖/舊
+// toast 照舊俾用戶揀）。懲罰/掉落/deathInfo/persist 時機
+// 喺 03 damagePlayer 原路徑一字不改，呢度只接視覺流程同
+// 復活選擇；比武/試煉塔/演武死亡喺 damagePlayer 早段已
+// return，唔會 set dead，唔入新流程。
+function mxMatFlowDur(key, def) {
+  var v = mxMatParam("audit", key);
+  return (v == null || !(v > 0)) ? def : v;
+}
+function mxMatEnterDown() {
+  mxMatFlow.down = true;
+  mxMatFlow.downPos = { x: player.x, y: player.y,
+    facing: player.facing };
+  mxMatFlow.pinPos = null;
+  player.moving = false; player.running = false;
+  autoAtk = false; clearTarget();
+  mxTestDownUi(true); // 浮字「你已倒下」＋人物旁細掣，唔彈窗
+  layout(); // layout wrapper 守衛收起 deathOverlay
+}
+// fx3-175 Phase D 死亡收介面：新功能引導卡（.mxPopPanel
+// z94）/對話/面板開住死，浮字細掣俾佢哋遮住（掣撳到但睇唔
+// 清）。死亡一刻收起對話＋引導卡＋面板：引導 state/step 已
+// persist，復活後任務頁新功能重做唔會唔見；NPC 對話重新
+// 交談就開返。程式模式死亡彈窗（z58）同樣受惠。低風險：
+// 只收 DOM/flag，唔改任務/存檔/判定。CSS 另將 DownUi 升
+// z97 高過引導卡，雙保險。
+function mxMatCloseOverlaysOnDeath() {
+  try {
+    if (typeof dlgOpen !== "undefined" && dlgOpen &&
+        typeof closeDialogue === "function") closeDialogue();
+  } catch (e) {}
+  try {
+    if (typeof mxQGuideActive !== "undefined" && mxQGuideActive) {
+      mxQGuideActive = null;
+      if (typeof mxQRenderGuide === "function") mxQRenderGuide();
+      showToast("引導暫停，復活後任務頁新功能可以重做", 3200);
+    }
+  } catch (e) {}
+  try {
+    if (typeof panelOpen !== "undefined" && panelOpen &&
+        typeof setPanel === "function") setPanel(false);
+  } catch (e) {}
+}
+// 真死亡一刻（damagePlayer wrapper 偵測 dead 由 false 轉
+// true 先叫）：化墨灰化播完換倒下圖＋浮字細掣。傳送序列
+// 中途死（馬車淡出期間俾怪打死）：取消傳送序列改行死亡。
+function mxMatOnDeath() {
+  if (mxTest.active || !char || !dead) return false;
+  if (!mxMatEnabled()) return false;
+  mxTestDownUi(false);
+  mxMatFlow.down = false; mxMatFlow.downPos = null;
+  mxMatFlow.pinPos = { x: player.x, y: player.y };
+  mxLoadOnceFxImage("death");
+  mxTestLoadDownPoseImages(currentWeaponType(char));
+  var dur = mxMatFlowDur("deathDur", 0.8);
+  mxMatStartSeq("death", [
+    { fx: "death", dur: dur, visFrom: 1, visTo: 0.35,
+      grey: true }
+  ], function () {
+    mxMatFlow.ink = { x: player.x, y: player.y,
+      until: Date.now() + 30000 };
+    if (dead && !mxTest.active) mxMatEnterDown();
+    else { mxMatFlow.pinPos = null; }
+  });
+  layout();
+  return true;
+}
+// 模式切換/重載還原同步：素材模式死咗冇流程狀態就即刻入
+// 倒下等待（浮字細掣）；程式模式收起細掣返舊彈窗。layout
+// wrapper 每次 layout 都叫，冇狀態變化就唔郁 DOM。
+function mxMatSyncDeathUi() {
+  if (mxTest.active) return;
+  var el = document.getElementById("mxTestDownUi");
+  if (!dead || !char || screen !== "game") {
+    if (el && !mxMatFlow.down) mxTestDownUi(false);
+    return;
+  }
+  if (!mxMatEnabled()) {
+    if (mxMatFlow.down || el) {
+      mxMatFlow.down = false; mxMatFlow.downPos = null;
+      mxTestDownUi(false);
+    }
+    return;
+  }
+  if (!mxMatFlow.seq && !mxMatFlow.down) mxMatEnterDown();
+  else if (mxMatFlow.down && !el) mxTestDownUi(true);
+}
+function mxMatRevivePoseSeq(wasDown) {
+  var at = mxMatParam("audit", "revivePoseAt");
+  return { start: wasDown ? "down" : "revive", mid: "revive",
+    end: null,
+    midAt: wasDown ? (at == null ? 0.25 : at) : 0,
+    endAt: 0.8 };
+}
+// 正式復活選擇（細掣）：回滿邏輯同目的地邏輯同 reviveBtn
+// 一致。連線客人：安全區復活 travelTo 經 07 wrapper 用
+// reviveGrace 放行一次（同舊 reviveBtn 同一路徑）；原地
+// 復活唔 travel，先喺 dead 未清時叫一次 travelTo 消耗
+// reviveGrace（07 wrapper 先清 grace、03 原函數見 dead
+// 即 return false 冇副作用），免 grace 殘留俾客人之後
+// 白白切區一次。房主同理。世界層 dead 狀態照 sendPos 同步。
+function mxMatReviveChoice(where) {
+  if (mxTest.active || !char || !dead || !mxMatFlow.down ||
+      mxMatFlow.seq) return false;
+  mxMatFlow.down = false; mxMatFlow.downPos = null;
+  mxTestDownUi(false);
+  var d = derived(char);
+  char.hp = d.maxHp; char.shield = d.maxSh; char.mp = d.maxMp;
+  var rz = deathInfo && MAP_DEFS[deathInfo.zone] &&
+    MAP_DEFS[deathInfo.zone].field ? deathInfo.zone : "city";
+  var rsp = MAP_DEFS[rz].spawn || SPAWN;
+  sitting = false; autoAtk = false; examState = null;
+  monsters.forEach(function (m) { m.aggro = false; });
+  var dur = mxMatFlowDur("reviveDur", 0.7);
+  var tp = mxMatFlowDur("tpDur", 0.5);
+  var poseSeq = mxMatRevivePoseSeq(true);
+  mxLoadOnceFxImage("revive");
+  mxTestLoadDownPoseImages(currentWeaponType(char));
+  function finish(msg) {
+    mxMatFlow.pinPos = null;
+    mxMatFlow.invulnUntil = 0;
+    persist(); renderHud(); renderSkills(); layout();
+    if (msg) showToast(msg, 2600);
+  }
+  if (where === "safe") {
+    mxMatFlow.pinPos = { x: player.x, y: player.y };
+    mxMatFlow.invulnUntil =
+      Date.now() + (tp * 2 + 0.18 + dur) * 1000 + 200;
+    mxLoadOnceFxImage("teleport-out");
+    mxLoadOnceFxImage("teleport-in");
+    mxMatStartSeq("revive-safe", [
+      { fx: "teleport-out", dur: tp, visFrom: 1, visTo: 0,
+        grey: true, pose: "down" },
+      { fx: null, dur: 0.18, visFrom: 0, visTo: 0,
+        pose: "down",
+        atStart: function () {
+          mxMatFlow.ink = null;
+          deathInfo = null; dead = false;
+          var ok = travelTo(rz, rsp.x, rsp.y, "休養好再出發");
+          if (!ok) {
+            // 放行失敗兜底：原地企起，唔卡死唔再扣任何嘢
+            mxMatFlow.pinPos = { x: player.x, y: player.y };
+          } else {
+            mxMatFlow.pinPos = { x: player.x, y: player.y };
+          }
+          monsters.forEach(function (m) { m.aggro = false; });
+        } },
+      { fx: "teleport-in", dur: tp, visFrom: 0, visTo: 0.85,
+        grey: true, pose: "down" },
+      { fx: "revive", dur: dur, visFrom: 0.85, visTo: 1,
+        poseSeq: poseSeq }
+    ], function () { finish("安全區復活完成，可以操作。"); });
+    return true;
+  }
+  // 原地復活：消耗 reviveGrace（見上），原地金焰半跪企起
+  try { travelTo(zone, player.x, player.y, null); } catch (e) {}
+  deathInfo = null; dead = false;
+  mxMatFlow.ink = null;
+  mxMatFlow.pinPos = { x: player.x, y: player.y };
+  mxMatFlow.invulnUntil = Date.now() + dur * 1000 + 200;
+  persist(); renderHud();
+  mxMatStartSeq("revive", [
+    { fx: "revive", dur: dur, visFrom: 0.85, visTo: 1,
+      poseSeq: poseSeq }
+  ], function () { finish("原地復活完成，可以操作。"); });
+  layout();
+  return true;
+}
+// 主動傳送（travelTo opts.fx 顯式入口先播）：傳送出淡出→
+// 真 travelTo 切圖→傳送入淡入。銀兩喺入口已扣（時機唔
+// 變），序列期間操作鎖（面板/對話 wrapper 擋，唔俾連撳
+// 重複扣）。中途死亡由 mxMatOnDeath 取消序列改行死亡，
+// 切圖嗰刻 dead 就唔切（唔好將屍傳走）。
+function mxMatTeleport(z, x, y, msg, innerTravel) {
+  if (mxMatFlow.seq || mxMatFlow.down) return false;
+  var tp = mxMatFlowDur("tpDur", 0.5);
+  mxLoadOnceFxImage("teleport-out");
+  mxLoadOnceFxImage("teleport-in");
+  autoAtk = false; sitting = false;
+  mxMatFlow.pinPos = { x: player.x, y: player.y };
+  var travelled = false;
+  mxMatStartSeq("teleport", [
+    { fx: "teleport-out", dur: tp, visFrom: 1, visTo: 0 },
+    { fx: null, dur: 0.18, visFrom: 0, visTo: 0,
+      atStart: function () {
+        if (dead) return; // 中途死咗唔切圖，死亡流程接手
+        travelled = !!innerTravel(z, x, y, msg);
+        mxMatFlow.pinPos = { x: player.x, y: player.y };
+      } },
+    { fx: "teleport-in", dur: tp, visFrom: 0, visTo: 1 }
+  ], function () {
+    mxMatFlow.pinPos = null;
+    if (!travelled && !dead)
+      showToast("傳送唔到，留喺原地。", 2600);
+  });
+  return true;
+}
+// 升級正式（03 gainExp leveled 時叫）：光柱 1.75x/1.9 秒，
+// toast＋系統 chat 延遲到播完（audit4 定案）；返 false
+// 俾 03 行程式版 toast＋程式 level effect。連升多級
+// gainExp 只叫一次；滿級 gainExp 早 return 唔觸發。
+function mxMatLevelup(level) {
+  if (mxTest.active || !mxMatEnabled() || !char || dead)
+    return false;
+  if (!mxMatSpawnLevelupFx()) return false;
+  var durMs = Math.max(0.1,
+    mxMatParam("audit", "levelDur") || 1.9) * 1000;
+  mxMatFlow.lastKind = "levelup";
+  setTimeout(function () {
+    showToast("升級！Lv." + level +
+      "，有 6 點自由點數，撳選單加點", 3800);
+    pushChat("[系統] 升級到 Lv." + level +
+      "，得到 6 點自由點數（選單 → 角色）。");
+  }, durMs);
+  return true;
 }
 // 第 5 項：聚氣完成人物青環＋陣法掣脈動同步
 function mxTestAuditFormPulse() {
@@ -2863,11 +3754,12 @@ function mxTestAuditTryCritHit() {
 }
 // 第 7 項：持久陣圖原地展開錨點（開=定死原地，關=跟人舊版）
 function mxTestAuditFormAnchor(b) {
-  if (!mxTest.active || !mxTestAuditOn(7))
+  if (!mxTestAuditOn(7))
     return { x: player.x, y: player.y };
   var cur = mxTest.auditFormAnchor[b.fid];
-  if (!cur || b.remain > cur.remain + 0.5) {
-    cur = { x: player.x, y: player.y, remain: b.remain };
+  var z = typeof zone !== "undefined" ? zone : null;
+  if (!cur || cur.zone !== z || b.remain > cur.remain + 0.5) {
+    cur = { x: player.x, y: player.y, remain: b.remain, zone: z };
     mxTest.auditFormAnchor[b.fid] = cur;
   } else {
     cur.remain = b.remain;
@@ -2902,7 +3794,7 @@ function mxTestAuditTryIndoorWeather() {
 }
 // 第 9 項：地面三層環半徑分級
 function mxTestAuditRingRadii() {
-  return (mxTest.active && mxTestAuditOn(9))
+  return mxTestAuditOn(9)
     ? { buff: 40, sustain: 228, border: 260 }
     : { buff: 52, sustain: 260, border: 260 };
 }
@@ -2918,10 +3810,10 @@ function mxTestLayerAlphaAt(cast, now) {
   var span = Math.max(1, cast.until - cast.start);
   var t = (now - cast.start) / span;
   if (t < 0 || t > 1) return 0;
-  if (!(mxTest.active && mxTestAuditOn(10) && cast.burstAt)) {
+  if (!(mxTestAuditOn(10) && cast.burstAt)) {
     return Math.min(1, t / 0.18, (1 - t) / 0.3);
   }
-  var dim = mxTestParam("audit", "layerDim");
+  var dim = mxMatParam("audit", "layerDim");
   if (dim == null) dim = 0.35;
   if (now < cast.burstAt) {
     // 前搖期快速亮起，爆發前最光
@@ -2956,7 +3848,7 @@ function mxTestAuditTryRaise() {
 // 第 13 項：箭雨程式線、單發素材箭
 function mxTestAuditArrowMat(pr, arrowSeen) {
   if (!pr || pr.mxTestProgLine) return false;
-  if (mxTest.active && mxTestAuditOn(13) &&
+  if (mxTestAuditOn(13) &&
       pr.mxTestProjKind === "arrow" && arrowSeen >= 6)
     return false; // 箭雨量多：超出單發上限行程式線
   return true;
@@ -2983,9 +3875,9 @@ function mxTestAuditTryArrowRain() {
 }
 // 第 14 項：群怪普攻上限＋遠怪降淡（spawn 時判定）
 function mxTestAuditMobFxGate(sx, sy) {
-  if (!(mxTest.active && mxTestAuditOn(14)))
+  if (!mxTestAuditOn(14))
     return { allow: true, alphaMul: 1 };
-  var cap = Math.round(mxTestParam("audit", "mobCap") || 6);
+  var cap = Math.round(mxMatParam("audit", "mobCap") || 6);
   var active = effects.filter(function (ef) {
     return ef.form === "mxmobfx";
   }).length;
@@ -3015,7 +3907,7 @@ function mxTestAuditTryMobSwarm() {
 }
 // 第 16 項：開面板氣場降幀（4fps 量化）＋降透明
 function mxTestAuraFrameTime(time) {
-  if (mxTest.active && mxTestAuditOn(16) && mxTest.panelOpen)
+  if (mxTest.active && mxTestAuditOn(16) && mxTest.panelOpen) // a16 只測試面板
     return Math.floor(time * 4) / 4;
   return time;
 }
@@ -3035,7 +3927,10 @@ function mxTestAuditTryPanelAura() {
 
 // ---- fx3-166 取消三樣程式畫（只測試空間，面板開關對照）----
 function mxTestProgFxOn(key) {
-  return !!(mxTest.active && mxTestParam("progfx", key));
+  // fx3-166 取消三樣程式畫正式跟：素材模式取消（false）、
+  // 程式模式開返（true）；測試內跟面板逐項開返對照。
+  return mxTest.active ? !!mxTestParam("progfx", key)
+    : !mxMatEnabled();
 }
 // 水面試放：測試場地冇水，喺玩家前方畫一池水 4 秒對照波紋開關
 function mxTestTryWater() {
@@ -3071,7 +3966,10 @@ function mxTestDrawWaterPreview(g, time) {
 // 前搖光圈取消：只畫敵我記號（友方十字、敵方鋸齒環）＋預警
 var _mxTestOrigDrawWindups = mxFxDrawWindups;
 mxFxDrawWindups = function () {
-  if (!mxTest.active || mxTestProgFxOn("windupRing")) {
+  // 雙 wrapper 鏈：呢個係內層（fx3-166），外層 fx3-137 喺下面
+  // 包住呢個先過濾素材招隱藏前搖；正式/測試都經呢度取消光圈，
+  // 只留十字/鋸齒敵我記號+預警（mxTeleDraw）。
+  if (mxTestProgFxOn("windupRing")) {
     return _mxTestOrigDrawWindups();
   }
   mxFxWindups.forEach(function (w) {
@@ -3093,7 +3991,7 @@ mxFxDrawWindups = function () {
 // 命中火花素材（唔經呢度）、環境 dust/petal（直接入陣列唔經呢度）
 var _mxTestOrigFxParticle = mxFxParticle;
 mxFxParticle = function (p) {
-  if (mxTest.active && !mxTestProgFxOn("skillParticles") &&
+  if (!mxTestProgFxOn("skillParticles") &&
       mxTest.keepParticles <= 0 &&
       (p.kind === "charge" || p.kind === "burst")) return;
   return _mxTestOrigFxParticle(p);
@@ -3133,8 +4031,7 @@ function mxTestMobFxDef(id) {
   return null;
 }
 function mxTestMobFxEnabled(id) {
-  return !!(mxTestParam("mobattack", "mobAll") &&
-    mxTestParam("mobattack", "mob_" + id));
+  return mxMatToggle("mobattack", "mobAll", "mob_" + id);
 }
 function mxLoadMobFxImage(id, deferAlpha) {
   var f = mxTestMobFxDef(id);
@@ -3207,20 +4104,21 @@ function mxTestMobFxKindFor(m, ranged) {
 function mxTestSpawnMobFx(id, sx, sy, tx, ty, element) {
   var f = mxTestMobFxDef(id);
   if (!f || mxTest.mobFxImgState[id] !== "loaded") {
-    mxLoadMobFxImage(id);
+    if (f) mxMatEnsureLoad("mob:" + id, mxTest.mobFxImgState[id],
+      function () { mxLoadMobFxImage(id); });
     return false;
   }
   var gate = mxTestAuditMobFxGate(sx, sy); // fx3-168 第14項
   if (!gate.allow) return true; // 超額遠怪唔出，唔行程式後備
-  var dur = (mxTestParam("mobattack", "duration") || 0.25) *
+  var dur = (mxMatParam("mobattack", "duration") || 0.25) *
     (f.boss ? 1.36 : 1);
   effects.push({
     kind: "v2", form: "mxmobfx", mobId: id, element: element || null,
     alphaMul: gate.alphaMul,
     x: sx, y: sy, tx: tx, ty: ty,
     angle: Math.atan2(ty - sy, tx - sx),
-    range: f.diameter * (mxTestParam("mobattack", "size") || 1),
-    bright: mxTestParam("mobattack", "brightness") || 1,
+    range: f.diameter * (mxMatParam("mobattack", "size") || 1),
+    bright: mxMatParam("mobattack", "brightness") || 1,
     life: 0, max: dur
   });
   return true;
@@ -3428,9 +4326,8 @@ mxTestPreloadSource(function () {
   return out;
 });
 function mxTestFormSustainOn(fid) {
-  return !!(mxTest.active && MXTEST_FORM_SUSTAIN[fid] &&
-    mxTestParam("formation", "sustainAll") &&
-    mxTestParam("formation", "sustain_" + fid));
+  return !!(MXTEST_FORM_SUSTAIN[fid] &&
+    mxMatToggle("formation", "sustainAll", "sustain_" + fid));
 }
 function mxTestFormSustainReady(fid, kind) {
   return mxTestFormSustainOn(fid) &&
@@ -3443,15 +4340,15 @@ function mxTestDrawFormSustainSheet(g, fid, kind, cx, cy, elapsedSec,
     periodSec, alpha) {
   var img = mxTestAlphaCanvasFor("form" + kind + ":" + fid);
   if (!img || !(img.naturalWidth || img.width)) return false;
-  var size = mxTestParam("formation", "size") || 1;
-  var squash = mxTestParam("formation", "squash") || 0.78;
-  var bright = mxTestParam("formation", "brightness") || 1;
+  var size = mxMatParam("formation", "size") || 1;
+  var squash = mxMatParam("formation", "squash") || 0.78;
+  var bright = mxMatParam("formation", "brightness") || 1;
   var frame = Math.floor(
     ((elapsedSec % periodSec) + periodSec) % periodSec / periodSec * 16);
   var sx = (frame % 4) * 256, sy = Math.floor(frame / 4) * 256;
   var d = 520 * size;
   // fx3-168 第9項：持久陣圖中圈（228）細過聚氣邊界（260）
-  if (kind === "sustain" && mxTest.active && mxTestAuditOn(9))
+  if (kind === "sustain" && mxTestAuditOn(9))
     d *= mxTestAuditRingRadii().sustain / 260;
   g.save();
   g.globalCompositeOperation = "source-over";
@@ -3532,8 +4429,7 @@ function mxTestLoadWarnImages() {
   });
 }
 function mxTestWarnOn(kind) {
-  return !!(mxTest.active && mxTestParam("telegraph", "warnAll") &&
-    mxTestParam("telegraph", "warn_" + kind));
+  return mxMatToggle("telegraph", "warnAll", "warn_" + kind);
 }
 function mxTestWarnFrame(k) {
   // 幀跟倒數進度：0→第 1 格（最淡/最疏），落招→第 16 格
@@ -3621,10 +4517,17 @@ function mxTestDrawTeleMat(t, boss) {
 }
 var _mxTestOrigMxTeleDraw = mxTeleDraw;
 mxTeleDraw = function () {
-  if (!mxTest.active || !mxTestParam("telegraph", "warnAll") ||
+  if (!mxMatToggle("telegraph", "warnAll") ||
       (mxTest.warnImgState.shaqi !== "loaded" &&
        mxTest.warnImgState.crack !== "loaded")) {
-    return _mxTestOrigMxTeleDraw(); // 正式／關開關／未載入：程式版
+    // 未載入完程式預警後備，同時觸發懶載入（節流）
+    if (mxMatToggle("telegraph", "warnAll")) {
+      mxMatEnsureLoad("warn:shaqi", mxTest.warnImgState.shaqi,
+        function () { mxLoadWarnImage("shaqi"); });
+      mxMatEnsureLoad("warn:crack", mxTest.warnImgState.crack,
+        function () { mxLoadWarnImage("crack"); });
+    }
+    return _mxTestOrigMxTeleDraw();
   }
   mxTele.forEach(function (t) {
     mxTestDrawTeleMat(t, !!(t.src && t.src.boss));
@@ -3749,13 +4652,11 @@ function mxTestLoadProjHitImages() {
   Object.keys(MXTEST_HIT).forEach(function (k) { mxLoadHitImage(k); });
 }
 function mxTestProjOn(kind) {
-  return !!(mxTest.active && mxTestParam("gameplayfx", "projAll") &&
-    mxTestParam("gameplayfx", "proj_" + kind) &&
+  return !!(mxMatToggle("gameplayfx", "projAll", "proj_" + kind) &&
     mxTest.projImgState[kind] === "loaded");
 }
 function mxTestHitOn(kind) {
-  return !!(mxTest.active && mxTestParam("gameplayfx", "hitAll") &&
-    mxTestParam("gameplayfx", "hit_" + kind) &&
+  return !!(mxMatToggle("gameplayfx", "hitAll", "hit_" + kind) &&
     mxTest.hitImgState[kind] === "loaded");
 }
 function mxTestProjKindFor(opts) {
@@ -3799,7 +4700,7 @@ function mxTestDrawProjectileMat(pr) {
   var img = (pr.hostile && pr.color)
     ? mxTestProjTinted(kind, pr.color) : mxTest.projImg[kind];
   if (!img || !(img.naturalWidth || img.width)) return false;
-  var size = mxTestParam("gameplayfx", "projSize") || 1;
+  var size = mxMatParam("gameplayfx", "projSize") || 1;
   var ang = mxTestProjAngle(pr) +
     (f.spin ? (pr.life || 0) * f.spin : 0);
   ctx.save();
@@ -3811,7 +4712,12 @@ function mxTestDrawProjectileMat(pr) {
   return true;
 }
 function mxTestSpawnHitFx(kind, x, y) {
-  if (!mxTestHitOn(kind)) return false;
+  if (!mxTestHitOn(kind)) {
+    if (mxMatToggle("gameplayfx", "hitAll", "hit_" + kind))
+      mxMatEnsureLoad("hit:" + kind, mxTest.hitImgState[kind],
+        function () { mxLoadHitImage(kind); });
+    return false;
+  }
   var list = effects.filter(function (ef) {
     return ef.form === "mxhitfx";
   });
@@ -3833,7 +4739,7 @@ function mxTestSpawnHitFx(kind, x, y) {
 function mxTestDrawHitFx(ef) {
   var img = mxTestAlphaCanvasFor("hit:" + ef.hitKind);
   if (!img || !(img.naturalWidth || img.width)) return;
-  var size = mxTestParam("gameplayfx", "hitSize") || 1;
+  var size = mxMatParam("gameplayfx", "hitSize") || 1;
   var d = MXTEST_HIT[ef.hitKind].d * size;
   var frame = mxTestHitFrameAt(ef.life, ef.max);
   var sx = (frame % 4) * 256, sy = Math.floor(frame / 4) * 256;
@@ -3922,15 +4828,18 @@ function mxTestLoadTrueImages() {
   });
 }
 function mxTestTrueOn(kind) {
-  return !!(mxTest.active &&
-    mxTestParam("gameplayfx", "trueAll") &&
-    mxTestParam("gameplayfx", "true_" + kind) &&
+  return !!(mxMatToggle("gameplayfx", "trueAll", "true_" + kind) &&
     mxTest.trueImgState[kind] === "loaded");
 }
 // 真技觸發後呼叫：兩款都開先收起程式版；淨開一款就程式版
 // 照出再疊嗰款，方便逐款對照邊款取代邊部分。
 function mxTestSpawnTrueFx() {
-  if (!mxTest.active) return false;
+  if (!mxTest.active && !mxMatEnabled()) return false;
+  ["flash", "shock"].forEach(function (kind) {
+    if (mxMatToggle("gameplayfx", "trueAll", "true_" + kind))
+      mxMatEnsureLoad("truefx:" + kind, mxTest.trueImgState[kind],
+        function () { mxLoadTrueImage(kind); });
+  });
   var flashOn = mxTestTrueOn("flash"), shockOn = mxTestTrueOn("shock");
   if (!flashOn && !shockOn) return false;
   if (flashOn && shockOn) {
@@ -3953,10 +4862,10 @@ function mxTestDrawTrueFx(ef) {
   var img = mxTestAlphaCanvasFor("truefx:" + ef.trueKind);
   if (!img || !(img.naturalWidth || img.width)) return;
   var f = MXTEST_TRUEFX[ef.trueKind];
-  var size = mxTestParam("gameplayfx", "trueSize") || 1;
+  var size = mxMatParam("gameplayfx", "trueSize") || 1;
   // fx3-168 第11項：衝擊波氣勢倍率（畫喺數字大字之下照舊）
   if (ef.trueKind === "shock")
-    size *= mxTestParam("audit", "shockMul") || 1;
+    size *= mxMatParam("audit", "shockMul") || 1;
   var d = f.d * size, h = d * (f.squash || 1);
   var frame = mxTestTrueFrameAt(ef.trueKind, ef.life, ef.max);
   var sx = (frame % 4) * 256, sy = Math.floor(frame / 4) * 256;
@@ -4490,7 +5399,7 @@ mxTestRegister({
 mxTestRegister({
   id: "audit", cat: "audit", catLabel: "衝突審查",
   title: "人物一次性八款＋素材衝突審查 16 項流程試點",
-  desc: "升級光柱／死亡化墨／復活金焰／傳送出入漩渦／聚氣完成青環／受擊白閃／真技會心爆發八款入測試空間，連審查清單 16 項流程修改逐項試：逐項開關開係新流程、關係舊流程對照，試放掣即試，時間滑桿真機調。傳送唔真切圖（東移模擬到埗）、死亡唔真死（假死亡視窗、唔扣經驗唔跌裝）、復活升級純視覺流程；正式玩法傳送／死亡／升級流程完全唔郁，離場全還原。",
+  desc: "升級光柱／死亡化墨／復活金焰／傳送出入漩渦／聚氣完成青環／受擊白閃／真技會心爆發八款入測試空間，連審查清單 16 項流程修改逐項試：逐項開關開係新流程、關係舊流程對照，試放掣即試，時間滑桿真機調。fx3-172：升級光柱更高更長（高度／時長滑桿）；死亡唔彈窗，改浮動字「你已倒下」加人物旁細掣原地／安全區復活。fx3-173：倒下／半跪復活人物圖 48 張入駐，化墨後換倒地圖、金焰中段半跪撐起。傳送唔真切圖、死亡唔真死（唔扣經驗唔跌裝）；正式玩法流程完全唔郁，離場全還原。",
   controls: [
     { key: "a1", type: "toggle", def: true,
       label: "1 傳送出入流程",
@@ -4504,28 +5413,41 @@ mxTestRegister({
     { key: "tpDur", type: "slider", label: "傳送出／入各播",
       def: 0.5, min: 0.2, max: 1.2, step: 0.05, unit: "秒" },
     { key: "a2", type: "toggle", def: true,
-      label: "2 死亡化墨流程",
-      desc: "開：先播化墨灰化，播完先彈死亡視窗，腳下留淡墨痕。關：視窗即彈遮人舊流程。" },
+      label: "2 死亡流程（唔彈窗）",
+      desc: "開：化墨灰化後唔彈窗，人物上方浮動字「你已倒下」停留，人物兩旁細掣原地復活／安全區復活，倒下期間唔郁得唔出得招。關：死亡視窗即彈遮人舊流程對照。" },
     { key: "try_a2", type: "action", label: "試放 2 死亡化墨",
-      desc: "唔真死；假死亡視窗入面有復活試放掣接第 3 項。",
+      desc: "唔真死；化墨後浮字加人物旁兩細掣揀復活方式。",
       onChange: function () { mxTestAuditTryDeath(); } },
     { key: "deathDur", type: "slider", label: "化墨灰化播",
       def: 0.8, min: 0.3, max: 1.6, step: 0.05, unit: "秒" },
     { key: "a3", type: "toggle", def: true,
       label: "3 復活金焰流程",
-      desc: "開：閂窗後金焰淡入，期間無敵鎖操作，播完先郁得。關：撳掣即企起舊流程。" },
+      desc: "開：撳復活掣後金焰淡入，期間無敵鎖操作，播完先郁得；安全區復活先傳送出入移去場地入口安全位再金焰。關：撳掣即企起舊流程。" },
     { key: "try_a3", type: "action", label: "試放 3 復活金焰",
       desc: "直接試復活淡入同無敵窗（淡入期間怪打唔入）。",
       onChange: function () { mxTestAuditTryRevive(); } },
     { key: "reviveDur", type: "slider", label: "復活淡入播",
       def: 0.7, min: 0.3, max: 1.4, step: 0.05, unit: "秒" },
+    { key: "downPose", type: "toggle", def: true,
+      label: "倒下復活人物圖",
+      desc: "開：化墨播完換倒地圖（跟武器方向、袍色照換），復活金焰頭段倒地、中段半跪撐起、尾段企姿；安全區傳送到埗先金焰半跪。關：返 fx3-172 灰化企姿佔位對照（第 2 項關就舊彈窗）。",
+      onChange: function (v) {
+        if (v) mxTestLoadDownPoseImages();
+      } },
+    { key: "revivePoseAt", type: "slider",
+      label: "半跪圖切入時點",
+      def: 0.25, min: 0, max: 0.6, step: 0.05, unit: "比例",
+      desc: "金焰播到幾多比例由倒地換半跪撐起圖（尾段 80% 還原企姿固定）。" },
     { key: "a4", type: "toggle", def: true,
-      label: "4 升級光柱流程",
-      desc: "開：升級提示延遲到光柱播完先出，唔遮人物。關：彈窗即出舊流程對照。" },
+      label: "4 升級光柱更高更長",
+      desc: "開：光柱拉高加上升金粒／地面擴散環／頂光暈，播得更長，提示延遲到播完先出。關：舊版原尺寸原時長（0.9 秒）加彈窗即出對照。" },
     { key: "try_a4", type: "action", label: "試放 4 升級光柱",
       onChange: function () { mxTestAuditTryLevelup(); } },
     { key: "levelDur", type: "slider", label: "升級光柱播",
-      def: 0.9, min: 0.4, max: 1.8, step: 0.05, unit: "秒" },
+      def: 1.9, min: 0.9, max: 3, step: 0.05, unit: "秒" },
+    { key: "levelHeight", type: "slider", label: "升級光柱高度",
+      def: 1.75, min: 1, max: 2.6, step: 0.05, unit: "×",
+      desc: "垂直拉高倍率（舊版 1× 約高 216）；預設 1.75× 約高 378，闊度只加少少唔糊。" },
     { key: "a5", type: "toggle", def: true,
       label: "5 聚氣完成同步提示",
       desc: "開：人物青環＋陣法掣／下方分類列脈動同步，唔靠單一位置。關：淨人物青環舊版。" },
@@ -5219,6 +6141,7 @@ function mxTestPreloadFinish(session) {
     mxTestPre.state = "idle";
     mxTestPreloadShow(false);
     if (mxTest.active || !char || screen !== "game" || dead ||
+        mxMatFlowBusy() ||
         examState || duelState || towerState ||
         (typeof MX_ONLINE_ROOM_STARTED !== "undefined" &&
           MX_ONLINE_ROOM_STARTED)) {
@@ -5231,7 +6154,8 @@ function mxTestPreloadFinish(session) {
 function mxTestPreloadEnter() {
   if (mxTestPre.state === "loading" || mxTestPre.state === "failed")
     return;
-  if (mxTest.active || !char || screen !== "game" || dead) return;
+  if (mxTest.active || !char || screen !== "game" || dead ||
+      mxMatFlowBusy()) return;
   if (examState || duelState || towerState) return;
   if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" &&
       MX_ONLINE_ROOM_STARTED) return;
@@ -5308,7 +6232,8 @@ function mxTestConfirmEnter() {
     ]);
 }
 function mxTestEnter() {
-  if (mxTest.active || !char || screen !== "game" || dead) return;
+  if (mxTest.active || !char || screen !== "game" || dead ||
+      mxMatFlowBusy()) return;
   if (examState || duelState || towerState) return;
   if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" &&
       MX_ONLINE_ROOM_STARTED) return;
@@ -5427,6 +6352,7 @@ function mxTestRestore(failed) {
     mxTest.basicStage3Until = 0;
     mxTest.auditSeq = null; mxTest.auditInk = null;
     mxTest.onceFx = []; mxTest.auditLockUntil = 0;
+    mxTestAuditClearDown(); mxTest.auditLevelLast = null;
     mxTest.auditIndoor = false; mxTest.auditFormAnchor = {};
     mxTest.auditRingPreviewUntil = 0;
     mxTest.interactLockStart = 0;
@@ -5434,6 +6360,7 @@ function mxTestRestore(failed) {
     mxTest.interactAggro = [];
     mxTest.interactQuestNpc = null;
     mxTest.meditatePoseLast = null;
+    mxTest.downPoseLast = null;
     mxTestPdStopAuto();
     if (MXTEST_PARAMS.paperdoll) {
       MXTEST_PARAMS.paperdoll.autoRotate = false;
@@ -5497,6 +6424,113 @@ gainExp = function (n) {
   if (mxTest.active) return;
   return _mxTestOrigGainExp(n);
 };
+// ---- fx3-175 Phase B 正式流程 wrapper（08 最後載入，包住
+// 07 已包嘅 travelTo 同 02 layout/enterGameFromTitle）----
+// travelTo opts.fx：主動傳送入口顯式標記先播傳送出入
+// （馬車 03 openCarriage／地圖馬車 02 data-travel／指導
+// 馬車 05 mxGuideGo／脫困 02 homeBtn）。預設唔播：行路
+// 過邊界 portal、客人跟房主 goToHost、比武試煉塔演武
+// 返程、茶館/同遊/返原地（推門入內景＋同步 setup，唔係
+// 傳送）、系統傳送全部照舊即時。程式模式即時切照舊。
+var _mxMatOrigTravelTo = travelTo;
+travelTo = function (z, x, y, msg, opts) {
+  if (opts && opts.fx && !mxTest.active && mxMatEnabled() &&
+      char && !dead && MAP_DEFS[z] && screen === "game") {
+    if (mxMatFlow.seq || mxMatFlow.down) return false;
+    return mxMatTeleport(z, x, y, msg, _mxMatOrigTravelTo);
+  }
+  return _mxMatOrigTravelTo(z, x, y, msg);
+};
+// layout 守衛：素材模式死亡唔出 deathOverlay 彈窗（浮字
+// 細掣代替）；程式模式照舊彈窗。順手同步細掣（模式切換/
+// 重載還原都靠 mxMatSyncDeathUi 補位，唔卡死）。
+var _mxMatOrigLayout = layout;
+layout = function () {
+  var out = _mxMatOrigLayout();
+  if (!mxTest.active && dead && char && screen === "game" &&
+      mxMatEnabled() && els && els.deathOverlay)
+    els.deathOverlay.classList.add("hidden");
+  mxMatSyncDeathUi();
+  return out;
+};
+// 重載還原：現有存檔冇 dead 欄，死亡 persist 存 hp=0＋
+// 死亡位置；舊流程入遊戲 hp<=0 自動回滿返蘭州。素材模式
+// 改還原倒下等待（原地浮字細掣揀原地/安全區，懲罰已喺
+// 死亡一刻扣咗唔重扣）；程式模式維持舊自動回城。
+var _mxMatOrigEnterGame = enterGameFromTitle;
+enterGameFromTitle = function () {
+  var wasDeadSave = !!(char && char.hp <= 0);
+  var dz = wasDeadSave && MAP_DEFS[char.zone] &&
+    char.zone !== "arena" ? char.zone : null;
+  var dx = wasDeadSave ? char.x : null;
+  var dy = wasDeadSave ? char.y : null;
+  var out = _mxMatOrigEnterGame();
+  if (wasDeadSave && dz && mxMatEnabled() && !mxTest.active &&
+      char && screen === "game") {
+    char.hp = 0;
+    // 返死亡位置（dead 未 set，travelTo 照行；persist 存
+    // hp=0＋原位置，再重載都係同一倒下狀態）
+    _mxMatOrigTravelTo(dz, dx, dy, null);
+    dead = true;
+    deathInfo = { zone: dz, loss: char.deathLoss || 0 };
+    monsters.forEach(function (m) { m.aggro = false; });
+    mxMatFlow.ink = { x: player.x, y: player.y,
+      until: Date.now() + 30000 };
+    mxMatEnterDown();
+    pushChat("[系統] 你仲倒下緊……揀原地復活或者安全區復活。");
+  }
+  return out;
+};
+// 流程期間操作鎖補漏（普攻/技能已由 tryAttackHit/
+// castSkill 守衛 mxTestAuditOpLocked 覆蓋）：面板/對話唔
+// 開得（防傳送中連撳馬車重複扣銀）、打坐/食藥/神技擋。
+// setPanel(false)/closeDialogue 照放行（入口自己要收）。
+var _mxMatOrigSetPanel = setPanel;
+setPanel = function (open, tab) {
+  // 倒下等待都唔開得面板：舊彈窗遮屏嗰陣掂唔到，浮字細掣
+  // 唔遮屏，要防死咗開地圖馬車扣銀傳唔到之類嘅面板操作
+  if (open && !mxTest.active &&
+      (mxMatFlow.seq || mxMatFlow.down)) return;
+  return _mxMatOrigSetPanel(open, tab);
+};
+var _mxMatOrigOpenDialogue = openDialogue;
+openDialogue = function (name, text, options) {
+  if (!mxTest.active && (mxMatFlow.seq || mxMatFlow.down))
+    return;
+  return _mxMatOrigOpenDialogue(name, text, options);
+};
+var _mxMatOrigPressAttack = pressAttack;
+pressAttack = function () {
+  if (mxTestAuditOpLocked()) return;
+  return _mxMatOrigPressAttack();
+};
+var _mxMatOrigPressSkill = pressSkill;
+pressSkill = function (slot) {
+  if (mxTestAuditOpLocked()) return;
+  return _mxMatOrigPressSkill(slot);
+};
+var _mxMatOrigToggleSit = toggleSit;
+toggleSit = function () {
+  if (mxTestAuditOpLocked()) return;
+  return _mxMatOrigToggleSit();
+};
+var _mxMatOrigUsePotion = usePotion;
+usePotion = function () {
+  if (mxTestAuditOpLocked()) return;
+  return _mxMatOrigUsePotion();
+};
+var _mxMatOrigUseMpPotion = useMpPotion;
+useMpPotion = function () {
+  if (mxTestAuditOpLocked()) return;
+  return _mxMatOrigUseMpPotion();
+};
+if (typeof castGodSkill === "function") {
+  var _mxMatOrigCastGod = castGodSkill;
+  castGodSkill = function () {
+    if (mxTestAuditOpLocked()) return;
+    return _mxMatOrigCastGod();
+  };
+}
 var _mxTestOrigGainSkillLayerExp = gainSkillLayerExp;
 gainSkillLayerExp = function (kind) {
   if (mxTest.active) return;
@@ -5555,9 +6589,51 @@ renderTracker = function () {
 //   組隊期間唔入得，房間獎勵路徑入唔到。
 // 面板內買賣／打造／食藥等只改 char 本身：persist 被擋＋離場
 //   成個 char 影相還原，唔保留。吸血／回復只改 hp／mp，同樣還原。
+var _mxTestOrigTryAttackHit = tryAttackHit;
+tryAttackHit = function () {
+  if (mxTestAuditOpLocked()) return; // fx3-172 倒下／復活鎖操作
+  return _mxTestOrigTryAttackHit();
+};
 var _mxTestOrigDamagePlayer = damagePlayer;
 damagePlayer = function (raw, opts) {
-  if (!mxTest.active) return _mxTestOrigDamagePlayer(raw, opts);
+  if (!mxTest.active) {
+    // fx3-175 Phase B 復活金焰期間無敵（原地/安全區到埗段）
+    if (Date.now() < mxMatFlow.invulnUntil) return;
+    // fx3-175 正式受擊：護盾吸收=block盾光、扣血=hit-flash
+    // 白閃（audit6二揀一，唔疊普通火花）；閃避唔出。
+    if (!mxMatEnabled() || !(raw > 0)) {
+      var wasDeadP = dead;
+      var outProg = _mxTestOrigDamagePlayer(raw, opts);
+      // 程式模式死亡照舊彈窗；只清正式流程殘留防模式切換
+      if (!wasDeadP && dead) {
+        mxMatCloseOverlaysOnDeath();
+        mxMatFlow.seq = null; mxMatFlow.pinPos = null;
+        mxMatSyncDeathUi();
+      }
+      return outProg;
+    }
+    var shB = char ? char.shield : 0;
+    var hpB = char ? char.hp : 0;
+    // 火花/白閃未載入完就保留程式 burst 粒子後備，唔空白
+    var keepP = !(mxTestHitOn("block") ||
+      mxTest.onceImgState["hit-flash"] === "loaded");
+    if (keepP) mxTest.keepParticles++;
+    var wasDeadM = dead;
+    var outP;
+    try { outP = _mxTestOrigDamagePlayer(raw, opts); }
+    finally { if (keepP) mxTest.keepParticles--; }
+    // 真死亡（比武/試煉塔/演武早段 return 唔 set dead，
+    // 唔入新流程）：化墨→倒下圖→浮字細掣，唔彈窗
+    if (!wasDeadM && dead) {
+      mxMatCloseOverlaysOnDeath();
+      mxMatOnDeath();
+    }
+    if (char && char.shield < shB)
+      mxTestSpawnHitFx("block", player.x, player.y - 36);
+    else if (char && char.hp < hpB)
+      mxTestSpawnOnceFx("hit-flash", player.x, player.y, 0.35);
+    return outP;
+  }
   // fx3-161 召喚真怪打人：無敵開關開先全擋；關就照食傷害睇
   // 受擊（閃避/減傷/擊退照真路徑），但低血自動回滿、唔會真死
   // 出空間（死亡扣經驗/跌裝路徑即刻還原，persist 本來已擋）。
@@ -5627,10 +6703,16 @@ damageMonster = function (m, raw, aoe, opts) {
   if (opts && opts.mxTestTrial) return { dmg: 0, crit: false };
   var hpBefore162 = m ? m.hp : 0;
   var floatBefore162 = floaters.length;
-  var out = _mxTestOrigDamageMonster(m, raw, aoe, opts);
+  var matHit = mxTest.active || mxMatEnabled();
+  var keepM = matHit && !(mxTestHitOn("spark") ||
+    mxTestHitOn("crit"));
+  if (keepM) mxTest.keepParticles++;
+  var out;
+  try { out = _mxTestOrigDamageMonster(m, raw, aoe, opts); }
+  finally { if (keepM) mxTest.keepParticles--; }
   // fx3-162 玩家打怪火花：舊 wrapper 鏈唔回傳判定結果，用血量
   // 差判有冇命中、新浮字判會心（同傷害數字同一判定）
-  if (mxTest.active && m && m.hp < hpBefore162) {
+  if (matHit && m && m.hp < hpBefore162) {
     var crit162 = false;
     for (var fi162 = floatBefore162; fi162 < floaters.length; fi162++)
       if (String(floaters[fi162].text).indexOf("會心") === 0)
@@ -5716,10 +6798,84 @@ updateMonsters = function (dt) {
 var _mxTestOrigM6Drawables = m6Drawables;
 m6Drawables = function (drawables, time, saver) {
   if (mxTest.active) return;
-  return _mxTestOrigM6Drawables(drawables, time, saver);
+  var before = drawables.length;
+  var out = _mxTestOrigM6Drawables(drawables, time, saver);
+  // fx3-175 聚氣邊界素材正式：原 m6Drawables 第一個 push 係
+  // 程式聚氣圈（parts>=2/非blocked/有leader），素材載入好就
+  // 換成邊界 sheet（r260），保留能量弧進度+有人圈外橙色警示；
+  // 未載入完照程式圈後備並觸發懶載入。
+  try {
+    var fst = typeof mxFormState === "function" ? mxFormState() : null;
+    if (fst && fst.parts.length >= 2 && fst.phase !== "blocked" &&
+        fst.leader && zone !== "arena" &&
+        drawables.length > before &&
+        mxTestFormSustainOn(fst.fid)) {
+      if (mxTestFormSustainReady(fst.fid, "border")) {
+        var fidB = fst.fid, lxB = fst.leader.x, lyB = fst.leader.y;
+        var energyB = fst.energy || 0;
+        var readyB = fst.phase === "ready" || fst.phase === "window";
+        var allInB = fst.inCount >= fst.parts.length;
+        drawables[before] = {
+          baseY: lyB - 400,
+          draw: function () {
+            mxTestDrawFormSustainSheet(ctx, fidB, "border",
+              lxB, lyB, time, 1.6, 0.95);
+            ctx.save();
+            if (!allInB && !readyB) {
+              ctx.globalAlpha = 0.9;
+              ctx.strokeStyle = "#ff965a";
+              ctx.lineWidth = 3.5;
+              ctx.setLineDash([14, 9]);
+              ctx.beginPath();
+              ctx.ellipse(lxB, lyB, 260, 260 * 0.78, 0, 0,
+                Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            if (energyB > 0 && !readyB) {
+              ctx.globalAlpha = 0.95;
+              ctx.strokeStyle = "#fff3c4";
+              ctx.lineWidth = 5;
+              ctx.beginPath();
+              ctx.ellipse(lxB, lyB, 260, 260 * 0.78, 0,
+                -Math.PI / 2,
+                -Math.PI / 2 + Math.PI * 2 *
+                  Math.min(1, energyB / 100));
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        };
+      } else {
+        mxMatEnsureLoad("formborder:" + fst.fid,
+          mxTest.sustainFxImgState[fst.fid + ":border"],
+          function () { mxLoadFormSustainImage(fst.fid, "border"); });
+      }
+    }
+  } catch (e) {}
+  return out;
 };
 var _mxTestOrigMxFormTick = mxFormTick;
 mxFormTick = function (dt) {
+  if (!mxTest.active) {
+    var outF = _mxTestOrigMxFormTick(dt);
+    // fx3-175 audit5 聚氣完成：青環+陣法掣脈衝同步（只觸發
+    // 一次，phase 離開 ready/window 先重置；客人鏡像一樣行）
+    try {
+      var phaseF = typeof mxForm !== "undefined" && mxForm
+        ? mxForm.phase : null;
+      if (phaseF === "ready" && !mxTest.formReadySeen) {
+        mxTest.formReadySeen = true;
+        if (mxMatEnabled() && mxTestAuditOn(5)) {
+          mxTestSpawnOnceFx("charge-full", player.x, player.y, 0.8);
+          mxTestAuditFormPulse();
+        }
+      } else if (phaseF !== "ready" && phaseF !== "window") {
+        mxTest.formReadySeen = false;
+      }
+    } catch (e) {}
+    return outF;
+  }
   if (mxTest.active) {
     if (mxForm.phase !== "blocked" ||
         mxForm.reason !== "測試空間唔聚氣") {
@@ -5731,7 +6887,6 @@ mxFormTick = function (dt) {
     }
     return;
   }
-  return _mxTestOrigMxFormTick(dt);
 };
 
 // ---- fx3-152 普攻特效掛鉤（只測試空間，判定唔郁）----
@@ -5742,21 +6897,22 @@ var _mxTestOrigMxBasicFx = mxBasicFx;
 mxBasicFx = function (wt, color, ang, tgt) {
   // fx3-156：六武器普攻抬手，atk2 對準特效最盛第 5–6 格同
   // 命中（近戰 0.09 秒；弓放箭／暗器擲出 0.064 秒入第 5 格）
-  if (mxTest.active && MXTEST_RAISE_WEAPONS[wt])
+  if (MXTEST_RAISE_WEAPONS[wt])
     mxTestStartRaise("basic", ang,
       (wt === "bow" || wt === "dart") ? 0.064 : 0.09, null, wt);
-  // fx3-154：測試空間普攻命中圓圈移除——開定命中窗，窗內
-  // mxFxImpact 唔畫衝擊環（素材版程式版一致），傷害數字照出。
-  if (mxTest.active) mxTest.basicHitUntil = Date.now() + 700;
-  if (!mxTest.active || !MXTEST_ATK_FX[wt] ||
-      !mxTestAtkFxEnabled(wt) || !tgt) {
+  // fx3-175 Phase D 命中圓圈移除兩模式一致：開定命中窗做後備
+  // （主判 basicHit 標記），窗內 mxFxImpact 唔畫衝擊環只出粒子，
+  // 傷害數字照出；素材模式火花取代、程式模式粒子代替。
+  mxTest.basicHitUntil = Date.now() + 700;
+  if (!MXTEST_ATK_FX[wt] || !mxTestAtkFxEnabled(wt) || !tgt) {
     return _mxTestOrigMxBasicFx(wt, color, ang, tgt);
   }
   var stage = ((typeof combo !== "undefined" ? combo : 0) % 3) + 1;
   var atkKey = mxTestAtkFxKey(wt, stage);
   if (mxTest.atkFxImgState[atkKey] !== "loaded") {
-    mxLoadAtkFxImage(wt, stage);
-    if (!mxTest.atkFxToasted[atkKey]) {
+    mxMatEnsureLoad("atk:" + atkKey, mxTest.atkFxImgState[atkKey],
+      function () { mxLoadAtkFxImage(wt, stage); });
+    if (mxTest.active && !mxTest.atkFxToasted[atkKey]) {
       mxTest.atkFxToasted[atkKey] = true;
       showToast(MXTEST_ATK_FX[wt].name + "第" + stage +
         "段素材未載入完，今次用程式普攻後備。", 2400);
@@ -5769,9 +6925,9 @@ mxBasicFx = function (wt, color, ang, tgt) {
     kind: "v2", form: "mxatkfx", wt: wt, stage: stage,
     x: player.x, y: player.y - 34, angle: ang,
     tx: tgt.x, ty: tgt.y - 36,
-    range: def.diameter * (mxTestParam("attack", "size") || 1),
-    bright: mxTestParam("attack", "brightness") || 1,
-    life: 0, max: mxTestParam("attack", "duration") || 0.25
+    range: def.diameter * (mxMatParam("attack", "size") || 1),
+    bright: mxMatParam("attack", "brightness") || 1,
+    life: 0, max: mxMatParam("attack", "duration") || 0.25
   });
 };
 function mxTestDrawAtkFxSheet(ef) {
@@ -5813,18 +6969,38 @@ function mxTestDrawAtkFxSheet(ef) {
   ctx.restore();
 }
 
-// fx3-154 命中圓圈移除（只測試空間普攻）：玩家普攻命中窗／
-// 怪物普攻命中窗內 impact 衝擊環連粒子唔出，淨素材／程式弧＋
-// 傷害數字；技能命中環（窗外）同正式玩法完全照舊。
+// fx3-175 Phase D 普攻擊中圓圈移除（正式兩模式＋測試空間）：
+// 普攻命中（basicHit 標記，或玩家/怪物普攻命中窗後備）唔畫
+// impact 衝擊環；素材模式火花取代（下面第一分支），程式模式
+// 出 burst 粒子代替（同原 impact 粒子數/速度，淨冇圓圈）。
+// 技能/真技/大招/衝鋒/機關冇標記、窗外照舊出環，唔誤刪。
 var _mxTestOrigMxFxImpact = mxFxImpact;
 mxFxImpact = function (m, color, big, opts) {
+  opts = opts || {};
   // fx3-162 火花素材版開住：程式 impact 環＋粒子收起，火花取代
-  if (mxTest.active && mxTestParam("gameplayfx", "hitAll") &&
+  if (mxMatToggle("gameplayfx", "hitAll") &&
       (mxTestHitOn("spark") || mxTestHitOn("crit") ||
        mxTestHitOn("block"))) return;
-  if (mxTest.active &&
+  // 正式只認 basicHit 標記（窗會誤傷窗內技能圈）；命中窗後備
+  // 只留測試空間面板試放等未標記路徑
+  if (opts.basicHit || (mxTest.active &&
       (Date.now() < mxTest.basicHitUntil ||
-       Date.now() < mxTest.mobBasicHitUntil)) return;
+       Date.now() < mxTest.mobBasicHitUntil))) {
+    // 程式模式/火花未載入：粒子閃光代替圓圈（mxFxParticle 包裝
+    // 喺素材模式會按 keepParticles 決定出唔出，唔同火花疊）
+    var n175 = (mxFxSaver() ? 3 : (big ? 10 : 6)) +
+      Math.min(10, opts.fxLayer || 0);
+    for (var i175 = 0; i175 < n175; i175++) {
+      var a175 = Math.random() * Math.PI * 2;
+      var sp175 = 60 + Math.random() * 150;
+      mxFxParticle({ x: m.x, y: m.y - 36,
+        vx: Math.cos(a175) * sp175,
+        vy: Math.sin(a175) * sp175 - 40,
+        life: 0, max: 0.38, kind: "burst",
+        color: color || "#f2d16b" });
+    }
+    return;
+  }
   return _mxTestOrigMxFxImpact(m, color, big, opts);
 };
 
@@ -5975,7 +7151,7 @@ var _mxTestOrigMxFxRelease = mxFxRelease;
 mxFxRelease = function (form, color, angle, range, tx, ty, full, half) {
   // fx3-154 三段素材模式：劍第三段追加劍氣程式 bolt 藏起，
   // 附加傷害照舊，畫面淨三段素材，唔混搭。
-  if (mxTest.active && form === "bolt" &&
+  if (form === "bolt" &&
       Date.now() < mxTest.basicStage3Until) {
     mxTest.basicStage3Until = 0;
     return;
@@ -5994,8 +7170,7 @@ mxFxReleaseAt = function (x, y, form, color, angle, range, tx, ty,
   // fx3-154 怪物近戰普攻（敵方細弧）換素材：認住 hostile circle
   // 細範圍＋附近有真怪，素材版抑制程式弧；未載入完行程式版。
   // 大招預警扇形／圈範圍大唔入呢度，判定照舊。
-  if (mxTest.active && hostile && form === "circle" && !full &&
-      range <= 130) {
+  if (hostile && form === "circle" && !full && range <= 130) {
     var srcM = null, bestD = 90;
     monsters.forEach(function (m) {
       if (m.dead || m.mxTestDummy) return;
@@ -6003,10 +7178,13 @@ mxFxReleaseAt = function (x, y, form, color, angle, range, tx, ty,
       if (dd < bestD) { bestD = dd; srcM = m; }
     });
     if (srcM) {
+      // fx3-175 Phase D：命中窗兩模式都開（程式模式都冇圓圈）；
+      // 素材換圖就照舊只限素材模式/測試空間，未載入行程式弧
       mxTest.mobBasicHitUntil = Date.now() + 1000;
-      var kindId = mxTestMobFxKindFor(srcM, false);
-      if (mxTestMobFxEnabled(kindId) &&
-          mxTestSpawnMobFx(kindId, srcM.x, srcM.y - 34,
+      if ((mxTest.active || mxMatEnabled()) &&
+          mxTestMobFxEnabled(mxTestMobFxKindFor(srcM, false)) &&
+          mxTestSpawnMobFx(mxTestMobFxKindFor(srcM, false),
+            srcM.x, srcM.y - 34,
             player.x, player.y - 34, srcM.element)) return;
     }
   }
@@ -6021,13 +7199,17 @@ spawnProjectile = function (x, y, targetM, raw, opts) {
   var before = projectiles.length;
   var out = _mxTestOrigSpawnProjectile(x, y, targetM, raw, opts);
   // fx3-162 投射物素材標記（只標記，判定/速度照舊）
-  if (mxTest.active && projectiles.length > before)
-    projectiles[projectiles.length - 1].mxTestProjKind =
-      mxTestProjKindFor(opts);
+  if (projectiles.length > before) {
+    var projKind175 = mxTestProjKindFor(opts);
+    projectiles[projectiles.length - 1].mxTestProjKind = projKind175;
+    if (mxMatToggle("gameplayfx", "projAll", "proj_" + projKind175))
+      mxMatEnsureLoad("proj:" + projKind175,
+        mxTest.projImgState[projKind175],
+        function () { mxLoadProjImage(projKind175); });
+  }
   // fx3-154 怪物遠程普攻換素材：投射物照飛帶判定，只藏繪製，
   // 素材噴吐跟飛／Boss 吐息扇形／爆發中心爆發；未載入完程式版。
-  if (mxTest.active && opts && opts.hostile &&
-      projectiles.length > before) {
+  if (opts && opts.hostile && projectiles.length > before) {
     var srcM2 = null, bestD2 = 90;
     monsters.forEach(function (m) {
       if (m.dead || m.mxTestDummy) return;
@@ -6035,9 +7217,11 @@ spawnProjectile = function (x, y, targetM, raw, opts) {
       if (dd < bestD2) { bestD2 = dd; srcM2 = m; }
     });
     if (srcM2) {
+      // fx3-175 Phase D：命中窗兩模式都開；素材換圖照舊限素材
       mxTest.mobBasicHitUntil = Date.now() + 1200;
       var kindId2 = mxTestMobFxKindFor(srcM2, true);
-      if (mxTestMobFxEnabled(kindId2) &&
+      if ((mxTest.active || mxMatEnabled()) &&
+          mxTestMobFxEnabled(kindId2) &&
           mxTestSpawnMobFx(kindId2, srcM2.x, srcM2.y - 34,
             player.x, player.y - 34, srcM2.element)) {
         projectiles[projectiles.length - 1].mxTestHideFx = true;
@@ -6046,7 +7230,7 @@ spawnProjectile = function (x, y, targetM, raw, opts) {
   }
   // fx3-154 三段素材模式：弓第三段第二支程式箭藏繪製（第一支
   // 照舊程式箭），附加傷害照舊，畫面淨三段素材。
-  if (mxTest.active && opts && opts.shape === "arrow" &&
+  if (opts && opts.shape === "arrow" &&
       opts.color === "#f2d16b" &&
       Date.now() < mxTest.basicStage3Until &&
       projectiles.length > before) {
@@ -6070,7 +7254,7 @@ drawProjectiles = function () {
   var mat = [], rest = [], arrowSeen = 0;
   projectiles.forEach(function (pr) {
     var isArrow = pr.mxTestProjKind === "arrow";
-    if (mxTest.active && !pr.mxTestHideFx && pr.mxTestProjKind &&
+    if (!pr.mxTestHideFx && pr.mxTestProjKind &&
         !(pr.delay > 0) && mxTestProjOn(pr.mxTestProjKind) &&
         mxTestAuditArrowMat(pr, arrowSeen)) {
       mat.push(pr);
@@ -6097,7 +7281,7 @@ var _mxTestOrigMxFxStartWindup = mxFxStartWindup;
 mxFxStartWindup = function (def, angle, onRelease, opts) {
   // fx3-156：六武器技能抬手，atk1 喺前搖起勢、atk2 對準前搖
   // 完加該招 hitDelay 嘅命中時刻；內功／敵方／跟隨前搖唔入。
-  if (mxTest.active && def && MXTEST_RAISE_WEAPONS[def.weapon] &&
+  if (def && MXTEST_RAISE_WEAPONS[def.weapon] &&
       !(opts && (opts.hostile || opts.follow))) {
     var _dur = (opts && opts.dur) || mxFxWindupTime(def);
     var _hit = MXTEST_FX[def.id] ? (MXTEST_FX[def.id].hitDelay || 0) : 0;
@@ -6453,10 +7637,12 @@ function mxTestDrawFormationGround(g, time) {
           2.0, sAlpha);
         return;
       }
-      var size = mxTest.active
-        ? (mxTestParam("formation", "size") || 1) : 1;
-      var squash = mxTest.active
-        ? (mxTestParam("formation", "squash") || 0.78) : 0.78;
+      if (mxTestFormSustainOn(b.fid))
+        mxMatEnsureLoad("formsustain:" + b.fid,
+          mxTest.sustainFxImgState[b.fid + ":sustain"],
+          function () { mxLoadFormSustainImage(b.fid, "sustain"); });
+      var size = mxMatParam("formation", "size") || 1;
+      var squash = mxMatParam("formation", "squash") || 0.78;
       var r = Math.max(120,
         (mxTestAuditRingRadii().sustain - idx * 16) * size);
       var breathe = 0.34 + 0.07 * Math.sin(time * 2.4 + idx * 1.3);
@@ -6621,7 +7807,12 @@ function mxTestDrawBuffGround(time) {
   // fx3-165 素材版（只測試空間）：煙霧環＋上升光點，唔行程式環/粒子
   if (mxTestBuffMatReady()) { mxTestDrawBuffGroundMat(list, time); return; }
   if (mxTestBuffMatOn()) {
-    mxLoadOrbitFxImage("buffRing"); mxLoadOrbitFxImage("buffRise");
+    mxMatEnsureLoad("orbitfx:buffRing",
+      mxTest.orbitFxImgState.buffRing,
+      function () { mxLoadOrbitFxImage("buffRing"); });
+    mxMatEnsureLoad("orbitfx:buffRise",
+      mxTest.orbitFxImgState.buffRise,
+      function () { mxLoadOrbitFxImage("buffRise"); });
   }
   ctx.save();
   ctx.lineCap = "round";
@@ -6747,11 +7938,11 @@ mxFx3AuraTick = function (dt) {
 // fx3-165：出招成功先觸發星塵（扣內力/入冷卻先算出咗招）
 var _mxTestOrigCastSkill2 = castSkill;
 castSkill = function (sid) {
+  if (mxTestAuditOpLocked()) return; // fx3-172 倒下／復活鎖操作
   var mpB = char ? char.mp : 0, cdB = skillCd[sid] || 0;
   var out = _mxTestOrigCastSkill2(sid);
-  if (mxTest.active && char &&
-      (char.mp < mpB || (skillCd[sid] || 0) > cdB)) {
-    mxTestLayerCast(sid);
+  if (char && (char.mp < mpB || (skillCd[sid] || 0) > cdB)) {
+    mxTestLayerCast(sid); // 內部 layerMatOn 守衛（正式跟設定）
   }
   return out;
 };
@@ -6759,7 +7950,7 @@ castSkill = function (sid) {
 var _mxTestOrigDrawProjectiles165 = drawProjectiles;
 drawProjectiles = function () {
   var out = _mxTestOrigDrawProjectiles165();
-  if (mxTest.active) mxTestDrawWeather(performance.now() / 1000);
+  mxTestDrawWeather(performance.now() / 1000); // 內部排程/面板守衛
   return out;
 };
 // fx3-157：境界氣場後層。素材版開住嗰陣暫時收起境界，令程式
@@ -6767,7 +7958,13 @@ drawProjectiles = function () {
 // 畫素材氣場後層全圖。正式玩法（測試空間外）完全唔經呢度。
 var _mxTestOrigM7DrawAura = m7DrawAura;
 m7DrawAura = function (time) {
-  if (!mxTestAuraReady()) { _mxTestOrigM7DrawAura(time); return; }
+  if (!mxTestAuraReady()) {
+    if (mxTestAuraOn())
+      mxMatEnsureLoad("aura:" + mxTestAuraKind(),
+        mxTest.auraImgState[mxTestAuraKind()],
+        function () { mxLoadAuraImage(); });
+    _mxTestOrigM7DrawAura(time); return;
+  }
   var saved = null, had = false;
   if (char && char.m7 && char.m7.faction) {
     saved = char.m7.faction; had = true;
@@ -6851,10 +8048,13 @@ drawPlayerSprite = function (x, y, facing, phase, moving, running) {
     }
   }
   if (x === player.x && y === player.y) {
+    // fx3-173 倒下／半跪人物圖最優先（倒下等待／復活金焰）
+    out = mxTestDrawDownPose(x, y, facing);
     // fx3-171 分層換裝優先（華清套/逐格檢視，含打坐格）
-    out = mxTestPdDraw(x, y, facing, phase, moving, running);
+    if (!out)
+      out = mxTestPdDraw(x, y, facing, phase, moving, running);
     // fx3-170 打坐盤腿圖優先（03 已按 Ready 決定唔壓縮）
-    if (typeof sitting !== "undefined" && sitting)
+    if (!out && typeof sitting !== "undefined" && sitting)
       out = mxTestDrawMeditatePose(x, y, facing);
     if (!out) {
       var cur = mxTestRaiseCurrent();
@@ -7640,10 +8840,36 @@ function mxTestFpsLoop() {
   });
 }
 
-// ---- 設定頁入口＋存檔操作守衛 ----
+// ---- fx3-173 主畫面直接入口＋設定頁舊入口＋存檔守衛 ----
+// 主畫面右上小地圖下方細掣撳即行預載入場（唔經設定頁、唔彈
+// 確認對話）；狀態唔啱出提示講明。設定頁舊入口保留照舊確認。
+function mxTestHudEnter() {
+  if (mxTest.active) {
+    showToast("已經喺測試空間入面。", 2000); return;
+  }
+  if (!char || screen !== "game") {
+    showToast("入到遊戲先入得測試空間。", 2400); return;
+  }
+  if (dead) {
+    showToast("倒下咗，復活先入測試空間。", 2400); return;
+  }
+  if (examState || duelState || towerState) {
+    showToast("考試／比武／試煉塔期間唔入得測試空間。", 3000);
+    return;
+  }
+  if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" &&
+      MX_ONLINE_ROOM_STARTED) {
+    showToast("組隊期間唔入得測試空間，離隊先。", 3000);
+    return;
+  }
+  mxTestPreloadEnter();
+}
 document.addEventListener("click", function (e) {
   if (e.target && e.target.id === "testSpaceBtn") {
     mxTestConfirmEnter();
+  }
+  if (e.target && e.target.id === "mxTestHudBtn") {
+    mxTestHudEnter();
   }
 });
 document.addEventListener("click", function (e) {
@@ -7715,6 +8941,8 @@ mxFormBtn = function () {
       (mxForm.phase === "charging" || mxForm.phase === "ready" ||
        mxForm.phase === "window")) {
     mxLoadFormFxImage(mxForm.fid);
+    mxLoadFormSustainImage(mxForm.fid, "sustain");
+    mxLoadFormSustainImage(mxForm.fid, "border");
   }
   return out;
 };
@@ -7831,6 +9059,7 @@ function mxMatEnsureSettingsRow() {
     });
   mxMatSyncSettingsRow();
 }
+var mxMatPreloadKey = "";
 function mxMatPreloadEquipped() {
   if (mxTest.active || !mxMatEnabled() || !char) return;
   try {
@@ -7838,10 +9067,56 @@ function mxMatPreloadEquipped() {
       if (item && item.id && MXTEST_FX[item.id]) mxLoadFxImage(item.id);
     });
   } catch (e) {}
-  if (char.m6 && char.m6.formation) mxLoadFormFxImage(char.m6.formation);
+  if (char.m6 && char.m6.formation) {
+    mxLoadFormFxImage(char.m6.formation);
+    mxLoadFormSustainImage(char.m6.formation, "sustain");
+    mxLoadFormSustainImage(char.m6.formation, "border");
+  }
   // 持續效果進行中就預載金鐘分層圖
   if (typeof buffs !== "undefined" && buffs && buffs.jinzhong > 0)
     mxLoadFxImage("jinzhong");
+  // fx3-175 背景預載常用新套用項：延遲 1.2 秒唔拖慢開局，
+  // 同武器/袍色/境界/陣法/天氣段只排一次；其餘首次用懶載入
+  // +程式後備。約：普攻3+抬手12+盤腿4+倒下復活8(Phase B用)
+  // 人物圖約1.1MB，sheet 約25張每張15-70KB 約0.9MB。
+  var wt = currentWeaponType(char);
+  var key = [wt, char.robe, char.hair,
+    char.m7 && char.m7.faction,
+    char.m6 && char.m6.formation,
+    mxTestWeatherKind()].join("|");
+  if (key === mxMatPreloadKey) return;
+  mxMatPreloadKey = key;
+  setTimeout(function () {
+    if (mxTest.active || !mxMatEnabled() || !char) return;
+    if (currentWeaponType(char) !== wt) return;
+    mxTestLoadAtkFxStages(wt);
+    mxTestLoadRaiseImages(wt);
+    mxTestLoadMeditatePoseImages(wt);
+    mxTestLoadDownPoseImages(wt);
+    if (mxTestAuraKind()) mxLoadAuraImage();
+    ["orbit", "buffRing", "buffRise"].forEach(function (id) {
+      mxLoadOrbitFxImage(id);
+    });
+    var wk = mxTestWeatherKind();
+    if (wk !== "off") mxLoadOrbitFxImage(wk);
+    ["shield", "atkup", "defup", "heal", "speed",
+     "burn", "poison", "freeze"]
+      .forEach(function (id) { mxLoadBodyFxImage(id); });
+    ["hit-flash", "crit-burst", "charge-full", "levelup",
+     "death", "revive", "teleport-out", "teleport-in"]
+      .forEach(function (id) { mxLoadOnceFxImage(id); });
+    ["spark", "crit", "block"].forEach(function (id) {
+      mxLoadHitImage(id);
+    });
+    ["arrow", "bolt"].forEach(function (id) { mxLoadProjImage(id); });
+    mxTestLoadWarnImages();
+    mxTestLoadTrueImages();
+    ["meditate", "locked", "quest"].forEach(function (id) {
+      mxLoadInteractFxImage(id);
+    });
+    ["mob-claw", "mob-bite", "mob-spit", "mob-slam"]
+      .forEach(function (id) { mxLoadMobFxImage(id); });
+  }, 1200);
 }
 var _mxOrigApplySettings = applySettings;
 applySettings = function () {
@@ -7865,6 +9140,10 @@ setInterval(function () {
   if (mxTest.active || typeof document === "undefined" ||
       document.hidden) return;
   var any = false;
+  if ((typeof mx17Dots !== "undefined" && mx17Dots &&
+       (mx17Dots.poison || mx17Dots.burn)) ||
+      (typeof partyRuntime !== "undefined" && partyRuntime &&
+       partyRuntime.slowIceT > 0)) any = true;
   if (typeof buffs !== "undefined" && buffs) {
     MXTEST_BUFFS.forEach(function (b) { if (buffs[b.sid] > 0) any = true; });
     MXTEST_FORM_FX.forEach(function (f) {
@@ -7894,6 +9173,7 @@ window.__mxTest = {
   alphaCanvasFor: mxTestAlphaCanvasFor,
   exit: mxTestExit,
   confirmEnter: mxTestConfirmEnter,
+  hudEnter: mxTestHudEnter,
   register: mxTestRegister,
   param: mxTestParam,
   setParam: mxTestSetParam,
@@ -7974,6 +9254,9 @@ window.__mxTest = {
   auditTryDeath: mxTestAuditTryDeath,
   auditTryRevive: mxTestAuditTryRevive,
   auditTryLevelup: mxTestAuditTryLevelup,
+  auditReviveChoice: mxTestAuditReviveChoice,
+  auditOpLocked: mxTestAuditOpLocked,
+  downUiPlace: mxTestDownUiPlace,
   auditTryCharge: mxTestAuditTryCharge,
   auditTryCritHit: mxTestAuditTryCritHit,
   auditTrySustainAnchor: mxTestAuditTrySustainAnchor,
@@ -8000,6 +9283,13 @@ window.__mxTest = {
   meditateKey: mxTestMeditateKey,
   drawMeditatePose: mxTestDrawMeditatePose,
   meditatePoseLast: function () { return mxTest.meditatePoseLast; },
+  downPoseOn: mxTestDownPoseOn,
+  downPoseKind: mxTestDownPoseKind,
+  downPoseReady: mxTestDownPoseReady,
+  downPoseSprite: mxTestDownPoseSprite,
+  downPoseKey: mxTestDownPoseKey,
+  drawDownPose: mxTestDrawDownPose,
+  downPoseLast: function () { return mxTest.downPoseLast; },
   pdState: function () {
     return { outfit: mxTestPdParam("outfit"),
       weapon: mxTestPdParam("weapon"), dye: mxTestPdParam("dye"),
@@ -8015,6 +9305,8 @@ window.__mxTest = {
   pdPrewarm: mxTestPdPrewarm,
   pdDraw: mxTestPdDraw,
   pdManifest: function () { return MXTEST_PD_MANIFEST; },
+  pdArmor: function () { return MXTEST_PD_ARMOR; },
+  pdOutfit: mxTestPdOutfit,
   drawInteractLayer: mxTestDrawInteractLayer,
   drawQuestMark: mxTestDrawQuestMark,
   interactAggroTick: mxTestInteractAggroTick,
@@ -8031,6 +9323,10 @@ window.__mxTest = {
     return { seq: mxTest.auditSeq ? mxTest.auditSeq.kind : null,
       ink: !!mxTest.auditInk, indoor: mxTest.auditIndoor,
       lockUntil: mxTest.auditLockUntil,
+      down: mxTest.auditDown,
+      downUi: !!document.getElementById("mxTestDownUi"),
+      deathWin: !!document.getElementById("mxTestAuditDeathWin"),
+      levelLast: mxTest.auditLevelLast,
       formPulseUntil: mxTest.auditFormPulseUntil };
   },
   bodyDefs: function () {
@@ -8068,6 +9364,34 @@ window.__mxTest = {
   buffDisplayOn: mxTestBuffDisplayOn,
   renderBuffHud: mxTestRenderBuffHud,
   matEnabled: mxMatEnabled,
+  matParam: mxMatParam,
+  matToggle: mxMatToggle,
+  weatherKindAt: mxMatWeatherKindAt,
+  bodyActive: mxTestBodyActive,
+  bodyRealIds: mxTestBodyRealIds,
+  spawnLevelupFx: mxMatSpawnLevelupFx,
+  matLevelup: mxMatLevelup,
+  matReviveChoice: mxMatReviveChoice,
+  matOnDeath: mxMatOnDeath,
+  matFlowState: function () {
+    return { seq: mxMatFlow.seq ? mxMatFlow.seq.kind : null,
+      seqState: mxMatFlow.seq ? mxMatSeqState() : null,
+      down: mxMatFlow.down, ink: !!mxMatFlow.ink,
+      invuln: Date.now() < mxMatFlow.invulnUntil,
+      lastKind: mxMatFlow.lastKind,
+      downUi: !!document.getElementById("mxTestDownUi") };
+  },
+  drawLevelupTall: mxTestDrawLevelupTall,
+  preloadEquipped: mxMatPreloadEquipped,
+  warnOn: mxTestWarnOn,
+  projOn: mxTestProjOn,
+  hitOn: mxTestHitOn,
+  trueOn: mxTestTrueOn,
+  layerMatOn: mxTestLayerMatOn,
+  buffMatOn: mxTestBuffMatOn,
+  auditFormAnchor: mxTestAuditFormAnchor,
+  drawBuffGround: mxTestDrawBuffGround,
+  drawOnceFxList: mxTestDrawOnceFxList,
   matSheetCount: mxMatSheetCount,
   matCap: mxMatCap,
   loadFxImage: mxLoadFxImage,

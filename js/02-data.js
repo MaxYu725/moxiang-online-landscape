@@ -551,7 +551,13 @@ c.level = Math.max(1, Math.min(60, Math.floor(Number(c.level) || 1)));
   if (!c.mx15.heroTeach || typeof c.mx15.heroTeach !== "object") c.mx15.heroTeach = {};
   if (!c.mx15.heroSpar || typeof c.mx15.heroSpar !== "object") c.mx15.heroSpar = {};
 var d = derived(c);
-c.hp = Math.max(0, Math.min(d.maxHp, Number(c.hp) || d.maxHp));
+// fx3-175 Phase B：hp=0 係死亡存檔，唔可以當冇值回滿
+// （舊寫法 Number(c.hp)||maxHp 令重載自動滿血原地復活，
+// enterGameFromTitle 嘅 hp<=0 分支永遠行唔到）；冇欄位
+// 先當滿血。程式模式重載行返舊分支回城回滿，素材模式
+// 由 08 wrapper 還原倒下浮字細掣。
+c.hp = Math.max(0, Math.min(d.maxHp,
+  c.hp == null ? d.maxHp : Number(c.hp) || 0));
   c.shield = Math.max(0, Math.min(d.maxSh, Number(c.shield) || 0));
   c.mp = Math.max(0, Math.min(d.maxMp, Number(c.mp) || 0));
   return c;
@@ -2059,7 +2065,7 @@ function recolorCreateHero() {
     var r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
     if (a < 20) continue;
     var y = (i / 4 / cv.width) | 0;
-    if (b > r + 18 && b >= g && b > 45) { // 藍袍像素：按明暗比例換色，保留陰影
+    if (b > r + 6 && b >= g && b > 45) { // 藍袍像素（灰藍 b-r 6–16，門檻 6 同 heroSpriteFrom 一致）：按明暗比例換色，保留陰影
       var k = Math.max(r, g, b) / 110;
       d[i] = Math.min(255, robe[0] * k); d[i + 1] = Math.min(255, robe[1] * k);
       d[i + 2] = Math.min(255, robe[2] * k);
@@ -2289,6 +2295,26 @@ function bountyDef(id) {
 // ===== fx3-17 更新詳情＋離開太耐自動更新 =====
 // 更新詳情用人話寫，唔講技術嘢；新版本加條目喺最前。
 var UPDATE_NOTES = [
+  { version: "2026.12.17-fx3-175", title: "大套用：測試空間特效入正式玩法", items: [
+    "測試空間試好嘅素材特效正式套用：普攻/連擊/抬手、怪物普攻、投射物火花、buff 環、星塵、天氣、狀態、打坐盤腿、鎖定同任務記號，設定「技能特效」可以切返程式版。",
+    "死亡唔再彈窗：化墨倒地，浮字「你已倒下」加人物旁原地／安全區復活細掣；主動傳送（馬車）有出入漩渦；升級光柱更高更長，提示等光柱播完先出。普攻擊中圓圈移除，技能圈照舊。",
+    "袍色換色修好：灰藍底袍全換你揀嘅顏色，行走、打坐、倒下一致，唔再殘留藍影。分層換裝仍喺測試空間試，正式判定、數值同存檔冇改，舊存檔照用。"
+  ] },
+  { version: "2026.12.17-fx3-174", title: "分層防具首批布衣沙行衣入測試空間", items: [
+    "測試空間「分層換裝」套裝加布衣同沙行衣，同藍袍、華清套並列：刀槍弓四方向企／走／攻／坐各 108 格，跑動中一撳切換即收面板，唔停動作唔跳位；逐格檢視跟當前套裝定格抽查。",
+    "染色五色只染防具連下襬，皮膚頭髮唔變色；自動輪換改四套循環（藍袍→華清套→布衣→沙行衣，每 2 秒）；頂欄細字顯示當前套裝。劍拳暗器未入分層，切過去照舊藍袍。",
+    "入測試空間預載包埋三張新圖集，進度變 280 張。只喺測試空間試，正式玩法、判定、數值同存檔完全冇改。"
+  ] },
+  { version: "2026.12.17-fx3-173", title: "倒下復活人物圖＋主畫面直入測試空間", items: [
+    "測試空間死亡流程換真人物圖：化墨播完人物倒地（六武器四方向，跟你武器同方向，袍色照換），浮動字「你已倒下」加人物旁原地／安全區復活細掣照舊；撳復活金焰頭段維持倒地、中段半跪撐起、尾段企返起身，期間無敵鎖操作，安全區復活傳送到埗先金焰半跪。面板「衝突審查」有人物圖開關返灰化佔位對照，半跪切入時點可以調。",
+    "主畫面右上小地圖下方加「測試空間」細掣，撳即載素材入場，唔使再入設定頁搵；設定頁舊入口保留。入測試空間預載包埋 48 張倒下復活圖，進度變 277 張。",
+    "只喺測試空間試，正式玩法死亡／復活流程、判定、數值同存檔完全冇改。"
+  ] },
+  { version: "2026.12.17-fx3-172", title: "升級光柱更高更長＋死亡唔彈窗入測試空間", items: [
+    "真機回饋其餘測試通過，今輪只改兩項入測試空間試：升級光柱拉高約 1.75 倍、播約 1.9 秒，加上升金粒、地面擴散環同頂部光暈，一望知升級；面板「衝突審查」有高度同時長滑桿，關開關返舊版對照，升級提示照舊延遲到光柱播完先出。",
+    "死亡流程改唔彈窗：化墨灰化後人物上方浮動字「你已倒下」停留，人物兩旁細掣「原地復活／安全區復活」，倒下期間唔郁得唔出得招；原地復活金焰淡入期間無敵，安全區復活先傳送去場地入口安全位再金焰。人物倒下同復活動作素材稍後製作，暫用灰化淡出。",
+    "只喺測試空間試，正式玩法死亡／復活／升級流程、判定、數值同存檔完全冇改。"
+  ] },
   { version: "2026.12.17-fx3-171", title: "分層換裝試點入測試空間", items: [
     "測試空間新增「分層換裝」分頁：華清套（絲甲、玉簪、踏雲靴）分層人物試點，刀槍弓四方向企／走／攻／坐共 108 格，跑動中一撳切藍袍／華清套、武器同防具染色，即收面板返場景睇，唔中斷動作唔跳位。",
     "染色只染華清絲甲，皮膚頭髮唔變色；有自動輪換（每 2 秒藍袍華清互切）同逐格檢視定格，快速驗 108 格；頂欄細字顯示當前套裝武器染色。劍拳暗器未入試點，切過去照舊藍袍。",
@@ -3717,7 +3743,8 @@ $("homeBtn").addEventListener("click", function () {
   var hz = MAP_DEFS[zone] && MAP_DEFS[zone].field ? zone : "city";
   var hsp = MAP_DEFS[hz].spawn || SPAWN;
   player.facing = "up";
-  travelTo(hz, hsp.x, hsp.y, "已脫困，返到安全區");
+  travelTo(hz, hsp.x, hsp.y, "已脫困，返到安全區",
+    { fx: true }); // fx3-175 主動傳送播出入
   pushChat("[系統] 脫困回城，冇任何損失。");
 });
 
@@ -4243,7 +4270,8 @@ $("panelBody").addEventListener("click", function (e) {
       setPanel(false);
       var tdef = MAP_DEFS[tz];
       var sp = tdef.spawn || (tz === "city" ? SPAWN : { x: 1162, y: 300 });
-      travelTo(tz, sp.x, sp.y, "馬車到達" + tdef.name);
+      travelTo(tz, sp.x, sp.y, "馬車到達" + tdef.name,
+        { fx: true }); // fx3-175 主動傳送播出入
     }
     return;
   }
@@ -5244,7 +5272,8 @@ function mxFxRelease(form, color, angle, range, tx, ty, full, half) {
 // fx3-17 普攻特效按武器特性：暗器即時細閃、弓箭影直線、刀短弧、劍窄直線、
 // 槍長窄槍芒、拳細圈。唔再用武器距離做弧半徑（暗器 290 變巨弧似範圍攻）。
 function mxBasicFx(wt, color, ang, tgt) {
-  if (wt === "dart") { mxFxImpact(tgt, color, false); return; }
+  if (wt === "dart") { mxFxImpact(tgt, color, false,
+    { basicHit: true }); return; } // fx3-175 普攻命中唔畫圓圈
   if (wt === "bow") return; // 箭矢本身就係特效，命中細閃
   // fx3-23：有武器圖嘅槍改用武器圖揮動（drawBlade 畫），唔再出光柱；
   // 冇圖嘅槍用窄 bolt 代替粗 beam，長度收細；刀劍拳範圍一併收細，唔好過粗。
@@ -6217,7 +6246,8 @@ function tryAttackHit() {
   sfx("swing");
   gainWeaponProf(wt, 1);
   var raw = d.atk * mult * (0.92 + Math.random() * 0.16);
-  var opts = { element: activeElement(), fxColor: fxColor };
+  var opts = { element: activeElement(), fxColor: fxColor,
+    basicHit: true }; // fx3-175 普攻標記：命中火花/粒子代替圓圈
   if (wt === "dart") {
     // 暗器即時命中：唔等投射物飛，細閃光＋即時傷害；第三下多打一隻附近怪
     damageMonster(tgt, raw, false, opts);
@@ -6227,7 +6257,7 @@ function tryAttackHit() {
       });
       var tgt2 = others[0];
       if (tgt2 && !tgt2.dead) {
-        mxFxImpact(tgt2, "#f2d16b", false);
+        mxFxImpact(tgt2, "#f2d16b", false, { basicHit: true });
         damageMonster(tgt2, raw * 0.6, false, opts);
       }
     }
@@ -6237,6 +6267,7 @@ function tryAttackHit() {
     var aim = mxFxAim(player.x, player.y - 36, tgt, speed);
     spawnProjectile(player.x, player.y - 36, tgt, raw,
       { element: opts.element, color: fxColor, fxColor: fxColor, straight: true,
+        basicHit: true,
         shape: "arrow", aimX: aim.x, aimY: aim.y, speed: speed });
     if (comboNow === 2) {
       mxFxDelay(0.12, function () {
@@ -6244,6 +6275,7 @@ function tryAttackHit() {
         var aim2 = mxFxAim(player.x, player.y - 36, tgt, speed);
         spawnProjectile(player.x, player.y - 36, tgt, raw * 0.6,
           { element: opts.element, color: "#f2d16b", fxColor: fxColor, straight: true,
+            basicHit: true,
             shape: "arrow", aimX: aim2.x, aimY: aim2.y, speed: speed });
       });
     }
@@ -6257,7 +6289,7 @@ function tryAttackHit() {
       while (da < -Math.PI) da += Math.PI * 2;
       if (dd > wdef.range + 30 || Math.abs(da) > 1.3) { mxFxMiss(tgt.x, tgt.y); return; }
       damageMonster(tgt, raw, comboNow === 2 && (wt === "blade" || wt === "spear"),
-        { element: opts.element, fxColor: fxColor,
+        { element: opts.element, fxColor: fxColor, basicHit: true,
           knock: comboNow === 2 && wt === "fist" ? 70 : 0 });
       if (comboNow === 2 && wt === "sword" && !tgt.dead) {
         mxFxDelay(0.09, function () {

@@ -1119,6 +1119,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     damageMonster(mon, raw, !!m.aoe, {
       element: m.el || null, dot: m.dot || null, slow: +m.slow || 0,
       knock: +m.knock || 0, fxColor: m.fxColor || null, fxBig: !!m.fxBig,
+      basicHit: !!m.basic,
       fromX: guest.tx, fromY: guest.ty,
       remote: true, atkLv: guest.level, byId: m.from, byName: guest.name,
     });
@@ -1230,6 +1231,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     var doHurt = function () {
       if (typeof damagePlayer === "function") {
         damagePlayer(+m.raw || 1, { fromX: m.fromX, fromY: m.fromY, lv: m.lv,
+          basicHit: !!m.basic,
           color: m.big ? "#e5484d" : "#ff9a5a", big: !!m.big, knock: m.big ? 10 : 5 });
       }
       sendPos(true); // 即刻同步死亡狀態俾全房
@@ -1383,7 +1385,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       sendRoom({ t: "hurt", to: victim.id, mid: mon.id,
         raw: Math.round(mon.atk * (0.85 + Math.random() * 0.3) * 10) / 10,
         lv: mon.lv, fromX: Math.round(mon.x), fromY: Math.round(mon.y),
-        big: mon.big ? 1 : 0, ranged: ranged ? 1 : 0,
+        big: mon.big ? 1 : 0, ranged: ranged ? 1 : 0, basic: 1,
         color: mon.trait === "poison" ? "#7ac74f" : mon.trait === "fire" ? "#ff7a3a" :
           mon.trait === "ice" ? "#7ac7f2" : "#e5484d" });
     });
@@ -1432,7 +1434,8 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
         sendRoom({ t: "atk", mid: m.id, raw: Math.round(raw), aoe: aoe ? 1 : 0,
           el: opts.element || null, dot: opts.dot || null,
           slow: opts.slow || 0, knock: opts.knock || 0, stun: opts.stun || 0,
-          fxColor: opts.fxColor || null, fxBig: opts.fxBig ? 1 : 0, seq: atkSeq });
+          fxColor: opts.fxColor || null, fxBig: opts.fxBig ? 1 : 0,
+          basic: opts.basicHit ? 1 : 0, seq: atkSeq });
         return;
       }
       if (roomCombat() && isHost && (!ws || ws.readyState !== 1)) return; // 房主重連中唔好單機殺怪蝕客人收益

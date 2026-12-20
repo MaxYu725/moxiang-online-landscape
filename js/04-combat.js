@@ -3572,7 +3572,7 @@ function mxDrawDollHero() {
         var r = d[i], g = d[i + 1], b = d[i + 2];
         if (d[i + 3] < 20) continue;
         var y = (i / 4 / cv.width) | 0;
-        if (b > r + 18 && b >= g && b > 45) {
+        if (b > r + 6 && b >= g && b > 45) { // fx3-175 門檻 6 同 heroSpriteFrom 一致
           var k = Math.max(r, g, b) / 110;
           d[i] = Math.min(255, robe[0] * k); d[i + 1] = Math.min(255, robe[1] * k);
           d[i + 2] = Math.min(255, robe[2] * k);

@@ -2055,7 +2055,10 @@ function mxFormApplySkill(fid, angle, remote, fireMsg) {
     mxFormNpcBuff(function (rt) { rt.formYanT = 5; });
   } else if (fid === "fenghou") {
     buffs.formFenghou = 5;
-    if (typeof partyRuntime !== "undefined") partyRuntime.slowT = 0; // fx3-126 清緩速脫困
+    if (typeof partyRuntime !== "undefined") {
+      partyRuntime.slowT = 0; // fx3-126 清緩速脫困
+      partyRuntime.slowIceT = 0; // fx3-175 冰凍圖標記同步清
+    }
     mxFormNpcBuff(function (rt) { rt.formFenghouT = 5; });
     addFloater(player.x, player.y - 112, "風后聚攏 · 閃避+35% 移速+25% 5秒", color, 21);
     if (remote) {
@@ -4569,8 +4572,13 @@ function mx17TraitHit(m) {
     mx17Dots.burn = { t: 3, tick: 0, dps: Math.max(3, atk * 0.16) };
     addFloater(player.x, player.y - 122, "燃燒！", "#ff9a5a", 20);
   } else if (m.trait === "ice") {
-    if (typeof partyRuntime !== "undefined")
+    if (typeof partyRuntime !== "undefined") {
       partyRuntime.slowT = Math.max(partyRuntime.slowT || 0, 2.2);
+      // fx3-175 冰凍圖來源標記：分開機關減速（只 slowT），
+      // 減速判定照舊睇 slowT，呢個純顯示用
+      partyRuntime.slowIceT =
+        Math.max(partyRuntime.slowIceT || 0, 2.2);
+    }
     addFloater(player.x, player.y - 122, "凍結減速", "#7ac7f2", 20);
   }
 }
@@ -5272,7 +5280,8 @@ function mxGuideGo(z, x, y, name) {
     if (dlgOpen) closeDialogue();
     if (craftOpen) closeCraft();
     setPanel(false);
-    travelTo(z, sp.x, sp.y, "馬車到達" + mxGuideZoneName(z) + "（車費 " + cost + " 文）");
+    travelTo(z, sp.x, sp.y, "馬車到達" + mxGuideZoneName(z) + "（車費 " + cost + " 文）",
+      { fx: true }); // fx3-175 主動傳送播出入
   }
   mxGuideNavTarget = { zone: z, x: x, y: y, name: name };
   if (dlgOpen) closeDialogue();

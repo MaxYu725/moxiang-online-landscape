@@ -62,7 +62,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.17-fx3-171";
+window.BUILD_VERSION = "2026.12.17-fx3-175";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -171,18 +171,18 @@ window.BUILD_VERSION = "2026.12.17-fx3-171";
   setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
-<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-171"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-171"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-171"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-171"></script>
-<script defer src="js/01-core.js?v=2026.12.17-fx3-171"></script>
-<script defer src="js/02-data.js?v=2026.12.17-fx3-171"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-171"></script>
-<script defer src="js/04-combat.js?v=2026.12.17-fx3-171"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-171"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-171"></script>
-<script defer src="js/07-online.js?v=2026.12.17-fx3-171"></script>
-<script defer src="js/08-testspace.js?v=2026.12.17-fx3-171"></script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-175"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-175"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-175"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-175"></script>
+<script defer src="js/01-core.js?v=2026.12.17-fx3-175"></script>
+<script defer src="js/02-data.js?v=2026.12.17-fx3-175"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-175"></script>
+<script defer src="js/04-combat.js?v=2026.12.17-fx3-175"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-175"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-175"></script>
+<script defer src="js/07-online.js?v=2026.12.17-fx3-175"></script>
+<script defer src="js/08-testspace.js?v=2026.12.17-fx3-175"></script>
 </head>
 <body>
 
@@ -309,7 +309,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-171";
 })();
 </script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
-<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-171">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-175">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -2330,6 +2330,8 @@ body.mxLayEditing #chatWrap{opacity:1}
       </div>
     </div>
     <div id="mxOnlineSlot"></div>
+    <button id="mxTestHudBtn" class="mxTestHudBtn" type="button"
+      aria-label="直接進入測試空間">測試空間</button>
   </div>
 
   <div id="cluster">

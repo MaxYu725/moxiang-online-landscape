@@ -339,7 +339,8 @@ function damagePlayer(raw, opts) {
   var fromY = opts.fromY != null ? opts.fromY : player.y - Math.sin(atkAngle || 0) * 60;
   mxPlayerLeanT = opts.big ? 0.3 : 0.22;
   mxPlayerLeanAng = Math.atan2(player.y - fromY, player.x - fromX);
-  mxFxImpact(player, opts.color || "#e5484d", !!opts.big);
+  mxFxImpact(player, opts.color || "#e5484d", !!opts.big,
+    { basicHit: !!opts.basicHit }); // fx3-175 怪普攻命中唔畫圓圈
   var kb2 = buffs.formDizai > 0 ? 0 : (opts.knock || 0); // 地載霸體：唔擊退
   if (kb2 > 0) moveWithSlide(player, Math.cos(mxPlayerLeanAng) * kb2,
     Math.sin(mxPlayerLeanAng) * kb2, 12, zone);
@@ -387,15 +388,22 @@ while (char.level < 60 && char.exp >= expNeed(char.level)) {
   if (leveled) {
     var d = derived(char);
     char.hp = d.maxHp; char.shield = d.maxSh; char.mp = d.maxMp;
-    effects.push({ kind: "level", x: player.x, y: player.y, life: 0, max: 1.1 });
-    for (var i = 0; i < 22; i++) {
-      particles.push({ x: player.x + (Math.random() - 0.5) * 60, y: player.y - Math.random() * 30,
-        vx: (Math.random() - 0.5) * 40, vy: -90 - Math.random() * 90,
-        life: 0, max: 1, kind: "burst", color: "#f2d16b" });
-    }
     sfx("level");
-    showToast("升級！Lv." + char.level + "，有 6 點自由點數，撳選單加點", 3800);
-    pushChat("[系統] 升級到 Lv." + char.level + "，得到 6 點自由點數（選單 → 角色）。");
+    // fx3-175 Phase B：素材模式播升級光柱，toast/chat 延遲
+    // 到播完（08 mxMatLevelup）；程式模式照舊即出 toast＋
+    // 程式 level effect。連升多級只播一次（呢度只叫一次）。
+    var matLevel = typeof mxMatLevelup === "function" &&
+      mxMatLevelup(char.level);
+    if (!matLevel) {
+      effects.push({ kind: "level", x: player.x, y: player.y, life: 0, max: 1.1 });
+      for (var i = 0; i < 22; i++) {
+        particles.push({ x: player.x + (Math.random() - 0.5) * 60, y: player.y - Math.random() * 30,
+          vx: (Math.random() - 0.5) * 40, vy: -90 - Math.random() * 90,
+          life: 0, max: 1, kind: "burst", color: "#f2d16b" });
+      }
+      showToast("升級！Lv." + char.level + "，有 6 點自由點數，撳選單加點", 3800);
+      pushChat("[系統] 升級到 Lv." + char.level + "，得到 6 點自由點數（選單 → 角色）。");
+    }
 if (char.level === 40 && m7().ch6 === 8 &&!m7().faction)
 pushChat("[任務] Lv.40 到啦！去開封化境台搵天機子，揀化境或極魔。不可逆，諗清楚先。");
 if (char.level === 30)
@@ -615,7 +623,7 @@ function updateMonsters(dt) {
         var sd = Math.hypot(player.x - m.x, player.y - m.y);
         var sa = Math.abs(mxAngDiff(Math.atan2(player.y - m.y, player.x - m.x), sw.angle));
         if (!MX_CHASE[m.id] && !dead && !isSafeHere() && sd <= sw.reach + 38 && sa <= 1.25) {
-          damagePlayer(sw.raw, { fromX: m.x, fromY: m.y, lv: m.lv,
+          damagePlayer(sw.raw, { fromX: m.x, fromY: m.y, lv: m.lv, basicHit: true,
             color: m.boss ? "#e5484d" : "#ff9a5a", big: !!m.boss, knock: m.boss ? 10 : 5 });
           if (typeof mx17TraitHit === "function") mx17TraitHit(m);
         } else if (!MX_CHASE[m.id] && !dead && sd < sw.reach + 130) {
@@ -817,11 +825,13 @@ function monsterShootRelease(m, cast) {
   var speed = m.behavior === "caster" ? 430 : 520;
   spawnProjectile(m.x, m.y - 40, null, m.atk * (0.85 + Math.random() * 0.3),
     { hostile: true, straight: true, aimX: player.x, aimY: player.y - 34,
+      basicHit: true,
       color: cast.color, speed: speed, trait: m.trait, traitAtk: m.atk, srcLv: m.lv,
       fromX: m.x, fromY: m.y });
   if (m.behavior === "caster" && Math.random() < 0.4) {
     spawnProjectile(m.x, m.y - 40, null, m.atk * 0.7,
       { hostile: true, straight: true, aimX: player.x, aimY: player.y - 34,
+        basicHit: true,
         color: cast.color, speed: 430, delay: 0.28, srcLv: m.lv,
         trait: m.trait, traitAtk: m.atk, fromX: m.x, fromY: m.y });
   }
@@ -1392,7 +1402,10 @@ m7DrawAura(now / 1000);
         if (!_sprite)
           drawCharacter(ctx, player.x, player.y, player.facing, player.phase, player.moving, player.running, style);
         if (!_sprite || atkAnim > 0) drawBlade(); // 人物圖已有武器，普攻揮動先畫武器弧
-        if (buffs.jinzhong > 0) {
+        if (buffs.jinzhong > 0 &&
+            !(typeof mxTestBuffDisplayOn === "function" &&
+              mxTestBuffDisplayOn())) {
+          // 素材模式金鐘拆層取代程式橢圓，唔雙層鐘
           ctx.strokeStyle = "rgba(242,209,107,0.85)"; ctx.lineWidth = 4;
           ctx.beginPath(); ctx.ellipse(player.x, player.y - 34, 40, 48, 0, 0, Math.PI * 2); ctx.stroke();
         }
@@ -1618,8 +1631,12 @@ document.addEventListener("visibilitychange", function () {
 });
 // hairY0/hairY1：髮色換色縱向帶（畫布高比例，預設頂 30%）；
 // fx3-170 盤腿圖頭頂喺畫布約 43% 先開始，傳 0.40–0.56 先換到髮色。
-// robeDelta：袍色藍判定門檻（預設 b>r+18）；盤腿圖袍係灰藍
-// （b-r 約 6–16），傳 6 先換到袍色，唔傳照舊唔影響行走/抬手圖。
+// robeDelta：袍色藍判定門檻（fx3-175 Phase D 預設改 b>r+6）。
+// 底圖袍係灰藍（b-r 多數 6–16）：舊預設 18 只換到飽和藍像素，
+// 行走/抬手殘留藍影 14–27%、盤腿/倒下圖幾乎唔換（深藍黑帶
+// 紅斑，beta 實測）；預設 6 全圖種殘留藍 <1.3%，呼叫方唔傳
+// 參數都正確，唔靠逐圖種記住傳 6。武器/靴/髮像素 b-r 細，
+// 六武器五袍色逐格驗過唔誤染。
 function heroSpriteFrom(key, src, robeHex, hairHex, noRecolor, hairY0, hairY1, robeDelta) {
   var hit = _heroSpriteCache[key];
   if (hit) {
@@ -1661,7 +1678,7 @@ function heroSpriteFrom(key, src, robeHex, hairHex, noRecolor, hairY0, hairY1, r
         var r = d[i], g = d[i + 1], b = d[i + 2];
         if (d[i + 3] < 20) continue;
         var y = (i / 4 / cv.width) | 0;
-        if (b > r + (robeDelta == null ? 18 : robeDelta) && b >= g && b > 45) {
+        if (b > r + (robeDelta == null ? 6 : robeDelta) && b >= g && b > 45) {
           var k = Math.max(r, g, b) / 110;
           d[i] = Math.min(255, robe[0] * k); d[i + 1] = Math.min(255, robe[1] * k);
           d[i + 2] = Math.min(255, robe[2] * k);
@@ -2054,7 +2071,8 @@ function openCarriage(note) {
         sfx("coin");
         closeDialogue();
         var sp = def.spawn || (z === "city" ? SPAWN : { x: 1162, y: 300 });
-        travelTo(z, sp.x, sp.y, "馬車到達" + def.name);
+        travelTo(z, sp.x, sp.y, "馬車到達" + def.name,
+          { fx: true }); // fx3-175 主動傳送播出入
       }
     });
   });
@@ -2571,6 +2589,7 @@ function updateProjectiles(dt) {
             Math.hypot(player.x - pr.x, (player.y - 34) - pr.y) < 38) {
           damagePlayer(pr.raw, { fromX: pr.opts.fromX != null ? pr.opts.fromX : pr.x - pr.vx * 0.1,
             fromY: pr.opts.fromY != null ? pr.opts.fromY : pr.y - pr.vy * 0.1,
+            basicHit: !!(pr.opts && pr.opts.basicHit),
             lv: pr.opts.srcLv || null, color: pr.color, knock: 6 });
           if (pr.opts.trait && typeof mx17TraitHit === "function")
             mx17TraitHit({ trait: pr.opts.trait, atk: pr.opts.traitAtk || pr.raw });
@@ -2625,7 +2644,8 @@ function updateProjectiles(dt) {
     if (dist <= Math.max(26, step)) {
       if (pr.hostile) {
         if (!isSafeHere() && !dead) {
-          damagePlayer(pr.raw, { lv: pr.opts.srcLv || null });
+          damagePlayer(pr.raw, { lv: pr.opts.srcLv || null,
+            basicHit: !!(pr.opts && pr.opts.basicHit) });
           if (pr.opts.trait && typeof mx17TraitHit === "function")
             mx17TraitHit({ trait: pr.opts.trait, atk: pr.opts.traitAtk || pr.raw });
         }
@@ -2739,7 +2759,10 @@ function drawFieldGround(ctx, camX, camY, vw, vh, time, def) {
     ctx.fillStyle = night ? "#2e4a7a" : "#4a90c2";
     ctx.beginPath(); ctx.ellipse(def.pond.x, def.pond.y, def.pond.rx, def.pond.ry, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 3;
-    for (var wi = 0; wi < 4; wi++) {
+    // fx3-166/175 水面波紋取消正式跟（素材模式唔畫，程式模式開返）
+    for (var wi = 0; wi < 4 &&
+        (typeof mxTestProgFxOn !== "function" ||
+         mxTestProgFxOn("waterRipple")); wi++) {
       var wy = def.pond.y - 60 + wi * 40 + Math.sin(time * 1.4 + wi * 2) * 4;
       ctx.beginPath();
       ctx.ellipse(def.pond.x - 50 + wi * 32, wy, 54 - wi * 6, 9, 0, 0.15 * Math.PI, 0.85 * Math.PI);
@@ -2756,7 +2779,9 @@ function drawFieldGround(ctx, camX, camY, vw, vh, time, def) {
     ctx.fillStyle = "#4a90c2";
     ctx.fillRect(0, def.river.y, mapW(def._zone), def.river.h);
     ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 3;
-    for (var rwi = 0; rwi < 7; rwi++) {
+    for (var rwi = 0; rwi < 7 &&
+        (typeof mxTestProgFxOn !== "function" ||
+         mxTestProgFxOn("waterRipple")); rwi++) {
       var rwy = def.river.y + 30 + rwi * 32 + Math.sin(time * 1.6 + rwi * 2.1) * 4;
       ctx.beginPath();
       ctx.moveTo(60 + (rwi % 3) * 320, rwy);
@@ -5348,6 +5373,7 @@ function companionTick(dt) {
               var aim3 = mxFxAim(rt.x, rt.y - 36, mateFoe, 680);
               spawnProjectile(rt.x, rt.y - 36, mateFoe, mateRaw,
                 { element: def.element, color: def.robe, fxColor: def.robe, fxBig: isSkill,
+                  basicHit: !isSkill,
                   straight: true, aimX: aim3.x, aimY: aim3.y, speed: 680 });
             } else {
               mxFxDelay(0.09, function () {
@@ -5355,6 +5381,7 @@ function companionTick(dt) {
                 if (Math.hypot(mateFoe.x - rt.x, mateFoe.y - rt.y) > 150) { mxFxMiss(mateFoe.x, mateFoe.y); return; }
                 damageMonster(mateFoe, mateRaw, false,
                   { element: def.element, fxColor: def.robe, fxBig: isSkill,
+                    basicHit: !isSkill,
                     fromX: rt.x, fromY: rt.y, knock: isSkill ? 36 : 0 });
               });
             }
@@ -5374,7 +5401,8 @@ function companionTick(dt) {
             if (healFoe.dead || dead) return;
             if (Math.hypot(healFoe.x - rt.x, healFoe.y - rt.y) > 240) { mxFxMiss(healFoe.x, healFoe.y); return; }
             damageMonster(healFoe, companionAtk(member), false,
-              { element: def.element, fxColor: def.robe, fromX: rt.x, fromY: rt.y });
+              { element: def.element, fxColor: def.robe, basicHit: true,
+                fromX: rt.x, fromY: rt.y });
           });
         }
         return;
@@ -5505,7 +5533,8 @@ function guardTick(dt) {
             if (dead || isSafeHere()) return;
             if (Math.hypot(player.x - gg.x, player.y - gg.y) <= 118)
               damagePlayer(26 + char.level * 1.6,
-                { fromX: gg.x, fromY: gg.y, color: "#e5484d", knock: 8 });
+                { fromX: gg.x, fromY: gg.y, color: "#e5484d", knock: 8,
+                  basicHit: true });
             else addFloater(player.x, player.y - 104, "避開咗", "#8fe388", 18);
           });
         }
@@ -5535,6 +5564,9 @@ function guardTick(dt) {
 }
 function trapTick(dt) {
   partyRuntime.slowT = Math.max(0, partyRuntime.slowT - dt);
+  // fx3-175 冰凍狀態圖來源標記遞減（機關減速唔 set 呢個）
+  partyRuntime.slowIceT =
+    Math.max(0, (partyRuntime.slowIceT || 0) - dt);
   partyRuntime.trapCd = Math.max(0, partyRuntime.trapCd - dt);
   partyRuntime.formationCd = Math.max(0, partyRuntime.formationCd - dt);
   var def = MAP_DEFS[zone];

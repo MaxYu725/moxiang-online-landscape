@@ -5112,3 +5112,45 @@ body.mxTestFormBuff-fenghou #buffBar .buffPill[data-formbuff="fenghou"]{display:
   50%{box-shadow:0 0 0 calc(var(--u)*5px) rgba(46,196,182,.75)}}
 .mxTestFormPulse{animation:mxTestFormPulseAnim .6s ease-in-out 4;
   border-radius:var(--mx-radius)}
+/* fx3-172 死亡唔彈窗：浮動字「你已倒下」＋人物兩旁細掣
+   （--u/token、米紙朱紅金邊、細掣唔巨藥丸；成組跟人物
+   螢幕位置，pointer-events 只開喺掣，唔遮人物本體觸控） */
+.mxTestDownUi{position:fixed;z-index:97;/* fx3-175 高過引導卡 mxPopPanel z94，死亡細掣唔俾遮 */transform:translate(-50%,-50%);
+  display:flex;flex-direction:column;align-items:center;
+  gap:calc(var(--u)*64px);pointer-events:none;text-align:center}
+.mxTestDownText{font-size:calc(var(--u)*24px);font-weight:900;
+  letter-spacing:calc(var(--u)*4px);color:#f3ead0;
+  text-shadow:0 0 calc(var(--u)*6px) rgba(140,43,33,.95),
+    0 calc(var(--u)*2px) calc(var(--u)*3px) rgba(43,33,24,.9),
+    0 0 calc(var(--u)*14px) rgba(217,164,65,.55);
+  animation:mxTestDownBob 1.6s ease-in-out infinite}
+@keyframes mxTestDownBob{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(calc(var(--u)*-4px))}}
+.mxTestDownBtns{display:flex;gap:calc(var(--u)*118px);
+  pointer-events:none}
+.mxTestDownBtn{pointer-events:auto;
+  min-height:var(--mx-btn2-h);
+  padding:0 calc(var(--u)*12px);
+  font-size:calc(var(--u)*13px);white-space:nowrap;
+  background:rgba(243,234,208,.97);color:#93291a;
+  border:1.5px solid rgba(176,58,36,.75);
+  box-shadow:0 calc(var(--u)*3px) calc(var(--u)*10px)
+    rgba(43,33,24,.4)}
+
+/* fx3-173 主畫面測試空間直接入口：右上小地圖／在線人數下方
+   細 chip（米紙底、朱紅字金邊，跟社交掣同一語言，唔巨藥丸）；
+   跟 --u：高 30u 字 12u。入測試空間後 #topRight 整體隱藏
+   （fx3-164 規則）連掣一齊收，離場還原。左手模式搖桿喺右下、
+   技能簇喺左下，右上位置兩邊都唔撞。 */
+.mxTestHudBtn{min-height:calc(var(--u)*30px);
+  padding:0 calc(var(--u)*10px);border-radius:999px;
+  border:1.5px solid rgba(176,58,36,.75);
+  background:rgba(243,234,208,.96);color:#93291a;
+  font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*12px);letter-spacing:calc(var(--u)*1px);
+  line-height:1;white-space:nowrap;cursor:pointer;
+  touch-action:manipulation;
+  box-shadow:0 calc(var(--u)*3px) calc(var(--u)*10px)
+    rgba(43,33,24,.35)}
+.mxTestHudBtn:active{filter:brightness(1.1)}

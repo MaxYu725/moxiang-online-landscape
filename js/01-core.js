@@ -2436,7 +2436,11 @@ function drawWildGround(ctx, camX, camY, vw, vh, time) {
   ctx.beginPath(); ctx.ellipse(POND.x, POND.y, POND.rx, POND.ry, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,0.5)";
   ctx.lineWidth = 3;
-  for (let i = 0; i < 4; i++) {
+  // fx3-175 素材模式停程式池塘波紋（fx3-166 定案；呢度只係
+  // 地圖美術未載入嘅後備地面，程式模式照舊出波紋）
+  const rippleN = (typeof mxMatEnabled === "function" &&
+    mxMatEnabled()) ? 0 : 4;
+  for (let i = 0; i < rippleN; i++) {
     const wy = POND.y - 70 + i * 42 + Math.sin(time * 1.4 + i * 2) * 4;
     ctx.beginPath();
     ctx.ellipse(POND.x - 60 + i * 34, wy, 52 - i * 6, 9, 0, 0.15 * Math.PI, 0.85 * Math.PI);
