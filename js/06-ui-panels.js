@@ -2066,6 +2066,7 @@ function mx27SettingsInit() {
   soundNote.textContent = "音效同震動即時生效。打擊感嘅命中停頓／震屏喺「遊戲」分類。";
   panes.sound.push(soundNote);
   put("save", byLab["存檔"]);
+  put("save", byId.importSlotSettingsRow); // fx3-177 匯入選槽跟存檔碼同頁
   put("save", byId.saveCode);
   put("save", saveQuality);
   put("save", byId.backupList);
@@ -2073,6 +2074,8 @@ function mx27SettingsInit() {
   put("system", pwaQuality);
   panes.system.push(dangerBox("脫困（唔小心撳都冇損失）",
     [byId.homeBtn, byId.homeDesc]));
+  panes.system.push(dangerBox("切換角色",
+    [byId.returnInnBtn, byId.returnInnDesc])); // fx3-177 返客棧
   panes.system.push(dangerBox("強制更新", [forceQuality]));
   put("system", byId.settingsNote);
   others.forEach(function (node) { panes.system.push(node); });

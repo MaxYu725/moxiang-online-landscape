@@ -8,7 +8,7 @@
   #mxBoot{position:fixed;inset:0;z-index:200;overflow:hidden;background:#171208;color:#f7ecd2;
     font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;transition:opacity .28s ease}
   #mxBoot.mxBootDone{opacity:0;pointer-events:none}
-  #mxBoot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+  #mxBoot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;display:block}
   #mxBoot .mxBootShade{position:absolute;inset:0;background:
     radial-gradient(115% 100% at 50% 42%,transparent 58%,rgba(20,14,8,.38) 100%),
     linear-gradient(180deg,rgba(20,14,8,.18),transparent 24%,transparent 68%,rgba(20,14,8,.42))}
@@ -41,7 +41,7 @@
   @keyframes mxBootFsPulse{0%,100%{filter:brightness(.82)}50%{filter:brightness(1.18)}}
   @media (orientation:landscape){#mxBootHint .port{display:none}#mxBootHint .land{display:inline}}
   @media (orientation:portrait){#mxBootFsHint{display:none}}
-  @media (orientation:portrait){#mxBoot>img{object-position:42% center}}
+  @media (orientation:portrait){#mxBoot>img{object-position:center}}
   @media (prefers-reduced-motion:reduce){#mxBoot{transition:none}#mxBootLoad i{animation:none}#mxBootFsHint{animation:none}}
 </style>
 <meta name="color-scheme" content="light" />
@@ -62,7 +62,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.17-fx3-176";
+window.BUILD_VERSION = "2026.12.17-fx3-177";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -146,7 +146,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-176";
   try {
     var marker = null, hasSave = false;
     try { marker = localStorage.getItem("mo-xiang-build-version"); } catch (e) {}
-    try { hasSave = !!localStorage.getItem("mo-xiang-browser-m2-v1"); } catch (e) {}
+    try { hasSave = ["","-slot1","-slot2","-slot3"].some(function (sfx) { return !!localStorage.getItem((window.BUILD_VERSION.indexOf("beta") >= 0 ? "beta-" : "") + "mo-xiang-browser-m2-v1" + sfx); }); } catch (e) {}
     var residue = oldKeys(localStorage).length > 0;
     var flagged = false;
     try { flagged = sessionStorage.getItem("mx-force-updated") === window.BUILD_VERSION; } catch (e) {}
@@ -171,18 +171,18 @@ window.BUILD_VERSION = "2026.12.17-fx3-176";
   setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
-<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-176"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-176"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-176"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-176"></script>
-<script defer src="js/01-core.js?v=2026.12.17-fx3-176"></script>
-<script defer src="js/02-data.js?v=2026.12.17-fx3-176"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-176"></script>
-<script defer src="js/04-combat.js?v=2026.12.17-fx3-176"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-176"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-176"></script>
-<script defer src="js/07-online.js?v=2026.12.17-fx3-176"></script>
-<script defer src="js/08-testspace.js?v=2026.12.17-fx3-176"></script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-177"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-177"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-177"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-177"></script>
+<script defer src="js/01-core.js?v=2026.12.17-fx3-177"></script>
+<script defer src="js/02-data.js?v=2026.12.17-fx3-177"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-177"></script>
+<script defer src="js/04-combat.js?v=2026.12.17-fx3-177"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-177"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-177"></script>
+<script defer src="js/07-online.js?v=2026.12.17-fx3-177"></script>
+<script defer src="js/08-testspace.js?v=2026.12.17-fx3-177"></script>
 </head>
 <body>
 
@@ -191,7 +191,6 @@ window.BUILD_VERSION = "2026.12.17-fx3-176";
   <div class="mxBootShade"></div>
   <div id="mxBootHint"><span class="port">請將手機橫放</span><span class="land">江湖載入中</span></div>
   <div id="mxBootLoad"><i></i><span id="mxBootText">水墨載入中…</span></div>
-  <div id="mxBootFsHint" aria-hidden="true">撳畫面全屏觀賞</div>
   <button id="mxBootEnter" type="button" aria-label="進入遊戲">進入遊戲</button>
 </div>
 <script>
@@ -309,7 +308,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-176";
 })();
 </script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
-<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-176">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-177">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -2171,6 +2170,84 @@ body.mxLayEditing #chatWrap{opacity:1}
   box-shadow:0 0 6px rgba(217,164,65,.95)}
 .mxSnapGuide.v{top:0;bottom:0;width:2px;margin-left:-1px}
 .mxSnapGuide.h{left:0;right:0;height:2px;margin-top:-1px}
+
+/* ===== fx3-177/beta10 選單重排＋客棧三槽（--u tokens，零寫死 px 字體）===== */
+#titleMedia{background:radial-gradient(120% 100% at 50% 42%,#2b2118 0%,#171208 68%)}
+#titleMedia img,#titleMedia video{object-fit:contain;object-position:center}
+#titleMedia #titlePosterBlur{object-fit:cover;filter:blur(calc(var(--u)*18px)) brightness(.42) saturate(.85);transform:scale(1.12)}
+#titleMedia #titlePoster{transition:none}
+#titleMedia #titlePoster.off{opacity:0}
+#titleMedia video{transition:opacity .38s ease}
+#title .inner{padding:0}
+#titleBtns{position:absolute;left:50%;bottom:calc(var(--safeB) + var(--u)*20px);transform:translateX(-50%);
+  display:flex;flex-direction:row;flex-wrap:nowrap;justify-content:center;align-items:stretch;
+  width:auto;gap:var(--mx-gap);pointer-events:auto}
+#titleBtns .titleBtn{flex:none;width:calc(var(--u)*158px);max-width:38vw;min-height:var(--mx-btn-h);
+  padding:0 calc(var(--u)*10px) 0 calc(var(--u)*24px);font-size:calc(var(--u)*16px);
+  letter-spacing:calc(var(--u)*4px);white-space:nowrap}
+#titleBtns .titleBtn:disabled{opacity:.45;filter:grayscale(.7);cursor:not-allowed}
+#titleSmallWrap{position:absolute;right:calc(var(--safeR) + var(--u)*8px);bottom:calc(var(--safeB) + var(--u)*6px);
+  display:flex;flex-direction:column;align-items:flex-end;gap:calc(var(--u)*4px);pointer-events:auto;z-index:3}
+#titleSmallBtns{display:flex;flex-direction:row;gap:calc(var(--u)*6px);align-items:center}
+.titleSmallBtn{position:relative;min-height:calc(var(--u)*28px);padding:0 calc(var(--u)*11px);
+  border-radius:999px;border:1px solid rgba(240,217,168,.55);background:rgba(23,18,8,.62);
+  color:#f7ecd2;font-family:var(--kai);font-size:calc(var(--u)*11px);font-weight:900;
+  letter-spacing:calc(var(--u)*1px);white-space:nowrap;cursor:pointer}
+.titleSmallBtn:active{transform:translateY(1px)}
+.mxRedDot{position:absolute;top:calc(var(--u)*-3px);right:calc(var(--u)*-2px);
+  width:calc(var(--u)*10px);height:calc(var(--u)*10px);border-radius:50%;
+  background:#d63a24;border:1.5px solid #f7ecd2;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+#title .ver{position:static;max-width:62vw;text-align:right;background:none;border:none;border-radius:0;
+  padding:0;font-size:calc(var(--u)*10.5px);color:rgba(247,236,210,.88);
+  text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
+#titleCharInfo,#title .hint,#title .hint2{display:none!important}
+.mxSlotPickRow{display:flex;gap:var(--mx-gap);margin:calc(var(--u)*6px) 0}
+.mxSlotPick{flex:1;min-height:var(--mx-btn2-h);padding:calc(var(--u)*4px) calc(var(--u)*6px);
+  border-radius:var(--mx-radius);border:1.5px solid rgba(122,100,64,.8);
+  background:rgba(255,248,230,.65);color:#2b2118;font-family:var(--kai);
+  font-size:calc(var(--u)*11px);font-weight:700;line-height:1.35;cursor:pointer}
+.mxSlotPick.on{background:linear-gradient(180deg,#b8402a,#8c2b1a);color:#f7ecd2;border-color:rgba(70,26,16,.92)}
+#innOverlay{position:fixed;inset:0;z-index:45;overflow:hidden;background:#171208;color:#2b2118}
+#innOverlay.hidden{display:none}
+#innBg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+#innShade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,14,8,.42),transparent 30%,transparent 55%,rgba(20,14,8,.58))}
+#innHead{position:absolute;top:calc(var(--safeT) + var(--u)*8px);left:calc(var(--safeL) + var(--u)*10px);
+  right:calc(var(--safeR) + var(--u)*10px);display:flex;align-items:center;gap:var(--mx-gap);z-index:2}
+#innBackBtn{flex:none;background:rgba(243,234,208,.94);color:#2b2118;border-color:rgba(122,100,64,.9);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+#innTitle{font-family:var(--calli);font-size:calc(var(--u)*20px);letter-spacing:calc(var(--u)*5px);
+  color:#f7ecd2;text-shadow:0 2px 10px rgba(0,0,0,.75)}
+#innSub{font-family:var(--kai);font-size:calc(var(--u)*11px);font-weight:700;color:rgba(247,236,210,.92);
+  text-shadow:0 1px 5px rgba(0,0,0,.8)}
+#innCards{position:absolute;left:50%;bottom:calc(var(--safeB) + var(--u)*14px);transform:translateX(-50%);
+  display:flex;flex-direction:row;gap:calc(var(--u)*12px);align-items:stretch;z-index:2;
+  max-width:calc(100vw - var(--safeL) - var(--safeR) - var(--u)*16px)}
+.mxInnCard{position:relative;flex:none;width:min(29vw,calc(var(--u)*224px));
+  height:min(calc(100dvh - var(--u)*92px),calc(var(--u)*252px));box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  padding:var(--mx-pad);border-radius:calc(var(--u)*12px);cursor:pointer;
+  background:linear-gradient(180deg,rgba(250,244,224,.96),rgba(233,220,188,.94));
+  border:1.5px solid rgba(122,100,64,.9);box-shadow:0 calc(var(--u)*8px) calc(var(--u)*24px) rgba(0,0,0,.45),
+  inset 0 0 0 1px rgba(160,124,44,.35);font-family:var(--kai)}
+.mxInnCard.active{border-color:#b03a24;box-shadow:0 calc(var(--u)*8px) calc(var(--u)*24px) rgba(0,0,0,.45),0 0 0 2px rgba(176,58,36,.55)}
+.mxInnSlotTag{position:absolute;top:calc(var(--u)*7px);left:calc(var(--u)*9px);
+  font-size:calc(var(--u)*11px);font-weight:900;color:#8a4a12;letter-spacing:calc(var(--u)*1px)}
+.mxInnDel{position:absolute;top:calc(var(--u)*6px);right:calc(var(--u)*6px);z-index:3;
+  min-height:calc(var(--u)*26px);padding:0 calc(var(--u)*9px);border-radius:999px;
+  border:1px solid rgba(169,52,31,.65);background:rgba(247,236,210,.92);color:#a9341f;
+  font-family:var(--kai);font-size:calc(var(--u)*11px);font-weight:900;cursor:pointer}
+.mxInnPortrait{position:relative;flex:1 1 auto;width:100%;min-height:0;display:flex;align-items:flex-end;justify-content:center}
+.mxInnPortrait img,.mxInnPortrait canvas{max-width:82%;max-height:100%;object-fit:contain;display:block}
+.mxInnPortrait canvas{position:absolute;bottom:0;left:50%;transform:translateX(-50%);height:100%}
+.mxInnName{font-size:calc(var(--u)*15px);font-weight:900;line-height:1.3;max-width:100%;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mxInnMeta{font-size:calc(var(--u)*11px);line-height:1.45;color:#54432c;max-width:100%;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mxInnEnter{margin-top:calc(var(--u)*5px);font-size:calc(var(--u)*11px);font-weight:900;color:#b03a24;letter-spacing:calc(var(--u)*2px)}
+.mxInnEmptyRoom{flex:1 1 auto;display:flex;align-items:center;justify-content:center;
+  font-family:var(--calli);font-size:calc(var(--u)*30px);letter-spacing:calc(var(--u)*8px);color:#8a6a42}
+.mxInnNewBtn{flex:none;width:auto;min-width:calc(var(--u)*118px)}
+@media (prefers-reduced-motion:reduce){#titleMedia video{transition:none}}
+
 </style>
 
 
@@ -2205,34 +2282,33 @@ body.mxLayEditing #chatWrap{opacity:1}
     </g>
   </svg>
   <div id="titleMedia" aria-hidden="true">
+    <img id="titlePosterBlur" src="assets/title-poster-moran.webp?v=2026.12.17-a3" alt="" decoding="async" />
     <img id="titlePoster" src="assets/title-poster-moran.webp?v=2026.12.17-a3" alt="" fetchpriority="high" decoding="async" />
-    <video id="titleIdleVideo" muted playsinline preload="none" poster="assets/title-bg-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
-    <video id="titleIdleVideo2" muted playsinline preload="none" poster="assets/title-bg-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
+    <video id="titleIdleVideo" muted playsinline preload="none" disablepictureinpicture></video>
+    <video id="titleIdleVideo2" muted playsinline preload="none" disablepictureinpicture></video>
     <video id="titleIntroVideo" data-src="assets/title-opening-moran.mp4?v=2026.12.17-a3" muted playsinline preload="none" poster="assets/title-poster-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
   </div>
   <div id="titleShade" aria-hidden="true"></div>
   <div id="titleDl" class="off" role="status" aria-live="polite"><div id="titleDlText">開場影片載入中…</div><div id="titleDlBar"><i id="titleDlFill"></i></div><button id="titleDlSkip" type="button">先入選單</button></div>
   <div id="titleAssetDl" class="off" aria-hidden="true"></div>
   <div id="titleLoad" role="status" aria-live="polite"><i></i><span id="titleLoadText">影片背景載入中…</span></div>
-  <div id="titleFsHint" class="off" aria-hidden="true">撳畫面全屏觀賞</div>
   <button id="titleEnterBtn" class="titleBtn" type="button" aria-label="進入遊戲">進入遊戲</button>
   <button id="titleSkipBtn" type="button" aria-label="跳過開場動畫">跳過開場</button>
   <div class="inner">
     <h1>墨染江湖 ONLINE</h1>
-    <div class="ver">橫屏瀏覽器版 · 化境／極魔 · 等級上限 Lv.60 · <span id="buildVer"></span></div>
-    <div id="titleCharInfo" class="hidden"></div>
     <div id="titleBtns">
-      <button id="continueBtn" class="titleBtn hidden" type="button" aria-label="繼續遊戲">繼續遊戲</button>
+      <button id="continueBtn" class="titleBtn" type="button" aria-label="繼續遊戲，入客棧揀角色">繼續遊戲</button>
       <button id="newCharBtn" class="titleBtn sub" type="button" aria-label="新建角色">新建角色</button>
-      <button id="importTitleBtn" class="titleBtn sub" type="button" aria-label="匯入存檔碼">匯入存檔碼</button>
-      <button id="forceUpdateBtn" class="titleBtn sub" type="button" aria-label="強制更新，清舊快取保留存檔">強制更新</button>
-      <button id="pwaInstallTitleBtn" class="titleBtn sub hidden" type="button" aria-label="加到主畫面安裝">加到主畫面</button>
-      <button id="pwaCheckTitleBtn" class="titleBtn sub hidden" type="button" aria-label="檢查 PWA 更新">檢查更新</button>
-      <button id="deleteCharBtn" class="titleBtn danger hidden" type="button" aria-label="刪除角色">刪除角色</button>
     </div>
-    <div class="hint" id="titleHint">左搖桿移動 · 右邊普攻打怪 · 電腦可用 WASD 加空白鍵</div>
-    <div class="hint2">入唔到全屏就撳上面「全屏」掣 · 亦可加入主畫面</div>
-    <div class="hint2" id="pwaStatusTitle" role="status"></div>
+    <div id="titleSmallWrap">
+      <div id="titleSmallBtns">
+        <button id="titleNotesBtn" class="titleSmallBtn" type="button" aria-label="更新詳情">更新詳情<span id="titleNotesDot" class="mxRedDot hidden" aria-hidden="true"></span></button>
+        <button id="importTitleBtn" class="titleSmallBtn" type="button" aria-label="匯入存檔碼">匯入存檔碼</button>
+        <button id="pwaCheckTitleBtn" class="titleSmallBtn" type="button" aria-label="檢查更新">檢查更新</button>
+        <button id="pwaInstallTitleBtn" class="titleSmallBtn hidden" type="button" aria-label="加到主畫面安裝">加到主畫面</button>
+      </div>
+      <div class="ver"><span id="buildVer"></span></div>
+    </div>
   </div>
 </div>
 
@@ -2285,6 +2361,8 @@ body.mxLayEditing #chatWrap{opacity:1}
   <div class="card" role="dialog" aria-label="匯入存檔碼">
     <h2>匯入存檔碼</h2>
     <div class="cardSub" id="importInfo">換機／換瀏覽器搬進度：貼上舊機匯出嘅存檔碼（MXSAVE1: 開頭）。</div>
+    <div class="lab2">匯入去邊個角色槽</div>
+    <div id="importSlotRow" class="mxSlotPickRow"></div>
     <label class="lab2" for="titleSaveCode">存檔碼（長按個框貼上）</label>
     <textarea id="titleSaveCode" rows="4" aria-label="存檔碼" autocomplete="off" autocapitalize="off" spellcheck="false"
       placeholder="喺度貼上存檔碼，再撳「匯入存檔碼」"></textarea>
@@ -2295,6 +2373,19 @@ body.mxLayEditing #chatWrap{opacity:1}
       <button id="importConfirm" class="primary" type="button">匯入存檔碼</button>
     </div>
   </div>
+</div>
+
+<div id="innOverlay" class="hidden" role="dialog" aria-label="客棧揀角色">
+  <img id="innBg" src="assets/map/map-city-transition.webp?v=2026.12.17-a3" alt="" />
+  <div id="innShade" aria-hidden="true"></div>
+  <div id="innHead">
+    <button id="innBackBtn" class="mxPopBtn" type="button" aria-label="返回選單">‹ 返回選單</button>
+    <div>
+      <div id="innTitle">江湖客棧</div>
+      <div id="innSub">三間房 · 撳角色卡入遊戲，空房可以新建角色</div>
+    </div>
+  </div>
+  <div id="innCards"></div>
 </div>
 
 <div id="game" class="hidden">
@@ -2451,7 +2542,7 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
       </div>
 
       <div class="row">
-        <div><div class="lab">開場動畫</div><div class="desc">首頁影片開場：月亮升起、燈火亮起、墨跡成字；橫屏後撳畫面全屏先由頭播，只顯示「進入遊戲」，撳入後待機循環加其餘按鈕；關咗直接顯示待機循環同按鈕</div></div>
+        <div><div class="lab">開場動畫</div><div class="desc">首頁影片開場：播完自動入主選單，選單背景七片輪播；關咗直接入選單（輪播照舊，減少動態／慳流量用靜態封面）</div></div>
         <button class="switch" id="swTitleAnim" type="button" role="switch" aria-checked="true" aria-label="開場動畫"><i></i></button>
       </div>
 
@@ -2490,11 +2581,15 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
 
       <button id="homeBtn" type="button" aria-label="脫困，回到蘭州城中心">脫困 · 回到蘭州城中心</button>
       <div id="homeDesc">卡住走唔到嗰陣用：即刻返城中心，冇任何懲罰。演武考試中唔可以用。</div>
+      <button id="returnInnBtn" type="button" aria-label="返客棧切換角色">返客棧 · 切換角色</button>
+      <div id="returnInnDesc">存檔後返客棧揀另一個角色入遊戲；連線會以新角色名重新連接。</div>
       <div class="row"><div><div class="lab">存檔</div>
         <div class="desc" id="saveStatus">自動存檔中</div>
         <div class="desc">唔同檔案位置／瀏覽器各有自己嘅存檔。換機／換新檔前先匯出存檔碼（會自動複製，唔得就撳「複製存檔碼」或長按個框複製），喺新機首頁撳「匯入存檔碼」貼上就搬得返進度。</div></div></div>
       <textarea id="saveCode" rows="3" aria-label="存檔碼" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="匯出會喺度出存檔碼並自動複製；匯入就貼存檔碼入嚟再撳匯入"
         style="width:100%;box-sizing:border-box;margin-top:calc(var(--u)*8px);border-radius:calc(var(--u)*10px);border:1.5px solid #8a6a42;background:rgba(246,236,210,.08);color:var(--paper);font-size:calc(var(--u)*10px);padding:calc(var(--u)*8px)"></textarea>
+      <div class="lab2">匯入去邊個角色槽</div>
+      <div id="importSlotSettingsRow" class="mxSlotPickRow"></div>
       <div class="qualityRow">
         <button id="saveNowBtn" type="button">立即存檔</button>
         <button id="exportSaveBtn" type="button">匯出存檔碼</button>

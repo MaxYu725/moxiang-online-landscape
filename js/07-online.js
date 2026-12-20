@@ -735,6 +735,11 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     wRetryAt = Date.now() + wRetryMs;
     wRetryMs = Math.min(30000, wRetryMs * 2);
   }
+  // fx3-177 返客棧切換角色：斷隊伍＋世界層，入遊戲以新角色名重連
+  window.__mxOnlineLeave = function () {
+    try { disconnect(true, true); } catch (e) {}
+    try { disconnectWorld(); } catch (e) {}
+  };
   function disconnectWorld() {
     if (wws) { var s = wws; wws = null; try { s.close(); } catch (e) {} }
     wMyId = null;

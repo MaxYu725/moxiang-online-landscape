@@ -580,6 +580,20 @@ function parseSaveRaw(raw) {
     return parsed;
   } catch (e) { return null; }
 }
+function loadSharedSettings() {
+  try {
+    var raw = localStorage.getItem(LS_SETTINGS_KEY);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    return parsed && (parsed.settings || parsed);
+  } catch (e) { return null; }
+}
+function saveSharedSettings() {
+  try {
+    localStorage.setItem(LS_SETTINGS_KEY,
+      JSON.stringify({ settings: settings, savedAt: Date.now() }));
+  } catch (e) {}
+}
 function loadSave() {
   var primary = null, backup = null;
   try {
@@ -601,9 +615,11 @@ function loadSave() {
   else if (backup) { chosen = backup; fromBackup = true; }
   if (chosen) {
     return { char: chosen.char ? normalizeChar(chosen.char) : null,
-      settings: mergeSettings(chosen.settings), savedAt: chosen.savedAt || 0,
+      settings: mergeSettings(loadSharedSettings() || chosen.settings), savedAt: chosen.savedAt || 0,
       rev: Number(chosen.rev) || 0, fromBackup: fromBackup };
   }
+  var sharedOnly = loadSharedSettings();
+  if (sharedOnly) return { char: null, settings: mergeSettings(sharedOnly), savedAt: 0, rev: 0, fromBackup: false };
   try {
     var m1 = localStorage.getItem(LS_KEY_M1);
     if (m1) return { char: null, settings: mergeSettings(JSON.parse(m1).settings), savedAt: 0, rev: 0, fromBackup: false };
@@ -1021,6 +1037,7 @@ var saveRecoveredFromBackup = !!loaded.fromBackup;
 var saveFailWarned = false;
 var wakeLock = null;
 var createOpen = false, deleteOpen = false, createWarned = false, importOpen = false;
+var innOpen = false, pendingCreateSlot = 0, deleteTargetSlot = 0, importTargetSlot = 0, settingsImportTargetSlot = 0;
 var selRobe = 1, selHair = 0, selWeapon = "blade"; // fx3-9 預設江湖藍跟底圖原色
 var dlgOpen = false;
 var dead = false, sitting = false;
@@ -1163,7 +1180,7 @@ var els = {
   toast: $("toast"), panel: $("panel"), pageBtn: $("pageBtn"), titleHint: $("titleHint"),
   fsBtn: $("fsBtn"), tracker: $("tracker"), targetFrame: $("targetFrame"),
   dialogue: $("dialogue"), createOverlay: $("createOverlay"), deleteOverlay: $("deleteOverlay"),
-  importOverlay: $("importOverlay"),
+  importOverlay: $("importOverlay"), innOverlay: $("innOverlay"),
   deathOverlay: $("deathOverlay"), examResult: $("examResult")
 };
 
@@ -1180,7 +1197,7 @@ function adoptStoredSave(stored) {
     unstuckPlayer();
   }
   if (screen === "game" && char) renderAll();
-  if (!char && screen === "game") { screen = "title"; layout(); }
+  if (!char && screen === "game") { screen = "title"; titlePhase = "menu"; setTitleGate(false); innOpen = true; layout(); }
   renderTitle();
   updateSaveStatus();
 }
@@ -1208,6 +1225,12 @@ function persist(force) {
         if (cand && (!stored || (Number(cand.rev) || 0) > (Number(stored.rev) || 0) ||
             ((Number(cand.rev) || 0) === (Number(stored.rev) || 0) && cand.savedAt > stored.savedAt))) stored = cand;
       });
+      if (stored && stored.char && !char) {
+        // fx3-177 空槽唔准覆蓋有角色嘅槽（跨分頁／切槽競態保底）
+        try { adoptStoredSave(stored); } catch (eAdopt2) { saveLoadFailed = true; }
+        lastSave = Date.now();
+        return false;
+      }
       if (stored &&
           (stored.savedAt > lastKnownSavedAt + 500 || (Number(stored.rev) || 0) > lastKnownRev)) {
         try {
@@ -1228,7 +1251,7 @@ function persist(force) {
   }
   var savedAt = Date.now();
   var rev = lastKnownRev + 1;
-  var payload = JSON.stringify({ v: 6, rev: rev, char: char, settings: settings, savedAt: savedAt });
+  var payload = JSON.stringify({ v: 6, rev: rev, char: char, settings: settings, savedAt: savedAt, slot: activeSlot });
   try {
     if (force) {
       // 創角／刪角／匯入／還原係玩家明確決定：備份同步換成新狀態，唔會復活舊角色
@@ -1257,6 +1280,7 @@ function persist(force) {
     storageOK = true;
     lastKnownSavedAt = savedAt;
     lastKnownRev = rev;
+    saveSharedSettings();
   } catch (e) {
     storageOK = false;
     if (!saveFailWarned) {
@@ -1282,7 +1306,7 @@ function renderBackupList() {
   if (!box) return;
   var rows = [];
   try {
-    var slots = [["主存檔", LS_KEY], ["備份一", LS_BAK_KEYS[0]], ["備份二", LS_BAK_KEYS[1]], ["備份三", LS_BAK_KEYS[2]]];
+    var slots = [["槽" + activeSlot + "主存檔", LS_KEY], ["槽" + activeSlot + "備份一", LS_BAK_KEYS[0]], ["槽" + activeSlot + "備份二", LS_BAK_KEYS[1]], ["槽" + activeSlot + "備份三", LS_BAK_KEYS[2]]];
     slots.forEach(function (slot) {
       var data = parseSaveRaw(localStorage.getItem(slot[1]));
       if (data && data.char) {
@@ -1300,7 +1324,7 @@ function updateSaveStatus() {
   if (!el) return;
   el.textContent = storageOK
     ? "上次存檔 " + saveTimeText(lastKnownSavedAt) + (char ? " · " + char.name + " Lv." + char.level : "") +
-      " · 修訂 #" + lastKnownRev + " · 主存檔＋三槽輪替備份，舊進度唔會覆寫新進度"
+      " · 修訂 #" + lastKnownRev + " · 槽" + activeSlot + "主存檔＋三備份輪替，舊進度唔會覆寫新進度"
     : "存檔寫入失敗！進度未保留，請匯出存檔碼備份";
   renderBackupList();
 }
@@ -1446,6 +1470,7 @@ function layout() {
   els.createOverlay.classList.toggle("hidden", !land || !createOpen);
   els.deleteOverlay.classList.toggle("hidden", !land || !deleteOpen);
   els.importOverlay.classList.toggle("hidden", !land || !importOpen);
+  if (els.innOverlay) els.innOverlay.classList.toggle("hidden", !land || !innOpen || screen !== "title");
   els.deathOverlay.classList.toggle("hidden", !land || !dead || screen !== "game");
   els.examResult.classList.toggle("hidden", !land || !(examState && examState.finished) || screen !== "game");
   if (!land && joy) endJoy();
@@ -1491,7 +1516,26 @@ window.addEventListener("pagehide", function () { persist(); });
 window.addEventListener("beforeunload", function () { persist(); });
 document.addEventListener("freeze", function () { persist(); });
 window.addEventListener("storage", function (e) {
-  if (e.key !== LS_KEY && LS_BAK_KEYS.indexOf(e.key) < 0) return;
+  if (e.key === NOTES_SEEN_KEY) { refreshNotesDot(); return; }
+  if (e.key === LS_SETTINGS_KEY) {
+    var shared = loadSharedSettings();
+    if (shared) { settings = mergeSettings(shared); if (typeof applySettings === "function") applySettings(); }
+    return;
+  }
+  if (e.key === LS_ACTIVE_SLOT_KEY) {
+    var otherSlot = parseInt(e.newValue, 10);
+    if (screen === "title" && otherSlot >= 1 && otherSlot <= 3 && otherSlot !== activeSlot)
+      switchToSlot(otherSlot, { skipPersist: !char });
+    return;
+  }
+  var isActiveKey = e.key === LS_KEY || LS_BAK_KEYS.indexOf(e.key) >= 0;
+  var isOtherSlotKey = LS_SLOT_KEYS.some(function (k) {
+    return e.key === k || slotBakKeys(LS_SLOT_KEYS.indexOf(k) + 1).indexOf(e.key) >= 0;
+  });
+  if (!isActiveKey) {
+    if (isOtherSlotKey) renderTitle(); // 其他槽有變：只刷新客棧／選單，唔郁當前角色
+    return;
+  }
   var stored = parseSaveRaw(e.newValue);
   if (stored && (stored.savedAt > lastKnownSavedAt + 500 || (Number(stored.rev) || 0) > lastKnownRev)) {
     try {
@@ -1524,7 +1568,7 @@ function updateFsBtn() {
   var fs = isImmersiveTitle();
   document.body.classList.toggle("fs", fs);
   if (typeof updateTitleFsHint === "function") updateTitleFsHint();
-  els.fsBtn.classList.toggle("hidden", fs || panelOpen || createOpen || deleteOpen || importOpen || !isLandscape() ||
+  els.fsBtn.classList.toggle("hidden", fs || panelOpen || createOpen || deleteOpen || importOpen || innOpen || !isLandscape() ||
     (screen === "title" && els.title.classList.contains("gate")));
 }
 function lockLandscape() {
@@ -1599,18 +1643,256 @@ els.title.addEventListener("pointerdown", function (e) {
 });
 
 // ---------- title / creation / delete ----------
+// ===== fx3-177/beta10 客棧三角色槽＋選單 =====
+var NOTES_SEEN_KEY = (String(window.BUILD_VERSION || "").indexOf("beta") >= 0 ? "beta-" : "") + "mo-xiang-notes-seen";
+function slotBakKeys(i) {
+  var k = LS_SLOT_KEYS[i - 1];
+  return [k + "-bak", k + "-bak2", k + "-bak3"];
+}
+function readSlotPayload(i) {
+  var best = null;
+  try {
+    [LS_SLOT_KEYS[i - 1]].concat(slotBakKeys(i)).forEach(function (k) {
+      var cand = parseSaveRaw(localStorage.getItem(k));
+      if (cand && (!best || (Number(cand.rev) || 0) > (Number(best.rev) || 0) ||
+          ((Number(cand.rev) || 0) === (Number(best.rev) || 0) && cand.savedAt > best.savedAt))) best = cand;
+    });
+  } catch (e) {}
+  return best;
+}
+function slotWeaponOf(c) {
+  var wt = (c && c.startWeapon) || "blade", gearName = "";
+  try {
+    var uid = c && c.equipped && c.equipped.weapon;
+    var g = (c.gear || []).filter(function (x) { return x.uid === uid; })[0];
+    if (g && GEAR_DEFS[g.def]) { wt = GEAR_DEFS[g.def].wtype || wt; gearName = GEAR_DEFS[g.def].name; }
+  } catch (e) {}
+  return { wt: wt, gearName: gearName };
+}
+function slotSummary(i) {
+  if (i === activeSlot && typeof char !== "undefined" && char) {
+    var w0 = slotWeaponOf(char);
+    return { slot: i, name: char.name, level: char.level, zone: char.zone,
+      robe: char.robe, hair: char.hair, wt: w0.wt, gearName: w0.gearName,
+      savedAt: (typeof lastKnownSavedAt !== "undefined" ? lastKnownSavedAt : 0) };
+  }
+  var p = readSlotPayload(i);
+  if (!p || !p.char || !p.char.name) return null;
+  var c = p.char, w = slotWeaponOf(c);
+  return { slot: i, name: c.name, level: Math.max(1, Math.floor(Number(c.level) || 1)),
+    zone: c.zone, robe: Math.max(0, Math.min(ROBES.length - 1, Number(c.robe) || 0)),
+    hair: Math.max(0, Math.min(HAIRS.length - 1, Number(c.hair) || 0)),
+    wt: w.wt, gearName: w.gearName, savedAt: p.savedAt || 0 };
+}
+function firstEmptySlot() {
+  for (var i = 1; i <= 3; i++) if (!slotSummary(i)) return i;
+  return 0;
+}
+function slotTimeText(ts) {
+  if (!ts) return "未存過";
+  var d = new Date(ts);
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function refreshNotesDot() {
+  var dot = document.getElementById("titleNotesDot");
+  if (!dot) return;
+  var seen = null;
+  try { seen = localStorage.getItem(NOTES_SEEN_KEY); } catch (e) {}
+  dot.classList.toggle("hidden", seen === window.BUILD_VERSION);
+}
+function renderImportSlotPickers() {
+  [["importSlotRow", "title"], ["importSlotSettingsRow", "settings"]].forEach(function (pair) {
+    var row = document.getElementById(pair[0]);
+    if (!row) return;
+    var cur = pair[1] === "title" ? importTargetSlot : settingsImportTargetSlot;
+    if (!cur) {
+      cur = pair[1] === "title" ? (firstEmptySlot() || activeSlot) : activeSlot;
+      if (pair[1] === "title") importTargetSlot = cur; else settingsImportTargetSlot = cur;
+    }
+    row.innerHTML = [1, 2, 3].map(function (i) {
+      var sm = slotSummary(i);
+      return '<button type="button" class="mxSlotPick' + (i === cur ? " on" : "") +
+        '" data-slot-pick="' + pair[1] + ":" + i + '" aria-pressed="' + String(i === cur) + '">槽' + i +
+        "<br>" + (sm ? escapeHtml(sm.name) + " Lv." + sm.level : "空房") + "</button>";
+    }).join("");
+    Array.prototype.forEach.call(row.querySelectorAll("[data-slot-pick]"), function (btn) {
+      btn.addEventListener("click", function () {
+        var parts = btn.getAttribute("data-slot-pick").split(":");
+        var slot = Number(parts[1]);
+        if (parts[0] === "title") { importTargetSlot = slot; resetTitleImportArm(); titleImportWarn(""); }
+        else { settingsImportTargetSlot = slot; resetSettingsImportArm(); }
+        sfx("click");
+        renderImportSlotPickers();
+      });
+    });
+  });
+}
 function renderTitle() {
-  var has = !!char;
-  $("continueBtn").classList.toggle("hidden", !has);
-  $("deleteCharBtn").classList.toggle("hidden", !has);
-  $("newCharBtn").classList.toggle("sub", has);
-  var info = $("titleCharInfo");
-  info.classList.toggle("hidden", !has);
-  if (has) info.textContent = char.name + " · Lv." + char.level + " · " +
-    (MAP_DEFS[char.zone] ? MAP_DEFS[char.zone].name : "蘭州城") +
-    (secondQuestState().layer > 0 ? " · " + secondSkillDef().name + " " + secondQuestState().layer + " 層"
-      : secondQuestState().manual ? " · " + secondSkillDef().name + " 0 層" : "") +
-    (lastKnownSavedAt ? " · 存檔 " + saveTimeText(lastKnownSavedAt) : "");
+  var cont = $("continueBtn");
+  if (cont) { cont.classList.remove("hidden"); cont.disabled = false; }
+  var nb = $("newCharBtn"), empty = firstEmptySlot();
+  if (nb) {
+    nb.disabled = !empty;
+    nb.title = empty ? "" : "三個角色槽已滿，先入客棧刪一個角色";
+    nb.setAttribute("aria-label", empty ? "新建角色" : "新建角色，三槽已滿，先刪一個");
+  }
+  refreshNotesDot();
+  renderImportSlotPickers();
+  if (typeof innOpen !== "undefined" && innOpen) renderInn();
+}
+function renderInn() {
+  var box = $("innCards");
+  if (!box) return;
+  box.innerHTML = [1, 2, 3].map(function (i) {
+    var sm = slotSummary(i);
+    if (!sm) {
+      return '<div class="mxInnCard" role="button" tabindex="0" data-inn-empty="' + i +
+        '" aria-label="槽' + i + '空房，撳新建角色">' +
+        '<span class="mxInnSlotTag">槽' + i + '</span>' +
+        '<div class="mxInnEmptyRoom">空房</div>' +
+        '<div class="mxInnMeta">未有角色</div>' +
+        '<button type="button" class="mxPopBtn primary mxInnNewBtn" data-inn-new="' + i + '">新建角色</button></div>';
+    }
+    var wtName = (WEAPON_TYPES[sm.wt] || {}).name || "刀";
+    var zoneName = MAP_DEFS[sm.zone] ? MAP_DEFS[sm.zone].name : "蘭州城";
+    var robeName = ROBES[sm.robe] ? ROBES[sm.robe].name : "";
+    return '<div class="mxInnCard' + (i === activeSlot ? " active" : "") +
+      '" role="button" tabindex="0" data-inn-slot="' + i + '" aria-label="槽' + i + " " +
+      escapeHtml(sm.name) + " Lv." + sm.level + '，撳入遊戲">' +
+      '<span class="mxInnSlotTag">槽' + i + (i === activeSlot ? " · 當前" : "") + '</span>' +
+      '<button type="button" class="mxInnDel" data-inn-del="' + i + '" aria-label="刪除槽' + i + '角色">刪除</button>' +
+      '<div class="mxInnPortrait"><img src="' + (HERO_VARIANTS[sm.wt] || HERO_BASE_SRC) + '" alt="" />' +
+      '<canvas data-inn-cv="' + sm.wt + "|" + sm.robe + "|" + sm.hair + '"></canvas></div>' +
+      '<div class="mxInnName">' + escapeHtml(sm.name) + " · Lv." + sm.level + '</div>' +
+      '<div class="mxInnMeta">' + wtName + (sm.gearName ? " · " + escapeHtml(sm.gearName) : "") +
+      (robeName ? " · " + robeName : "") + '</div>' +
+      '<div class="mxInnMeta">' + escapeHtml(zoneName) + '</div>' +
+      '<div class="mxInnMeta">上次存檔 ' + slotTimeText(sm.savedAt) + '</div>' +
+      '<div class="mxInnEnter">撳入遊戲 ›</div></div>';
+  }).join("");
+  drawInnPortraits(0);
+}
+function drawInnPortraits(tries) {
+  var cvs = document.querySelectorAll("[data-inn-cv]");
+  var pending = false;
+  Array.prototype.forEach.call(cvs, function (cv) {
+    if (cv.dataset.done) return;
+    var parts = cv.getAttribute("data-inn-cv").split("|");
+    var wt = parts[0], robe = Number(parts[1]) || 0, hair = Number(parts[2]) || 0;
+    var spr = null;
+    try {
+      if (typeof heroSpriteFrom === "function")
+        spr = heroSpriteFrom("inn|" + wt + "|" + robe + "|" + hair,
+          HERO_VARIANTS[wt] || HERO_BASE_SRC, ROBES[robe].robe, HAIRS[hair]);
+    } catch (e) {}
+    if (spr) {
+      cv.width = spr.width; cv.height = spr.height;
+      cv.getContext("2d").drawImage(spr, 0, 0);
+      cv.dataset.done = "1";
+      var img = cv.parentNode && cv.parentNode.querySelector("img");
+      if (img) img.style.visibility = "hidden";
+    } else pending = true;
+  });
+  if (pending && tries < 16 && typeof innOpen !== "undefined" && innOpen)
+    setTimeout(function () { drawInnPortraits(tries + 1); }, 250);
+}
+function openInn() {
+  if (typeof char !== "undefined" && char) persist();
+  innOpen = true;
+  renderInn();
+  layout();
+}
+function closeInn() {
+  innOpen = false;
+  layout();
+  resumeTitleVideo();
+}
+function switchToSlot(i, opts) {
+  opts = opts || {};
+  i = Math.max(1, Math.min(3, Math.floor(Number(i) || 1)));
+  if (i === activeSlot && !opts.forceReload) return true;
+  if (!opts.skipPersist && typeof char !== "undefined" && char) persist();
+  mxSetActiveSlotKeys(i);
+  try { localStorage.setItem(LS_ACTIVE_SLOT_KEY, String(i)); } catch (e) {}
+  var loadedSlot;
+  try { loadedSlot = loadSave(); saveLoadFailed = false; }
+  catch (e) {
+    saveLoadFailed = true;
+    loadedSlot = { char: null, settings: settings, savedAt: 0, rev: 0, fromBackup: false };
+  }
+  char = loadedSlot.char;
+  settings = loadedSlot.settings;
+  lastKnownSavedAt = loadedSlot.savedAt || 0;
+  lastKnownRev = loadedSlot.rev || 0;
+  saveRecoveredFromBackup = !!loadedSlot.fromBackup;
+  zone = char && MAP_DEFS[char.zone] ? char.zone : "city";
+  player.x = char ? char.x : SPAWN.x;
+  player.y = char ? char.y : SPAWN.y;
+  player.facing = char && char.facing ? char.facing : "up";
+  examState = null; target = null; autoAtk = false; sitting = false; dead = false;
+  monsters = monstersForZone(zone);
+  if (char) unstuckPlayer();
+  hudCache = ""; hudStaticCache = ""; hudAvatarCache = "";
+  if (typeof applySettings === "function") applySettings();
+  renderTitle();
+  updateSaveStatus();
+  return true;
+}
+function enterSlot(i) {
+  var sm = slotSummary(i);
+  if (!sm) { openCreate(i); return; }
+  switchToSlot(i);
+  if (!char) { openCreate(i); return; }
+  innOpen = false;
+  enterGameFromTitle();
+}
+function openDeleteSlot(i) {
+  var sm = slotSummary(i);
+  if (!sm) return;
+  deleteTargetSlot = i;
+  deleteOpen = true;
+  $("deleteInfo").textContent = "槽" + i + " · " + sm.name + " · Lv." + sm.level + "，刪咗就冇得返轉頭。其他槽唔受影響。";
+  $("deleteName").value = "";
+  $("deleteWarn").classList.add("hidden");
+  layout();
+}
+function deleteSlot(i) {
+  try {
+    [LS_SLOT_KEYS[i - 1]].concat(slotBakKeys(i)).forEach(function (k) {
+      localStorage.removeItem(k);
+      localStorage.removeItem(k + "-pre-online");
+    });
+  } catch (e) {}
+  if (i === activeSlot) {
+    char = null;
+    lastKnownSavedAt = 0; lastKnownRev = 0; saveRecoveredFromBackup = false;
+    zone = "city"; player.x = SPAWN.x; player.y = SPAWN.y; player.facing = "up";
+    examState = null; target = null; autoAtk = false; sitting = false; dead = false;
+    monsters = monstersForZone(zone);
+    saveSharedSettings();
+  }
+  renderTitle();
+  if (innOpen) renderInn();
+  updateSaveStatus();
+}
+function returnToInnFromGame() {
+  if (typeof mxTest !== "undefined" && mxTest.active) {
+    showToast("測試空間入面唔可以切換角色，先離開測試空間", 3200);
+    return;
+  }
+  if (char) persist();
+  if (window.__mxOnlineLeave) { try { window.__mxOnlineLeave(); } catch (e) {} }
+  if (typeof setPanel === "function") setPanel(false);
+  if (typeof closeDialogue === "function") closeDialogue();
+  screen = "title";
+  titlePhase = "menu";
+  setTitleGate(false);
+  innOpen = true;
+  renderTitle();
+  renderInn();
+  layout();
+  showTitleIdle();
 }
 
 // ---------- 影片首頁（batch3b-10，batch3b-14 三段啟動）----------
@@ -1732,7 +2014,7 @@ function startTitleAssetPreload() {
 }
 function titleCarouselPaused() {
   if (screen !== "title" || document.hidden) return true;
-  var ids = ["createOverlay", "deleteOverlay", "importOverlay", "panel", "updateNotesOverlay"];
+  var ids = ["createOverlay", "deleteOverlay", "importOverlay", "innOverlay", "panel", "updateNotesOverlay"];
   for (var i = 0; i < ids.length; i++) {
     var el = document.getElementById(ids[i]);
     if (el && !el.classList.contains("hidden")) {
@@ -1788,13 +2070,11 @@ function setTitleGate(on) {
   updateTitleFsHint();
 }
 function updateTitleFsHint() {
-  var show = screen === "title" && titlePhase === "gate" && !titlePosterOnly &&
-    fsSupported() && !isImmersiveTitle();
-  var hint = $("titleFsHint");
-  if (hint) hint.classList.toggle("off", !show);
+  // fx3-177 全屏提示膠囊已收起；撳畫面入全屏流程照舊，唔再顯示提示
   var bootHint = $("mxBootFsHint");
-  if (bootHint && isImmersiveTitle()) bootHint.classList.remove("on");
+  if (bootHint) bootHint.classList.remove("on");
 }
+
 function normalizeTitleSrc(src) {
   // 單檔／分拆打包會將 mp4 內嵌成 data:application/octet-stream，
   // Chrome 對 <video> 唔會嗅探呢種 MIME，直接當唔支援、只顯示 poster 尾格。
@@ -1842,6 +2122,10 @@ function pauseTitleVideos() {
     if (v && !v.paused) { try { v.pause(); } catch (e) {} }
   });
 }
+function setTitlePosterSharp(on) {
+  var img = $("titlePoster");
+  if (img) img.classList.toggle("off", !on);
+}
 function showTitleIdle() {
   titleAwaitFs = false;
   hideTitleDl();
@@ -1852,33 +2136,51 @@ function showTitleIdle() {
     if (idle) idle.classList.remove("on");
     if (titleIdleVideo2()) titleIdleVideo2().classList.remove("on");
     pauseTitleVideos();
+    setTitlePosterSharp(true);
     setTitleLoad(titleIdleFailed ? "影片載入失敗，顯示封面" : "", !!titleIdleFailed);
     return;
   }
-  // fx3-176 主選單七片輪播：隨機一條開始順序播，只預載下一條
+  // fx3-177 主選單七片輪播保留：隨機一條開始順序播，只預載下一條；
+  // 轉片經水墨暗底淡出淡入，任何一刻唔會兩片同時可見（唔再雙標題重影）。
   titleVideoMode = "idle";
   if (titleLoopIdx < 0) titleLoopIdx = Math.floor(Math.random() * TITLE_LOOPS.length);
+  if (titleIdleActive && titleIdleActive.classList.contains("on")) {
+    setTitlePosterSharp(false);
+    if (titleIdleActive.paused && !titleIdleSwapping && !titleCarouselPaused())
+      playTitleVideo(titleIdleActive);
+    return;
+  }
   var idx = titleLoopIdx;
-  titleIdleActive = idle; titleIdleSwapping = false;
-  if (titleIdleVideo2()) { titleIdleVideo2().classList.remove("on"); if (!titleIdleVideo2().paused) { try { titleIdleVideo2().pause(); } catch (e) {} } }
+  var introWasOn = !!(intro && intro.classList.contains("on"));
   if (intro) {
     intro.classList.remove("on");
     setTimeout(function () {
       if (titleVideoMode !== "intro" && !intro.paused) { try { intro.pause(); } catch (e) {} }
-    }, 600);
+    }, 420);
   }
+  setTitlePosterSharp(false);
   fetchTitleMedia(TITLE_LOOPS[idx]).then(function (url) {
     if (titleVideoMode !== "idle" || titleLoopIdx !== idx) return;
     titleLoopFails = 0;
+    titleIdleActive = idle; titleIdleSwapping = false;
+    if (titleIdleVideo2()) {
+      titleIdleVideo2().classList.remove("on");
+      if (!titleIdleVideo2().paused) { try { titleIdleVideo2().pause(); } catch (e) {} }
+    }
     if (idle.dataset.mxLoop !== String(idx) || idle.getAttribute("src") !== url) {
       idle.dataset.mxLoop = String(idx);
       idle.src = url;
       try { idle.load(); } catch (e) {}
     }
-    if (idle.readyState >= 3) idle.classList.add("on");
-    else setTitleLoad("待機畫面載入中…", true);
-    if (!titleCarouselPaused()) playTitleVideo(idle);
-    preloadNextLoop();
+    var show = function () {
+      if (titleVideoMode !== "idle") return;
+      idle.classList.add("on");
+      setTitleLoad("", false);
+      if (!titleCarouselPaused()) playTitleVideo(idle);
+      preloadNextLoop();
+    };
+    // 開場片先淡走（暗底短暫），先淡入第一條 loop，唔疊標題
+    if (introWasOn) setTimeout(show, 420); else show();
   }).catch(function () {
     titleLoopFails++;
     if (titleLoopFails >= TITLE_LOOPS.length) {
@@ -1888,6 +2190,7 @@ function showTitleIdle() {
     if (titleVideoMode === "idle") showTitleIdle();
   });
 }
+
 function preloadNextLoop() {
   var next = (titleLoopIdx + 1) % TITLE_LOOPS.length;
   fetchTitleMedia(TITLE_LOOPS[next]).then(function (url) {
@@ -1903,19 +2206,26 @@ function advanceTitleLoop(v) {
   titleIdleSwapping = true;
   fetchTitleMedia(TITLE_LOOPS[next]).then(function (url) {
     if (titleVideoMode !== "idle") { titleIdleSwapping = false; return; }
-    titleLoopIdx = next;
-    other.dataset.mxLoop = String(next);
-    if (other.getAttribute("src") !== url) { other.src = url; try { other.load(); } catch (e) {} }
-    try { other.currentTime = 0; } catch (e) {}
-    if (!titleCarouselPaused()) playTitleVideo(other);
-    other.classList.add("on");
+    // fx3-177 經暗底轉接：舊片先淡走，暗底短暫，先淡入新片；
+    // 兩片 opacity 永遠唔同時 >0，唔會雙標題重影。
     v.classList.remove("on");
-    titleIdleActive = other;
-    preloadNextLoop();
     setTimeout(function () {
-      titleIdleSwapping = false;
-      if (v !== titleIdleActive && !v.paused) { try { v.pause(); } catch (e) {} }
-    }, 800);
+      if (titleVideoMode !== "idle") { titleIdleSwapping = false; return; }
+      titleLoopIdx = next;
+      other.dataset.mxLoop = String(next);
+      if (other.getAttribute("src") !== url) { other.src = url; try { other.load(); } catch (e) {} }
+      try { other.currentTime = 0; } catch (e) {}
+      v.classList.remove("on");
+      if (!v.paused) { try { v.pause(); } catch (e) {} }
+      titleIdleActive = other;
+      other.classList.add("on");
+      if (!titleCarouselPaused()) playTitleVideo(other);
+      preloadNextLoop();
+      setTimeout(function () {
+        titleIdleSwapping = false;
+        if (v !== titleIdleActive && !v.paused) { try { v.pause(); } catch (e) {} }
+      }, 420);
+    }, 420);
   }).catch(function () {
     titleIdleSwapping = false;
     titleLoopFails++;
@@ -1924,6 +2234,7 @@ function advanceTitleLoop(v) {
     advanceTitleLoop(v);
   });
 }
+
 function resumeTitleVideo() {
   if (titlePosterOnly || screen !== "title" || els.title.classList.contains("hidden")) return;
   if (titleFsStartPending) { updateTitleFsHint(); return; }
@@ -1935,13 +2246,14 @@ function resumeTitleVideo() {
   }
   if (titleVideoMode === "intro") {
     var intro = titleIntroVideo();
-    if (intro && intro.ended) showTitleIdle(); else playTitleVideo(intro);
+    if (intro && intro.ended) enterTitleMenu(); else playTitleVideo(intro);
   } else if (titleVideoMode === "idle") {
-    playTitleVideo(titleIdleActive || titleIdleVideo());
+    if (!titleIdleSwapping && !titleCarouselPaused())
+      playTitleVideo(titleIdleActive || titleIdleVideo());
   }
 }
 function staggerTitleMenu() {
-  var btns = els.title.querySelectorAll("#titleBtns .titleBtn:not(.hidden)");
+  var btns = els.title.querySelectorAll("#titleBtns .titleBtn:not(.hidden), #titleSmallBtns .titleSmallBtn:not(.hidden)");
   btns.forEach(function (b, i) { b.style.animationDelay = (i * 0.07) + "s"; });
 }
 function startTitleIntroFromHead() {
@@ -1969,6 +2281,7 @@ function startTitleIntroFromHead() {
     }
     if (intro) {
       try { intro.currentTime = 0; } catch (e) {}
+      setTitlePosterSharp(false);
       if (intro.readyState >= 3) intro.classList.add("on");
       playTitleVideo(intro);
     }
@@ -2003,7 +2316,7 @@ function startTitleIntroFromHead() {
   // 保底：開場片卡住／播唔完都轉待機循環，唔好停喺黑屏；真正播起會重計時。
   if (titleIntroTimer) clearTimeout(titleIntroTimer);
   titleIntroTimer = setTimeout(function () {
-    if (titleVideoMode === "intro") showTitleIdle();
+    if (titleVideoMode === "intro") enterTitleMenu();
   }, 25000);
   updateTitleFsHint();
   updateFsBtn();
@@ -2101,6 +2414,7 @@ function enterTitleMenu() {
   if (titleFsStartTimer) { clearTimeout(titleFsStartTimer); titleFsStartTimer = 0; }
   if (titleIntroTimer) { clearTimeout(titleIntroTimer); titleIntroTimer = 0; }
   setTitleGate(false);
+  renderTitle();
   staggerTitleMenu();
   showTitleIdle();
   updateFsBtn();
@@ -2137,6 +2451,8 @@ $("titleEnterBtn").addEventListener("click", function () {
     var mode = v === intro ? "intro" : "idle";
     v.addEventListener("playing", function () {
       if (titleVideoMode !== mode) return;
+      // fx3-177 轉片淡出中嘅舊 loop 唔准俾 playing 事件加返 .on，否則雙標題重影
+      if (mode === "idle" && (titleIdleSwapping || v !== titleIdleActive)) return;
       v.classList.add("on"); // 載到同真正播起先由 poster 淡入
       setTitleLoad("", false);
       updateTitleFsHint();
@@ -2157,8 +2473,8 @@ $("titleEnterBtn").addEventListener("click", function () {
   if (intro) {
     intro.addEventListener("ended", function () {
       if (titleVideoMode === "intro") {
-        titleFsReplayed = false; // 播完未入全屏，再撳畫面可全屏由頭再睇
-        showTitleIdle(); // 播完轉待機循環，仍只顯示進入遊戲
+        titleFsReplayed = false;
+        enterTitleMenu(); // fx3-177 開場播完自動入選單，選單七片輪播做背景
         updateTitleFsHint();
       }
     });
@@ -2168,7 +2484,7 @@ $("titleEnterBtn").addEventListener("click", function () {
       if (titleIntroTimer) clearTimeout(titleIntroTimer);
       var remain = (isFinite(intro.duration) ? intro.duration - intro.currentTime : 12) + 2.5;
       titleIntroTimer = setTimeout(function () {
-        if (titleVideoMode === "intro") showTitleIdle();
+        if (titleVideoMode === "intro") enterTitleMenu();
       }, Math.max(3000, remain * 1000));
     });
     intro.addEventListener("canplay", function () {
@@ -2195,9 +2511,9 @@ $("titleEnterBtn").addEventListener("click", function () {
       if (titleVideoMode === "idle" && v === (titleIdleActive || idle) && v.paused) playTitleVideo(v);
     });
     v.addEventListener("timeupdate", function () {
-      // fx3-176 輪播接位：尾 0.7 秒下一條交叉淡化，唔硬切
+      // fx3-177 輪播接位：尾段經暗底淡出淡入，唔雙片同時可見
       if (titleVideoMode !== "idle" || titleIdleSwapping || v !== titleIdleActive) return;
-      if (!isFinite(v.duration) || v.duration - v.currentTime > 0.7) return;
+      if (!isFinite(v.duration) || v.duration - v.currentTime > 0.55) return;
       advanceTitleLoop(v);
     });
     v.addEventListener("ended", function () {
@@ -2357,16 +2673,39 @@ function buildCreateWeapons() {
   }
   recolorCreateHero();
 }
-function openCreate() {
+function openCreate(slot) {
+  var target = slot || firstEmptySlot();
+  if (!target) {
+    showToast("三個角色槽已滿，先入客棧刪一個角色", 3600);
+    openInn();
+    return;
+  }
+  if (slotSummary(target)) {
+    showToast("槽" + target + "已有角色，唔會覆蓋；揀空房新建", 3600);
+    openInn();
+    return;
+  }
+  pendingCreateSlot = target;
   createOpen = true; createWarned = false;
   $("createWarn").classList.add("hidden");
   $("charName").value = "";
+  var ct = document.querySelector(".createTitle");
+  if (ct) ct.textContent = "創建角色 · 槽" + target;
   buildSwatches();
   buildCreateWeapons();
   layout();
 }
-function closeCreate() { createOpen = false; layout(); }
-$("newCharBtn").addEventListener("click", function () { ensureAudio(); sfx("click"); openCreate(); });
+function closeCreate() {
+  createOpen = false;
+  if (innOpen) renderInn();
+  layout();
+}
+$("newCharBtn").addEventListener("click", function () {
+  ensureAudio(); sfx("click");
+  var empty = firstEmptySlot();
+  if (!empty) { showToast("三個角色槽已滿，先入客棧刪一個角色", 3600); openInn(); return; }
+  openCreate(empty);
+});
 $("createCancel").addEventListener("click", closeCreate);
 $("createConfirm").addEventListener("click", function () {
   var name = $("charName").value.trim();
@@ -2376,12 +2715,13 @@ $("createConfirm").addEventListener("click", function () {
     warn.classList.remove("hidden");
     return;
   }
-  if (char && !createWarned) {
-    createWarned = true;
-    warn.textContent = "會覆蓋現有角色「" + char.name + "」Lv." + char.level + "，再撳一次「踏入江湖」確認。";
+  var target = pendingCreateSlot || firstEmptySlot();
+  if (!target || slotSummary(target)) {
+    warn.textContent = "呢個角色槽已有角色，唔會覆蓋。返客棧揀空房，或者先刪一個角色。";
     warn.classList.remove("hidden");
     return;
   }
+  switchToSlot(target);
   char = newChar(name, selRobe, selHair, selWeapon);
   zone = "city"; examState = null; wildMonsters = null;
   zoneMonsters = {}; projectiles = []; skillCd = {}; buffs = {};
@@ -2389,41 +2729,64 @@ $("createConfirm").addEventListener("click", function () {
   monsters = monstersForZone("wild");
   target = null; autoAtk = false; sitting = false; dead = false;
   createOpen = false;
+  innOpen = false;
   persist(true);
+  renderTitle();
   startGame(true);
 });
 $("continueBtn").addEventListener("click", function () {
-  if (!char) return;
   ensureAudio(); sfx("click");
-  enterGameFromTitle();
+  openInn();
 });
-$("deleteCharBtn").addEventListener("click", function () {
-  if (!char) return;
-  deleteOpen = true;
-  $("deleteInfo").textContent = char.name + " · Lv." + char.level + "，刪咗就冇得返轉頭。";
-  $("deleteName").value = "";
-  $("deleteWarn").classList.add("hidden");
-  layout();
+$("innBackBtn").addEventListener("click", function () {
+  ensureAudio(); sfx("click");
+  closeInn();
+});
+$("titleNotesBtn").addEventListener("click", function () {
+  ensureAudio(); sfx("click");
+  openUpdateNotes();
+});
+$("innOverlay").addEventListener("click", function (e) {
+  var del = e.target.closest ? e.target.closest("[data-inn-del]") : null;
+  if (del) { ensureAudio(); sfx("click"); openDeleteSlot(Number(del.getAttribute("data-inn-del"))); return; }
+  var nw = e.target.closest ? e.target.closest("[data-inn-new]") : null;
+  if (nw) { ensureAudio(); sfx("click"); openCreate(Number(nw.getAttribute("data-inn-new"))); return; }
+  var card = e.target.closest ? e.target.closest("[data-inn-slot]") : null;
+  if (card) { ensureAudio(); sfx("click"); enterSlot(Number(card.getAttribute("data-inn-slot"))); return; }
+  var emptyCard = e.target.closest ? e.target.closest("[data-inn-empty]") : null;
+  if (emptyCard) { ensureAudio(); sfx("click"); openCreate(Number(emptyCard.getAttribute("data-inn-empty"))); }
+});
+$("innOverlay").addEventListener("keydown", function (e) {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  var card = e.target.closest ? e.target.closest("[data-inn-slot],[data-inn-empty]") : null;
+  if (!card) return;
+  e.preventDefault();
+  if (card.hasAttribute("data-inn-slot")) enterSlot(Number(card.getAttribute("data-inn-slot")));
+  else openCreate(Number(card.getAttribute("data-inn-empty")));
 });
 $("deleteCancel").addEventListener("click", function () { deleteOpen = false; layout(); });
 $("deleteConfirm").addEventListener("click", function () {
-  if (!char) { deleteOpen = false; layout(); return; }
-  if ($("deleteName").value.trim() !== char.name) {
+  var i = deleteTargetSlot || activeSlot;
+  var sm = slotSummary(i);
+  if (!sm) { deleteOpen = false; layout(); return; }
+  if ($("deleteName").value.trim() !== sm.name) {
     var warn = $("deleteWarn");
     warn.textContent = "角色名唔啱，刪唔到。";
     warn.classList.remove("hidden");
     return;
   }
-  char = null;
+  deleteSlot(i);
   deleteOpen = false;
-  persist(true);
   renderTitle();
+  if (innOpen) renderInn();
   layout();
-  showToast("角色已刪除");
+  showToast("槽" + i + "角色已刪除");
 });
 
+
 function startGame(isNew) {
-  pauseTitleVideos(); // fx3-176 入遊戲停播輪播，返選單續播
+  innOpen = false;
+  pauseTitleVideos(); // 入遊戲停播輪播，返客棧／選單續播
   hideTitleDl();
   unstuckPlayer();
   screen = "game";
@@ -2521,6 +2884,12 @@ function bountyDef(id) {
 // ===== fx3-17 更新詳情＋離開太耐自動更新 =====
 // 更新詳情用人話寫，唔講技術嘢；新版本加條目喺最前。
 var UPDATE_NOTES = [
+  { version: "2026.12.17-fx3-177", title: "選單重排＋客棧三角色槽", items: [
+    "開場影片播完自動入主選單，唔再停喺開場狀態重複播；入選單後七條江湖風景片照舊輪播做背景，轉片改經水墨暗底淡出淡入，唔再兩片同時顯示出雙標題重影。開場片同七條輪播片完整顯示唔裁標題，兩邊用水墨暗底襯邊。",
+    "主選單收起操作說明、全屏提示同 PWA 狀態膠囊，只留下方中央「繼續遊戲／新建角色」兩個大掣、右下角細掣（更新詳情、匯入存檔碼、檢查更新、加到主畫面）同細字版本號。更新詳情唔再自動彈出，撳掣先開，有未睇新版掣上有紅點，睇過消失；強制更新收放入更新詳情窗入面。",
+    "新增客棧三角色槽：撳「繼續遊戲」入客棧，三張角色卡橫排顯示人物、名、等級、武器、地區同上次存檔時間，撳卡入遊戲，空房可以新建，刪除喺卡角落要輸入角色名雙重確認。現有角色自動遷入第一槽，舊存檔 key 保留做回退唔會刪；三槽獨立存檔互唔干擾，設定三槽共用，匯入存檔碼可以揀入邊槽，匯出跟當前角色。遊戲內設定新增「返客棧切換角色」。",
+    "玩法、數值、判定同連線協議冇改；測試空間跟當前角色照舊。"
+  ] },
   { version: "2026.12.17-fx3-176", title: "入場流程優化＋主選單七片輪播", items: [
     "第一次入／清快取後，開場影片下載有進度條同百分比，唔想等可以撳「先入選單」；下載過之後第二次入即刻播，唔再等。開場播緊會背景下載基本素材，右下角細字顯示進度，撳進入遊戲唔會俾佢攔住。",
     "主選單背景改七條江湖風景片輪播，每次隨機一條開始、順序淡化切換；開設定、創角或者更新彈窗會暫停，入遊戲停播。減少動態或者慳流量模式用靜態封面。",
@@ -3160,9 +3529,11 @@ function openUpdateNotes() {
   // 入場嗰刻收起會關空。掛載前先查：已入測試空間就徹底唔顯示，
   // 記低已睇版本，離場唔會再彈；測試外照舊顯示。
   if (typeof mxTest !== "undefined" && mxTest.active) {
-    try { localStorage.setItem("mo-xiang-notes-seen", window.BUILD_VERSION || ""); } catch (e) {}
+    try { localStorage.setItem(NOTES_SEEN_KEY, window.BUILD_VERSION || ""); } catch (e) {}
     return;
   }
+  try { localStorage.setItem(NOTES_SEEN_KEY, window.BUILD_VERSION || ""); } catch (e) {}
+  refreshNotesDot();
   var old = document.getElementById("updateNotesOverlay");
   if (old) old.remove();
   var ov = document.createElement("div");
@@ -3182,28 +3553,28 @@ function openUpdateNotes() {
     n.items.forEach(function (it) { html += "<li>" + escapeHtml(it) + "</li>"; });
     html += "</ul></details>";
   });
-  html += '<div class="cardBtns"><button id="updateNotesClose" class="primary" type="button">知道啦</button></div></div>';
+  html += '<div class="cardBtns"><button id="forceUpdateNotesBtn" type="button">強制更新（清舊快取，保留存檔）</button>' +
+    '<button id="updateNotesClose" class="primary" type="button">知道啦</button></div></div>';
   ov.innerHTML = html;
   document.body.appendChild(ov);
+  document.getElementById("forceUpdateNotesBtn").addEventListener("click", function () {
+    if (window.__mxForceUpdate) window.__mxForceUpdate(this);
+  });
   document.getElementById("updateNotesX").addEventListener("click", function () {
     document.getElementById("updateNotesClose").click();
   });
   document.getElementById("updateNotesClose").addEventListener("click", function () {
-    try { localStorage.setItem("mo-xiang-notes-seen", window.BUILD_VERSION || ""); } catch (e) {}
+    try { localStorage.setItem(NOTES_SEEN_KEY, window.BUILD_VERSION || ""); } catch (e) {}
     ov.remove();
+    refreshNotesDot();
     if (typeof sfx === "function") sfx("click");
   });
 }
 function maybeShowUpdateNotes() {
-  var seen = null;
-  try { seen = localStorage.getItem("mo-xiang-notes-seen"); } catch (e) {}
-  if (seen === window.BUILD_VERSION) return;
-  if (!char) { // 新玩家第一次入唔彈，記低版本
-    try { localStorage.setItem("mo-xiang-notes-seen", window.BUILD_VERSION || ""); } catch (e) {}
-    return;
-  }
-  openUpdateNotes();
+  // fx3-177 更新詳情唔自動彈出，只更新選單紅點
+  refreshNotesDot();
 }
+
 // 離開太耐（切背景／鎖屏）返嚟：超過 10 分鐘先檢查新版本，
 // 有新版就存檔、提示、重新載入；冇新版乜都唔做，唔打擾。
 var _mxLeftAt = 0, _mxUpdateChecking = false;
@@ -3341,7 +3712,7 @@ function openTestWeapons(keepScroll) {
   if (body && scrollTop) body.scrollTop = scrollTop;
 }
 
-setTimeout(function () { try { maybeShowUpdateNotes(); } catch (e) {} }, 1600);
+setTimeout(function () { try { refreshNotesDot(); } catch (e) {} }, 1600);
 document.addEventListener("visibilitychange", function () {
   if (document.visibilityState === "hidden") {
     _mxLeftAt = Date.now();
@@ -3597,7 +3968,7 @@ function renderAll() {
 function applySettings() {
   document.body.classList.toggle("left-hand", !!settings.leftHand);
   els.cluster.style.opacity = settings.skillOpacity;
-  els.titleHint.textContent = (settings.leftHand ? "右搖桿移動" : "左搖桿移動") +
+  if (els.titleHint) els.titleHint.textContent = (settings.leftHand ? "右搖桿移動" : "左搖桿移動") +
     " · 右邊普攻打怪 · 電腦可用 WASD 加空白鍵";
   $("swLeftHand").setAttribute("aria-checked", String(!!settings.leftHand));
   $("swDamage").setAttribute("aria-checked", String(!!settings.damageNumbers));
@@ -3778,7 +4149,26 @@ function copySaveCodeText(code, box, okMsg) {
     }).catch(fallback);
   } else fallback();
 }
-function applyImportedSave(parsed, enterGame) {
+function applyImportedSave(parsed, enterGame, targetSlot) {
+  targetSlot = targetSlot || activeSlot;
+  if (targetSlot !== activeSlot && !enterGame) {
+    // 設定頁匯入去其他槽：只寫嗰槽，唔郁當前角色同遊戲狀態
+    var prev = readSlotPayload(targetSlot);
+    var payload = JSON.stringify({ v: 6, rev: (prev ? Number(prev.rev) || 0 : 0) + 1,
+      char: normalizeChar(parsed.char), settings: settings, savedAt: Date.now(), slot: targetSlot });
+    try {
+      slotBakKeys(targetSlot).forEach(function (k) { localStorage.removeItem(k); });
+      localStorage.setItem(LS_SLOT_KEYS[targetSlot - 1], payload);
+      localStorage.setItem(slotBakKeys(targetSlot)[0], payload);
+    } catch (e) { showToast("匯入寫入失敗，請再試", 4200); return; }
+    renderTitle();
+    if (innOpen) renderInn();
+    showToast("已匯入去槽" + targetSlot + "：" + parsed.char.name + " Lv." + parsed.char.level +
+      "，當前角色冇變", 4600);
+    pushChat("[存檔] 已匯入 " + parsed.char.name + " Lv." + parsed.char.level + " 去槽" + targetSlot + "。");
+    return;
+  }
+  if (targetSlot !== activeSlot) switchToSlot(targetSlot);
   char = normalizeChar(parsed.char);
   if (parsed.settings) settings = mergeSettings(parsed.settings);
   zone = MAP_DEFS[char.zone] ? char.zone : "city";
@@ -3789,11 +4179,12 @@ function applyImportedSave(parsed, enterGame) {
   applySettings();
   persist(true);
   renderAll(); renderTitle(); renderPanel();
-  if (enterGame) { importOpen = false; enterGameFromTitle(); }
+  if (enterGame) { importOpen = false; innOpen = false; enterGameFromTitle(); }
   layout();
-  showToast("已匯入存檔：" + char.name + " Lv." + char.level + (enterGame ? "，繼續遊戲" : ""), 4600);
-  pushChat("[存檔] 已匯入 " + char.name + " Lv." + char.level + "，並寫入主存檔＋備份。");
+  showToast("已匯入存檔去槽" + targetSlot + "：" + char.name + " Lv." + char.level + (enterGame ? "，繼續遊戲" : ""), 4600);
+  pushChat("[存檔] 已匯入 " + char.name + " Lv." + char.level + " 去槽" + targetSlot + "，並寫入主存檔＋備份。");
 }
+
 $("saveNowBtn").addEventListener("click", function () {
   var ok = persist();
   showToast(ok ? "已存檔 · " + (char ? char.name + " Lv." + char.level + " · " : "") + saveTimeText(lastKnownSavedAt)
@@ -3837,18 +4228,20 @@ $("importSaveBtn").addEventListener("click", function () {
     showToast("存檔碼唔正確，匯入唔到。檢查吓有冇貼漏或者貼多咗字", 4200);
     return;
   }
-  if (char && importArmedRaw !== raw) {
-    importArmedRaw = raw;
+  var targetSlot = settingsImportTargetSlot || activeSlot;
+  var occupant = slotSummary(targetSlot);
+  if (occupant && importArmedRaw !== raw + "|" + targetSlot) {
+    importArmedRaw = raw + "|" + targetSlot;
     btn.classList.add("armed");
-    btn.textContent = "確認覆蓋 Lv." + char.level + "？";
+    btn.textContent = "確認覆蓋槽" + targetSlot + "？";
     showToast("會用存檔碼入面嘅 " + parsed.char.name + " Lv." + parsed.char.level +
-      " 覆蓋而家 " + char.name + " Lv." + char.level + "，再撳一次確認", 5600);
+      " 覆蓋槽" + targetSlot + "嘅 " + occupant.name + " Lv." + occupant.level + "，再撳一次確認", 5600);
     clearTimeout(importArmTimer);
     importArmTimer = setTimeout(resetSettingsImportArm, 8000);
     return;
   }
   resetSettingsImportArm();
-  applyImportedSave(parsed, false);
+  applyImportedSave(parsed, false, targetSlot);
 });
 
 // ---------- 首頁匯入存檔碼（換機用，未有存檔都入到） ----------
@@ -3866,12 +4259,13 @@ function openTitleImport() {
   importOpen = true;
   resetTitleImportArm();
   titleImportWarn("");
+  if (!importTargetSlot) importTargetSlot = firstEmptySlot() || activeSlot;
   $("titleSaveCode").value = "";
-  $("importInfo").textContent = char
-    ? "現有進度：" + char.name + " Lv." + char.level + "。貼上舊機存檔碼匯入，會覆蓋現有進度，匯入前會再確認一次。"
-    : "呢部機未有存檔。貼上舊機匯出嘅存檔碼（MXSAVE2: 開頭，舊 MXSAVE1: 都得），匯入就搬得返進度。";
+  $("importInfo").textContent = "貼上舊機存檔碼，揀匯入去邊個角色槽：空槽直接入，槽入面已有角色會先講明邊個會被覆蓋，再確認先匯入。";
+  renderImportSlotPickers();
   layout();
 }
+
 $("importTitleBtn").addEventListener("click", function () { ensureAudio(); sfx("click"); openTitleImport(); });
 $("importCancel").addEventListener("click", function () {
   importOpen = false; resetTitleImportArm(); layout();
@@ -3900,23 +4294,29 @@ $("importConfirm").addEventListener("click", function () {
   var parsed = parseSaveCode(raw);
   if (!parsed) {
     resetTitleImportArm();
-    titleImportWarn("存檔碼唔正確，匯入唔到。檢查吓有冇貼漏或者貼多咗字，要 MXSAVE2:（或舊 MXSAVE1:）開頭成串貼晒。");
+    titleImportWarn(String(window.BUILD_VERSION || "").indexOf("beta") >= 0
+      ? "存檔碼唔正確，匯入唔到。內測只接受 MXBETA1: 開頭嘅內測存檔碼，正式版存檔碼唔可以用。"
+      : "存檔碼唔正確，匯入唔到。檢查吓有冇貼漏或者貼多咗字，要 MXSAVE2:（或舊 MXSAVE1:）開頭成串貼晒。");
     return;
   }
-  if (titleImportArmedRaw !== raw) {
-    titleImportArmedRaw = raw;
+  var targetSlot = importTargetSlot || firstEmptySlot() || activeSlot;
+  var occupant = slotSummary(targetSlot);
+  if (titleImportArmedRaw !== raw + "|" + targetSlot) {
+    titleImportArmedRaw = raw + "|" + targetSlot;
     btn.classList.add("armed");
     btn.textContent = "確認匯入";
-    titleImportWarn(char
-      ? "會用「" + parsed.char.name + "」Lv." + parsed.char.level + " 覆蓋現有「" +
-        char.name + "」Lv." + char.level + "，再撳一次「確認匯入」。"
-      : "匯入「" + parsed.char.name + "」Lv." + parsed.char.level + "，再撳一次「確認匯入」就入遊戲。");
+    titleImportWarn(occupant
+      ? "會用「" + parsed.char.name + "」Lv." + parsed.char.level + " 覆蓋槽" + targetSlot +
+        "現有「" + occupant.name + "」Lv." + occupant.level + "，再撳一次「確認匯入」。"
+      : "匯入「" + parsed.char.name + "」Lv." + parsed.char.level + " 去槽" + targetSlot +
+        "（空房），再撳一次「確認匯入」就入遊戲。");
     return;
   }
   resetTitleImportArm();
   titleImportWarn("");
-  applyImportedSave(parsed, true);
+  applyImportedSave(parsed, true, targetSlot);
 });
+
 document.getElementById("backupList").addEventListener("click", function (e) {
   var btn = e.target && e.target.closest ? e.target.closest("[data-restore-slot]") : null;
   if (!btn) return;
@@ -3941,7 +4341,8 @@ document.getElementById("backupList").addEventListener("click", function (e) {
   applySettings();
   persist(true);
   renderAll(); renderTitle(); renderPanel();
-  showToast("已還原存檔：" + char.name + " Lv." + char.level, 4200);
+  if (innOpen) renderInn();
+  showToast("已還原槽" + activeSlot + "存檔：" + char.name + " Lv." + char.level, 4200);
   pushChat("[存檔] 已由備份還原 " + char.name + " Lv." + char.level + "。");
 });
 var homeArmTimer = 0;
@@ -3957,6 +4358,10 @@ function updateHomeBtn() {
     btn.textContent = "脫困 · 回到蘭州城中心";
   }
 }
+if ($("returnInnBtn")) $("returnInnBtn").addEventListener("click", function () {
+  ensureAudio(); sfx("click");
+  returnToInnFromGame();
+});
 $("homeBtn").addEventListener("click", function () {
   if (!char || dead || zone === "arena") { updateHomeBtn(); return; }
   var btn = $("homeBtn");

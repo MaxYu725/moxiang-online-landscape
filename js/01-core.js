@@ -779,7 +779,7 @@ window.__b4 = {
   }
   function refresh() {
     var t = statusText();
-    ["pwaStatusTitle", "pwaStatusSettings"].forEach(function (id) {
+    ["pwaStatusSettings"].forEach(function (id) {
       var n = el(id); if (n) n.textContent = t;
     });
     var canInstall = !!window.__mxInstallPrompt && !standalone();
@@ -787,9 +787,9 @@ window.__b4 = {
       var n = el(id); if (n) n.classList.toggle("hidden", !canInstall);
     });
     var canCheck = state !== "local" && state !== "insecure" && state !== "unsupported";
-    ["pwaCheckTitleBtn", "pwaCheckSettingsBtn"].forEach(function (id) {
+    ["pwaCheckSettingsBtn"].forEach(function (id) {
       var n = el(id); if (n) n.classList.toggle("hidden", !canCheck);
-    });
+    }); // fx3-177 選單「檢查更新」細掣常駐，撳唔到 PWA 會出 toast 講明
   }
   window.__mxPWARefresh = refresh;
   function saveNow() {
@@ -2820,11 +2820,55 @@ function clampUiScale(v) {
   if (!isFinite(v) || v <= 0) return DEFAULT_SETTINGS.uiScale;
   return Math.max(0.7, Math.min(1.1, v));
 }
-var LS_KEY = "mo-xiang-browser-m2-v1";
-var LS_KEY_BAK = LS_KEY + "-bak";
-var LS_BAK_KEYS = [LS_KEY_BAK, LS_KEY + "-bak2", LS_KEY + "-bak3"];
+// fx3-177/beta10 三角色槽：LS_KEY 永遠指向當前槽，舊單存檔 key 保留做回退。
+// 首次升級：舊存檔原封複製入第一槽（連三個備份槽），設定抽去共用 key，
+// 之後唔再遷移（刪咗第一槽唔會由舊 key 復活）。三槽各有主檔＋三備份輪替。
+var LS_BASE_KEY = "mo-xiang-browser-m2-v1";
+var LS_SLOT_KEYS = [LS_BASE_KEY + "-slot1", LS_BASE_KEY + "-slot2", LS_BASE_KEY + "-slot3"];
+var LS_SETTINGS_KEY = LS_BASE_KEY + "-settings";
+var LS_ACTIVE_SLOT_KEY = LS_BASE_KEY + "-active-slot";
+var LS_SLOTS_KEY = LS_BASE_KEY + "-slots-v1";
 var LS_KEY_M1 = "mo-xiang-browser-m1";
 var storageOK = true;
+var activeSlot = 1;
+(function mxMigrateSlots() {
+  try {
+    if (!localStorage.getItem(LS_SLOTS_KEY)) {
+      var legacy = localStorage.getItem(LS_BASE_KEY);
+      if (legacy && !localStorage.getItem(LS_SLOT_KEYS[0]))
+        localStorage.setItem(LS_SLOT_KEYS[0], legacy);
+      ["-bak", "-bak2", "-bak3"].forEach(function (sfx) {
+        var v = localStorage.getItem(LS_BASE_KEY + sfx);
+        if (v && !localStorage.getItem(LS_SLOT_KEYS[0] + sfx))
+          localStorage.setItem(LS_SLOT_KEYS[0] + sfx, v);
+      });
+      if (!localStorage.getItem(LS_SETTINGS_KEY)) {
+        var shared = null;
+        try { var lp = legacy ? JSON.parse(legacy) : null; if (lp && lp.settings) shared = lp.settings; } catch (e) {}
+        if (!shared) {
+          try { var m1 = localStorage.getItem(LS_KEY_M1);
+            if (m1) { var mp = JSON.parse(m1); if (mp && mp.settings) shared = mp.settings; } } catch (e) {}
+        }
+        if (shared) localStorage.setItem(LS_SETTINGS_KEY,
+          JSON.stringify({ settings: shared, savedAt: Date.now() }));
+      }
+      localStorage.setItem(LS_ACTIVE_SLOT_KEY, "1");
+      localStorage.setItem(LS_SLOTS_KEY, "1");
+    }
+    var a = parseInt(localStorage.getItem(LS_ACTIVE_SLOT_KEY), 10);
+    if (a >= 1 && a <= 3) activeSlot = a;
+  } catch (e) { storageOK = false; }
+})();
+var LS_KEY = LS_SLOT_KEYS[activeSlot - 1];
+var LS_KEY_BAK = LS_KEY + "-bak";
+var LS_BAK_KEYS = [LS_KEY_BAK, LS_KEY + "-bak2", LS_KEY + "-bak3"];
+function mxSetActiveSlotKeys(i) {
+  activeSlot = Math.max(1, Math.min(3, Math.floor(Number(i) || 1)));
+  LS_KEY = LS_SLOT_KEYS[activeSlot - 1];
+  LS_KEY_BAK = LS_KEY + "-bak";
+  LS_BAK_KEYS = [LS_KEY_BAK, LS_KEY + "-bak2", LS_KEY + "-bak3"];
+  return activeSlot;
+}
 var ROBES = [
   { name: "俠客紅", robe: "#b03a2e", sash: "#f2d16b" },
   { name: "江湖藍", robe: "#31556e", sash: "#e8e0c8" },
