@@ -1619,8 +1619,136 @@ function renderTitle() {
 // 兩段都只顯示「進入遊戲」，撳入先出選單。PWA 已全屏橫屏直接播，唔重播。
 // 全屏俾擋／唔支援就照播開場唔卡死；設定關動畫／減少動態直接去選單頁；
 // 影片載入失敗 fallback 尾格圖，唔黑屏。
-var TITLE_INTRO_SRC = (titleIntroVideo() && titleIntroVideo().getAttribute("src")) || "assets/title-opening-moran.mp4?v=2026.12.17-a3"; // fx3-90 《墨染江湖 Online》開場
-var TITLE_IDLE_SRC = "assets/title-loop-moran.mp4?v=2026.12.17-a3";
+var TITLE_INTRO_SRC = "assets/title-opening-moran.mp4?v=2026.12.17-a3"; // fx3-90 開場，fx3-176 經快取儲存下載
+var TITLE_IDLE_SRC = "assets/title-loop-7.mp4?v=2026.12.20-l1";
+// fx3-176 入場流程：標題影片入快取儲存（Cache Storage），分到第一次定已下載。
+// 主程式先下載執行（封面期間唔同開場片爭頻寬），橫屏全屏後先查快取：
+// 有即播冇進度條；冇就 fetch 顯示進度入快取，「先入選單」常駐，
+// 失敗重試一次、逾時 25 秒跌返靜態圖入選單唔卡死。
+var TITLE_LOOPS = [1,2,3,4,5,6,7].map(function (n) {
+  return "assets/title-loop-" + n + ".mp4?v=2026.12.20-l1";
+});
+var TITLE_MEDIA_CACHE = "moxiang-title-media-" +
+  (String(window.BUILD_VERSION || "").indexOf("beta") >= 0 ? "beta" : "formal") + "-v1";
+var titleMediaUrls = {};   // url -> blob objectURL
+var titleMediaJobs = {};   // url -> Promise
+var titleLoopIdx = -1, titleLoopNextUrl = "", titleLoopFails = 0;
+var titleIntroDlToken = 0, titleAssetDlTimer = 0;
+function titleMediaCacheKey(url) { return new URL(url, location.href).href; }
+function fetchTitleMedia(url, onProgress, timeoutMs) {
+  if (titleMediaUrls[url]) return Promise.resolve(titleMediaUrls[url]);
+  if (titleMediaJobs[url]) return titleMediaJobs[url];
+  var job = (async function () {
+    var cache = null;
+    try { if (window.caches) cache = await caches.open(TITLE_MEDIA_CACHE); } catch (e) {}
+    if (cache) {
+      try {
+        var hit = await cache.match(titleMediaCacheKey(url));
+        if (hit) {
+          var hb = await hit.blob();
+          if (hb && hb.size > 1024) {
+            titleMediaUrls[url] = URL.createObjectURL(hb);
+            return titleMediaUrls[url];
+          }
+        }
+      } catch (e) {}
+    }
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl && timeoutMs ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : 0;
+    try {
+      var resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (!resp || !resp.ok) throw new Error("http " + (resp && resp.status));
+      var total = parseInt(resp.headers.get("content-length") || "0", 10) || 0;
+      var blob;
+      if (resp.body && resp.body.getReader) {
+        var reader = resp.body.getReader(), chunks = [], loaded = 0;
+        for (;;) {
+          var part = await reader.read();
+          if (part.done) break;
+          chunks.push(part.value); loaded += part.value.length;
+          if (onProgress) onProgress(loaded, total);
+        }
+        blob = new Blob(chunks, { type: "video/mp4" });
+      } else {
+        blob = await resp.blob();
+        if (onProgress) onProgress(blob.size, total || blob.size);
+      }
+      if (!blob || blob.size <= 1024) throw new Error("empty");
+      if (cache) {
+        try {
+          await cache.put(titleMediaCacheKey(url),
+            new Response(blob, { headers: { "Content-Type": "video/mp4" } }));
+        } catch (e) {}
+      }
+      titleMediaUrls[url] = URL.createObjectURL(blob);
+      return titleMediaUrls[url];
+    } finally { if (timer) clearTimeout(timer); }
+  })();
+  titleMediaJobs[url] = job;
+  job.catch(function () {}).then(function () {
+    if (titleMediaJobs[url] === job) delete titleMediaJobs[url];
+  });
+  return job;
+}
+function showTitleDl(loaded, total) {
+  var box = $("titleDl"), fill = $("titleDlFill"), text = $("titleDlText");
+  if (!box) return;
+  box.classList.remove("off");
+  var pct = total > 0 ? Math.min(100, Math.round(loaded / total * 100)) : 0;
+  if (fill) fill.style.width = pct + "%";
+  if (text) text.textContent = "開場影片載入中 " + pct + "%（" +
+    (loaded / 1048576).toFixed(1) + (total > 0 ? " / " + (total / 1048576).toFixed(1) : "") + " MB）";
+}
+function hideTitleDl() { var box = $("titleDl"); if (box) box.classList.add("off"); }
+function startTitleAssetPreload() {
+  // 開場播緊背景下載基本素材（現行約 3.4MB 嗰批），右下細字進度，
+  // 撳進入唔攔、未載到程式後備。進度按已完成素材請求數估算。
+  try {
+    if (typeof mxMatPreloadEquipped === "function") mxMatPreloadEquipped();
+  } catch (e) {}
+  var el = $("titleAssetDl");
+  if (!el || titleAssetDlTimer) return;
+  var base = 0;
+  try {
+    base = performance.getEntriesByType("resource")
+      .filter(function (r) { return r.name.indexOf("/assets/") >= 0; }).length;
+  } catch (e) {}
+  var started = Date.now();
+  el.classList.remove("off");
+  el.textContent = "江湖素材載入中…";
+  titleAssetDlTimer = setInterval(function () {
+    var done = 0;
+    try {
+      done = performance.getEntriesByType("resource")
+        .filter(function (r) { return r.name.indexOf("/assets/") >= 0; }).length - base;
+    } catch (e) {}
+    var pct = Math.min(99, Math.round(done / 60 * 100));
+    el.textContent = "江湖素材載入中 " + pct + "%";
+    if (screen !== "title" || Date.now() - started > 20000) {
+      clearInterval(titleAssetDlTimer); titleAssetDlTimer = 0;
+      el.classList.add("off");
+    }
+  }, 600);
+}
+function titleCarouselPaused() {
+  if (screen !== "title" || document.hidden) return true;
+  var ids = ["createOverlay", "deleteOverlay", "importOverlay", "panel", "updateNotesOverlay"];
+  for (var i = 0; i < ids.length; i++) {
+    var el = document.getElementById(ids[i]);
+    if (el && !el.classList.contains("hidden")) {
+      var cs = getComputedStyle(el);
+      if (cs.display !== "none" && cs.visibility !== "hidden" && el.getBoundingClientRect().width > 0) return true;
+    }
+  }
+  return false;
+}
+setInterval(function () {
+  // fx3-176 輪播暫停：開設定/創角/更新彈窗、入遊戲、切背景都停，返嚟續播
+  if (titleVideoMode !== "idle" || titlePosterOnly) return;
+  if (titleCarouselPaused()) pauseTitleVideos();
+  else if (titleIdleActive && titleIdleActive.paused && !titleIdleSwapping) playTitleVideo(titleIdleActive);
+}, 600);
+
 var titleSoundOn = false, titleIdleActive = null, titleIdleSwapping = false;
 var titlePhase = "pending"; // pending | gate | menu
 var titleVideoMode = "none"; // none | intro | idle | poster
@@ -1685,7 +1813,8 @@ function ensureTitleSrc(v, src) {
 }
 function preloadTitleIdle() {
   if (titlePosterOnly || titleIdleFailed) return;
-  ensureTitleSrc(titleIdleVideo(), TITLE_IDLE_SRC);
+  if (titleLoopIdx < 0) titleLoopIdx = Math.floor(Math.random() * TITLE_LOOPS.length);
+  fetchTitleMedia(TITLE_LOOPS[titleLoopIdx]).catch(function () {});
 }
 var titlePlayRetries = 0;
 function playTitleVideo(v) {
@@ -1715,6 +1844,7 @@ function pauseTitleVideos() {
 }
 function showTitleIdle() {
   titleAwaitFs = false;
+  hideTitleDl();
   var intro = titleIntroVideo(), idle = titleIdleVideo();
   if (titlePosterOnly || titleIdleFailed) {
     titleVideoMode = "poster";
@@ -1725,22 +1855,74 @@ function showTitleIdle() {
     setTitleLoad(titleIdleFailed ? "影片載入失敗，顯示封面" : "", !!titleIdleFailed);
     return;
   }
+  // fx3-176 主選單七片輪播：隨機一條開始順序播，只預載下一條
   titleVideoMode = "idle";
+  if (titleLoopIdx < 0) titleLoopIdx = Math.floor(Math.random() * TITLE_LOOPS.length);
+  var idx = titleLoopIdx;
   titleIdleActive = idle; titleIdleSwapping = false;
   if (titleIdleVideo2()) { titleIdleVideo2().classList.remove("on"); if (!titleIdleVideo2().paused) { try { titleIdleVideo2().pause(); } catch (e) {} } }
-  ensureTitleSrc(idle, TITLE_IDLE_SRC);
-  ensureTitleSrc(titleIdleVideo2(), TITLE_IDLE_SRC); // fx3-90 雙片預備 loop 接位交叉淡化
-  if (idle) {
-    if (idle.readyState >= 3) idle.classList.add("on");
-    else { idle.classList.remove("on"); setTitleLoad("待機畫面載入中…", true); }
-    playTitleVideo(idle);
-  }
   if (intro) {
     intro.classList.remove("on");
     setTimeout(function () {
       if (titleVideoMode !== "intro" && !intro.paused) { try { intro.pause(); } catch (e) {} }
     }, 600);
   }
+  fetchTitleMedia(TITLE_LOOPS[idx]).then(function (url) {
+    if (titleVideoMode !== "idle" || titleLoopIdx !== idx) return;
+    titleLoopFails = 0;
+    if (idle.dataset.mxLoop !== String(idx) || idle.getAttribute("src") !== url) {
+      idle.dataset.mxLoop = String(idx);
+      idle.src = url;
+      try { idle.load(); } catch (e) {}
+    }
+    if (idle.readyState >= 3) idle.classList.add("on");
+    else setTitleLoad("待機畫面載入中…", true);
+    if (!titleCarouselPaused()) playTitleVideo(idle);
+    preloadNextLoop();
+  }).catch(function () {
+    titleLoopFails++;
+    if (titleLoopFails >= TITLE_LOOPS.length) {
+      titleIdleFailed = true; showTitleIdle(); return;
+    }
+    titleLoopIdx = (idx + 1) % TITLE_LOOPS.length;
+    if (titleVideoMode === "idle") showTitleIdle();
+  });
+}
+function preloadNextLoop() {
+  var next = (titleLoopIdx + 1) % TITLE_LOOPS.length;
+  fetchTitleMedia(TITLE_LOOPS[next]).then(function (url) {
+    titleLoopNextUrl = url;
+  }).catch(function () { titleLoopNextUrl = ""; });
+}
+function advanceTitleLoop(v) {
+  if (titleVideoMode !== "idle" || titleIdleSwapping || v !== titleIdleActive) return;
+  var idle = titleIdleVideo(), idle2 = titleIdleVideo2();
+  var other = v === idle ? idle2 : idle;
+  if (!other) return;
+  var next = (titleLoopIdx + 1) % TITLE_LOOPS.length;
+  titleIdleSwapping = true;
+  fetchTitleMedia(TITLE_LOOPS[next]).then(function (url) {
+    if (titleVideoMode !== "idle") { titleIdleSwapping = false; return; }
+    titleLoopIdx = next;
+    other.dataset.mxLoop = String(next);
+    if (other.getAttribute("src") !== url) { other.src = url; try { other.load(); } catch (e) {} }
+    try { other.currentTime = 0; } catch (e) {}
+    if (!titleCarouselPaused()) playTitleVideo(other);
+    other.classList.add("on");
+    v.classList.remove("on");
+    titleIdleActive = other;
+    preloadNextLoop();
+    setTimeout(function () {
+      titleIdleSwapping = false;
+      if (v !== titleIdleActive && !v.paused) { try { v.pause(); } catch (e) {} }
+    }, 800);
+  }).catch(function () {
+    titleIdleSwapping = false;
+    titleLoopFails++;
+    if (titleLoopFails >= TITLE_LOOPS.length) { titleIdleFailed = true; showTitleIdle(); return; }
+    titleLoopIdx = next;
+    advanceTitleLoop(v);
+  });
 }
 function resumeTitleVideo() {
   if (titlePosterOnly || screen !== "title" || els.title.classList.contains("hidden")) return;
@@ -1775,13 +1957,48 @@ function startTitleIntroFromHead() {
   var intro = titleIntroVideo(), idle = titleIdleVideo();
   if (idle) { idle.classList.remove("on"); if (!idle.paused) { try { idle.pause(); } catch (e) {} } }
   if (titleIdleVideo2()) { titleIdleVideo2().classList.remove("on"); if (!titleIdleVideo2().paused) { try { titleIdleVideo2().pause(); } catch (e) {} } }
-  ensureTitleSrc(intro, TITLE_INTRO_SRC);
-  preloadTitleIdle(); // fx3-90 開場播緊同時預載 loop，接位唔使等
-  if (intro) {
-    try { intro.currentTime = 0; } catch (e) {}
-    if (intro.readyState >= 3) intro.classList.add("on");
-    else { intro.classList.remove("on"); setTitleLoad("影片背景載入中…", true); }
-    playTitleVideo(intro);
+  // fx3-176 第3步：查快取，有即播；冇顯示進度下載入快取，
+  // 「先入選單」常駐，失敗重試一次、逾時 25 秒跌返靜態圖入選單。
+  var dlToken = ++titleIntroDlToken;
+  var playIntro = function (url) {
+    if (dlToken !== titleIntroDlToken || screen !== "title" || titlePhase !== "gate") return;
+    hideTitleDl();
+    if (intro && intro.getAttribute("src") !== url) {
+      intro.src = url;
+      try { intro.load(); } catch (e) {}
+    }
+    if (intro) {
+      try { intro.currentTime = 0; } catch (e) {}
+      if (intro.readyState >= 3) intro.classList.add("on");
+      playTitleVideo(intro);
+    }
+    startTitleAssetPreload(); // 第4步：播緊下載基本素材
+    preloadTitleIdle();
+  };
+  var tryDl = function (attempt) {
+    fetchTitleMedia(TITLE_INTRO_SRC, function (loaded, total) {
+      if (dlToken === titleIntroDlToken && titlePhase === "gate") showTitleDl(loaded, total);
+    }, 25000).then(playIntro).catch(function () {
+      if (dlToken !== titleIntroDlToken || titlePhase !== "gate") return;
+      if (attempt < 1) { tryDl(attempt + 1); return; }
+      hideTitleDl();
+      setTitleLoad("開場影片載入失敗，顯示封面", true);
+      enterTitleMenu();
+    });
+  };
+  if (titleMediaUrls[TITLE_INTRO_SRC]) playIntro(titleMediaUrls[TITLE_INTRO_SRC]);
+  else {
+    // 先查快取（命中唔出進度條），未命中先出進度下載
+    var cacheChecked = false;
+    if (window.caches) {
+      caches.open(TITLE_MEDIA_CACHE).then(function (c) {
+        return c.match(titleMediaCacheKey(TITLE_INTRO_SRC));
+      }).then(function (hit) {
+        cacheChecked = true;
+        if (hit) tryDl(0); // fetchTitleMedia 會命中快取即返，唔出進度
+        else { showTitleDl(0, 0); tryDl(0); }
+      }).catch(function () { if (!cacheChecked) { showTitleDl(0, 0); tryDl(0); } });
+    } else { showTitleDl(0, 0); tryDl(0); }
   }
   // 保底：開場片卡住／播唔完都轉待機循環，唔好停喺黑屏；真正播起會重計時。
   if (titleIntroTimer) clearTimeout(titleIntroTimer);
@@ -1826,6 +2043,7 @@ function maybeStartTitleIntro() {
   if (titlePhase !== "pending") { resumeTitleVideo(); return; }
   var reduce = false;
   try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+  try { if (navigator.connection && navigator.connection.saveData) reduce = true; } catch (e) {} // fx3-176 慳流量靜態圖
   if (reduce) {
     titlePosterOnly = true;
     titlePhase = "menu";
@@ -1864,7 +2082,6 @@ function maybeStartTitleIntro() {
   titleAwaitFs = true;
   titleFsReplayed = false;
   var intro = titleIntroVideo();
-  ensureTitleSrc(intro, TITLE_INTRO_SRC);
   if (intro) {
     intro.classList.remove("on");
     if (!intro.paused) { try { intro.pause(); } catch (e) {} }
@@ -1875,6 +2092,8 @@ function maybeStartTitleIntro() {
   updateFsBtn();
 }
 function enterTitleMenu() {
+  titleIntroDlToken++;
+  hideTitleDl();
   if (titlePhase === "menu") { resumeTitleVideo(); return; }
   titlePhase = "menu";
   titleAwaitFs = false;
@@ -1960,7 +2179,13 @@ $("titleEnterBtn").addEventListener("click", function () {
       intro.classList.remove("on");
       if (titleVideoMode === "intro") {
         if (!titleAwaitFs) setTitleLoad("開場影片載入失敗，顯示封面", true);
-        retryOnce(intro, "intro", function () { if (!titleAwaitFs) showTitleIdle(); });
+        try {
+          if (window.caches) caches.open(TITLE_MEDIA_CACHE).then(function (c) {
+            c.delete(titleMediaCacheKey(TITLE_INTRO_SRC));
+          });
+        } catch (e) {}
+        delete titleMediaUrls[TITLE_INTRO_SRC];
+        if (!titleAwaitFs) enterTitleMenu();
       }
     });
   }
@@ -1970,32 +2195,26 @@ $("titleEnterBtn").addEventListener("click", function () {
       if (titleVideoMode === "idle" && v === (titleIdleActive || idle) && v.paused) playTitleVideo(v);
     });
     v.addEventListener("timeupdate", function () {
-      // fx3-90 loop 接位：尾 0.45 秒另一片由頭播並交叉淡化，唔硬切
+      // fx3-176 輪播接位：尾 0.7 秒下一條交叉淡化，唔硬切
       if (titleVideoMode !== "idle" || titleIdleSwapping || v !== titleIdleActive) return;
-      if (!isFinite(v.duration) || v.duration - v.currentTime > 0.45) return;
-      var other = v === idle ? idle2 : idle;
-      if (!other) return;
-      titleIdleSwapping = true;
-      ensureTitleSrc(other, TITLE_IDLE_SRC);
-      try { other.currentTime = 0; } catch (e) {}
-      playTitleVideo(other);
-      other.classList.add("on");
-      v.classList.remove("on");
-      titleIdleActive = other;
-      setTimeout(function () {
-        titleIdleSwapping = false;
-        if (titleVideoMode === "idle" && v !== titleIdleActive && !v.paused) { try { v.pause(); } catch (e) {} }
-      }, 550);
+      if (!isFinite(v.duration) || v.duration - v.currentTime > 0.7) return;
+      advanceTitleLoop(v);
+    });
+    v.addEventListener("ended", function () {
+      if (titleVideoMode === "idle" && v === titleIdleActive && !titleIdleSwapping) advanceTitleLoop(v);
     });
     v.addEventListener("error", function () {
-      retryOnce(v, "idle", function () {
-        if (v === idle && (!idle2 || titleIdleFailed)) {
+      if (v === titleIdleActive && titleVideoMode === "idle") {
+        titleLoopFails++;
+        if (titleLoopFails >= TITLE_LOOPS.length) {
           titleIdleFailed = true;
-          idle.classList.remove("on");
           setTitleLoad("影片載入失敗，顯示封面", true);
-          if (titleVideoMode === "idle") showTitleIdle(); // 跌返封面圖
+          showTitleIdle();
+        } else {
+          titleLoopIdx = (titleLoopIdx + 1) % TITLE_LOOPS.length;
+          showTitleIdle();
         }
-      });
+      }
     });
   });
   // 撳標題畫面任何位置（唔係掣）：全屏流程由上面 titleFsWatchTap 處理；
@@ -2010,6 +2229,11 @@ $("titleEnterBtn").addEventListener("click", function () {
       if (iv && titleVideoMode === "intro" && !iv.paused) iv.muted = false;
     }
     resumeTitleVideo();
+  });
+  var dlSkipBtn = $("titleDlSkip");
+  if (dlSkipBtn) dlSkipBtn.addEventListener("click", function () {
+    ensureAudio(); sfx("click");
+    enterTitleMenu(); // fx3-176 先入選單，唔等開場片下載
   });
   var skipBtn = $("titleSkipBtn");
   if (skipBtn) skipBtn.addEventListener("click", function () {
@@ -2199,6 +2423,8 @@ $("deleteConfirm").addEventListener("click", function () {
 });
 
 function startGame(isNew) {
+  pauseTitleVideos(); // fx3-176 入遊戲停播輪播，返選單續播
+  hideTitleDl();
   unstuckPlayer();
   screen = "game";
   cam.snapped = false;
@@ -2295,6 +2521,11 @@ function bountyDef(id) {
 // ===== fx3-17 更新詳情＋離開太耐自動更新 =====
 // 更新詳情用人話寫，唔講技術嘢；新版本加條目喺最前。
 var UPDATE_NOTES = [
+  { version: "2026.12.17-fx3-176", title: "入場流程優化＋主選單七片輪播", items: [
+    "第一次入／清快取後，開場影片下載有進度條同百分比，唔想等可以撳「先入選單」；下載過之後第二次入即刻播，唔再等。開場播緊會背景下載基本素材，右下角細字顯示進度，撳進入遊戲唔會俾佢攔住。",
+    "主選單背景改七條江湖風景片輪播，每次隨機一條開始、順序淡化切換；開設定、創角或者更新彈窗會暫停，入遊戲停播。減少動態或者慳流量模式用靜態封面。",
+    "判定、數值、連線同存檔冇改，舊存檔照用。"
+  ] },
   { version: "2026.12.17-fx3-175", title: "大套用：測試空間特效入正式玩法", items: [
     "測試空間試好嘅素材特效正式套用：普攻/連擊/抬手、怪物普攻、投射物火花、buff 環、星塵、天氣、狀態、打坐盤腿、鎖定同任務記號，設定「技能特效」可以切返程式版。",
     "死亡唔再彈窗：化墨倒地，浮字「你已倒下」加人物旁原地／安全區復活細掣；主動傳送（馬車）有出入漩渦；升級光柱更高更長，提示等光柱播完先出。普攻擊中圓圈移除，技能圈照舊。",

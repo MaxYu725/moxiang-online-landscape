@@ -62,7 +62,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.17-fx3-175";
+window.BUILD_VERSION = "2026.12.17-fx3-176";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -96,7 +96,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-175";
     try {
       if (window.caches && caches.keys) {
         jobs.push(caches.keys().then(function (names) {
-          return Promise.all(names.map(function (n) { return caches.delete(n); }));
+          return Promise.all(names.filter(function (n) { return n.indexOf("moxiang-title-media") !== 0; }).map(function (n) { return caches.delete(n); })); // fx3-176 標題影片快取保留，第二次入即播
         }).catch(function () {}));
       }
     } catch (e) {}
@@ -171,18 +171,18 @@ window.BUILD_VERSION = "2026.12.17-fx3-175";
   setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
-<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-175"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-175"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-175"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-175"></script>
-<script defer src="js/01-core.js?v=2026.12.17-fx3-175"></script>
-<script defer src="js/02-data.js?v=2026.12.17-fx3-175"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-175"></script>
-<script defer src="js/04-combat.js?v=2026.12.17-fx3-175"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-175"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-175"></script>
-<script defer src="js/07-online.js?v=2026.12.17-fx3-175"></script>
-<script defer src="js/08-testspace.js?v=2026.12.17-fx3-175"></script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-176"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-176"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-176"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-176"></script>
+<script defer src="js/01-core.js?v=2026.12.17-fx3-176"></script>
+<script defer src="js/02-data.js?v=2026.12.17-fx3-176"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-176"></script>
+<script defer src="js/04-combat.js?v=2026.12.17-fx3-176"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-176"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-176"></script>
+<script defer src="js/07-online.js?v=2026.12.17-fx3-176"></script>
+<script defer src="js/08-testspace.js?v=2026.12.17-fx3-176"></script>
 </head>
 <body>
 
@@ -258,7 +258,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-175";
   }
   var idlePreloaded = false;
   function preloadIdle() {
-    var href = "assets/title-loop-moran.mp4?v=2026.12.17-a3";
+    var href = ""; // fx3-176 主程式先行，標題影片入快取儲存逐條載，唔爭頻寬
     if (!href || idlePreloaded) return;
     idlePreloaded = true;
     var link = document.createElement("link");
@@ -309,7 +309,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-175";
 })();
 </script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
-<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-175">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-176">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -1019,7 +1019,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
 #titleMedia{position:absolute;inset:0;z-index:0;overflow:hidden;background:#171208}
 #titleMedia img,#titleMedia video{position:absolute;inset:0;width:100%;height:100%;
   object-fit:cover;object-position:center;display:block}
-#titleMedia video{opacity:0;transition:opacity .4s ease;pointer-events:none}
+#titleMedia video{opacity:0;transition:opacity .7s ease;pointer-events:none}
 #titleSkipBtn{position:absolute;z-index:4;top:calc(var(--safeT) + var(--u)*14px);right:calc(var(--safeR) + var(--u)*14px);
   padding:calc(var(--u)*7px) calc(var(--u)*16px);border-radius:999px;border:1px solid rgba(240,217,168,.55);
   background:rgba(23,18,8,.66);color:#f7ecd2;font-family:var(--kai);font-size:calc(var(--u)*14px);font-weight:900;
@@ -1058,6 +1058,29 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-vi
   animation:tlFsPulse 2.2s ease-in-out infinite}
 #titleFsHint.off{opacity:0}
 @keyframes tlFsPulse{0%,100%{filter:brightness(.82)}50%{filter:brightness(1.18)}}
+
+/* fx3-176 入場載入進度＋選單輪播遮罩 */
+#titleMedia video{transition:opacity .7s ease}
+#titleShade{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .6s ease;
+  background:linear-gradient(180deg,rgba(20,14,8,.28),transparent 30%,transparent 58%,rgba(20,14,8,.52))}
+#title:not(.gate) #titleShade{opacity:1}
+#titleDl{position:absolute;z-index:5;left:50%;bottom:calc(var(--safeB) + var(--u)*96px);transform:translateX(-50%);
+  width:min(72vw,calc(var(--u)*460px));padding:calc(var(--u)*12px) calc(var(--u)*16px);border-radius:calc(var(--u)*14px);
+  border:1px solid rgba(240,217,168,.55);background:rgba(23,18,8,.78);color:#f7ecd2;text-align:center;
+  font-family:var(--kai);box-shadow:0 calc(var(--u)*6px) calc(var(--u)*22px) rgba(0,0,0,.4);transition:opacity .3s ease}
+#titleDl.off{opacity:0;visibility:hidden;pointer-events:none}
+#titleDlText{font-size:calc(var(--u)*14px);font-weight:900;letter-spacing:calc(var(--u)*2px)}
+#titleDlBar{height:calc(var(--u)*9px);margin:calc(var(--u)*9px) 0;border-radius:999px;overflow:hidden;
+  background:rgba(247,236,210,.18);border:1px solid rgba(240,217,168,.35)}
+#titleDlFill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#b03a24,#e8b34b);transition:width .25s ease}
+#titleDlSkip{padding:calc(var(--u)*6px) calc(var(--u)*18px);border-radius:999px;border:1px solid rgba(240,217,168,.6);
+  background:rgba(240,227,196,.94);color:#7e2415;font-family:var(--kai);font-size:calc(var(--u)*13px);font-weight:900;cursor:pointer}
+#titleAssetDl{position:absolute;z-index:5;right:calc(var(--safeR) + var(--u)*12px);bottom:calc(var(--safeB) + var(--u)*10px);
+  padding:calc(var(--u)*4px) calc(var(--u)*10px);border-radius:999px;background:rgba(23,18,8,.62);color:#f0d9a8;
+  font-family:var(--kai);font-size:calc(var(--u)*11px);font-weight:700;letter-spacing:calc(var(--u)*1px);
+  pointer-events:none;transition:opacity .3s ease}
+#titleAssetDl.off{opacity:0;visibility:hidden}
+@media (prefers-reduced-motion:reduce){#titleMedia video,#titleDlFill{transition:none}}
 #title.gate .inner{display:none}
 #title:not(.gate) #titleEnterBtn{display:none}
 body.mx-title-gate #fsBtn,body.mx-title-gate #pwaUpdateBanner{display:none!important}
@@ -2185,8 +2208,11 @@ body.mxLayEditing #chatWrap{opacity:1}
     <img id="titlePoster" src="assets/title-poster-moran.webp?v=2026.12.17-a3" alt="" fetchpriority="high" decoding="async" />
     <video id="titleIdleVideo" muted playsinline preload="none" poster="assets/title-bg-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
     <video id="titleIdleVideo2" muted playsinline preload="none" poster="assets/title-bg-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
-    <video id="titleIntroVideo" src="assets/title-opening-moran.mp4?v=2026.12.17-a3" muted playsinline preload="auto" poster="assets/title-poster-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
+    <video id="titleIntroVideo" data-src="assets/title-opening-moran.mp4?v=2026.12.17-a3" muted playsinline preload="none" poster="assets/title-poster-moran.webp?v=2026.12.17-a3" disablepictureinpicture></video>
   </div>
+  <div id="titleShade" aria-hidden="true"></div>
+  <div id="titleDl" class="off" role="status" aria-live="polite"><div id="titleDlText">開場影片載入中…</div><div id="titleDlBar"><i id="titleDlFill"></i></div><button id="titleDlSkip" type="button">先入選單</button></div>
+  <div id="titleAssetDl" class="off" aria-hidden="true"></div>
   <div id="titleLoad" role="status" aria-live="polite"><i></i><span id="titleLoadText">影片背景載入中…</span></div>
   <div id="titleFsHint" class="off" aria-hidden="true">撳畫面全屏觀賞</div>
   <button id="titleEnterBtn" class="titleBtn" type="button" aria-label="進入遊戲">進入遊戲</button>

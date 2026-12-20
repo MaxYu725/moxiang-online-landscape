@@ -1,7 +1,7 @@
-const VERSION='2026.12.17-fx3-126';const CACHE="moxiang-"+VERSION;const ASSETS="moxiang-assets-a2";
+const VERSION='2026.12.17-fx3-176';const CACHE="moxiang-"+VERSION;const ASSETS="moxiang-assets-a2";
 const CORE=["./","./index.html","./manifest.webmanifest","./css/ui.css?v="+VERSION,"./assets/title-poster-moran.webp?v="+VERSION]; // fx3-25 只預載入門必需，影片/表情圖用先下載，唔好同主程式爭頻寬
 self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).catch(()=>{}))});
-self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!==ASSETS).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!==ASSETS&&k.indexOf("moxiang-title-media")!==0).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("message",e=>{if(e.data&&e.data.type==="SKIP_WAITING")self.skipWaiting()});
 self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==location.origin)return;
 const isIndex=e.request.mode==="navigate"||u.pathname.endsWith("/")||u.pathname.endsWith("index.html")||u.pathname.endsWith("sw.js")||u.pathname.endsWith("manifest.webmanifest");
