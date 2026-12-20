@@ -817,22 +817,16 @@ window.__b4 = {
     var bar = document.createElement("div");
     bar.id = "pwaUpdateBanner";
     bar.setAttribute("role", "alert");
-    bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);z-index:200;" +
-      "bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 14px);" +
-      "display:flex;align-items:center;gap:10px;max-width:92vw;padding:10px 14px;" +
-      "background:rgba(247,236,210,.97);color:#2b2118;border:1.5px solid rgba(43,33,24,.85);" +
-      "border-radius:999px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.45)";
+    bar.className = "mxUpdateBanner"; // fx3-129 跟 --u/token 共用 class
     var msg = document.createElement("span");
     msg.textContent = "有新版，更新保留存檔";
     var go = document.createElement("button");
     go.type = "button"; go.textContent = "立即更新";
-    go.style.cssText = "border:0;border-radius:999px;padding:7px 16px;cursor:pointer;" +
-      "background:#b03a24;color:#f7ecd2;font:inherit;font-weight:700";
+    go.className = "mxPopBtn primary";
     go.addEventListener("click", function () { go.disabled = true; go.textContent = "更新中…"; applyUpdate(); });
     var later = document.createElement("button");
     later.type = "button"; later.textContent = "稍後";
-    later.style.cssText = "border:1px solid rgba(43,33,24,.6);border-radius:999px;padding:7px 14px;" +
-      "cursor:pointer;background:transparent;color:#54432c;font:inherit";
+    later.className = "mxPopBtn";
     later.addEventListener("click", function () { bar.remove(); });
     bar.appendChild(msg); bar.appendChild(go); bar.appendChild(later);
     document.body.appendChild(bar);
@@ -2810,7 +2804,7 @@ var DEFAULT_SETTINGS = {
   damageNumbers: true, vibration: true, quality: "full", sound: true, autoNav: false, autoBattle: false,
   cameraZoom: 0.6, zoomV2: false, uiScale: 0.75, uiScaleV2: false, uiScaleV3: false, uiScaleV4: false, joyHintSeen: false,
   hitStop: true, screenShake: true, titleAnim: true, portraitAnim: true,
-  worldOnline: true
+  worldOnline: true, inviteSound: true, skillFxMaterial: true
 };
 function clampZoom(z) {
   z = Number(z);
@@ -3011,9 +3005,26 @@ var SET_DEFS = [
     bonus2: { mp: 60, shield: 50 }, bonus3: { atk: 10, crit: 0.03 },
     desc2: "2 件：內力 +60、護體 +50", desc3: "3 件：攻擊 +10、會心 +3%" }
 ];
+// fx3-153 套裝計件：同階六武器都計件（9 套一齊修，武器件唔再寫死一種）
+var _mxSetAltCache = null;
+function mxSetWeaponAlts(set) {
+  var n = Object.keys(GEAR_DEFS).length;
+  if (!_mxSetAltCache || _mxSetAltCache.n !== n) _mxSetAltCache = { n: n, map: {} };
+  if (_mxSetAltCache.map[set.id]) return _mxSetAltCache.map[set.id];
+  var wp = set.pieces.filter(function (id) { return GEAR_DEFS[id] && GEAR_DEFS[id].slot === "weapon"; })[0];
+  var lv = wp ? GEAR_DEFS[wp].lv : -1;
+  var alts = Object.keys(GEAR_DEFS).filter(function (id) {
+    return GEAR_DEFS[id].slot === "weapon" && GEAR_DEFS[id].lv === lv;
+  });
+  _mxSetAltCache.map[set.id] = alts;
+  return alts;
+}
+function mxSetPieceMatch(set, defId) {
+  return set.pieces.indexOf(defId) >= 0 || mxSetWeaponAlts(set).indexOf(defId) >= 0;
+}
 function setOfDef(defId) {
   for (var i = 0; i < SET_DEFS.length; i++)
-    if (SET_DEFS[i].pieces.indexOf(defId) >= 0) return SET_DEFS[i];
+    if (mxSetPieceMatch(SET_DEFS[i], defId)) return SET_DEFS[i];
   return null;
 }
 function setStatus(c) {
@@ -3021,7 +3032,7 @@ function setStatus(c) {
     var count = 0;
     MX15_SLOTS.forEach(function (slot) {
       var g = equippedGear(c, slot);
-      if (g && set.pieces.indexOf(g.def) >= 0) count++;
+      if (g && mxSetPieceMatch(set, g.def)) count++;
     });
     return { set: set, count: count };
   });

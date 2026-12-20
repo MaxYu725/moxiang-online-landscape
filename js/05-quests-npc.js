@@ -352,53 +352,64 @@ mxMapHtml = function () {
 };
 
 // ---- 隊伍：陣法／隊友／招募（按角色分組） ----
+var mxFormSel = null; // fx3-130 陣法詳情點選（唔等於已選用陣法）
 mxPartyHtml = function () {
-  var m = m6(), fs = formationStatus();
+  var m = m6();
+  var fst = (typeof mxFormState === "function") ? mxFormState() : null;
   var html = mxPageHead("party", "隊伍", "data-mxpartytab",
     [["formation", "陣法", "formation"], ["mates", "隊友", "party"],
-     ["recruit", "招募", "plus"]], mxPartyTab,
+     ["recruit", "招募", "plus"], ["guild", "幫會", "flag"]], mxPartyTab,
     mxChip("party", "出戰 " + (activeParty().length + 1) + "/3 人") +
-    mxChip("formation", formationDef(m.formation).name + (fs.active ? "生效" : "未生效"), fs.active ? "green" : "dim") +
+    mxChip("formation", formationDef(fst ? fst.fid : m.formation).name +
+      (fst && fst.phase === "ready" ? "就緒" : fst && fst.phase === "window" ? "同步撳掣" :
+       fst && fst.parts.length >= 2 && fst.phase !== "blocked" ? "聚氣 " + Math.floor(fst.energy) + "%" : ""),
+      fst && (fst.phase === "ready" || fst.phase === "window") ? "green" : "dim") +
     mxChip("coin", char.silver + " 文"));
   if (mxPartyTab === "formation") {
-    var pos = MX_FORM_POS[m.formation] || MX_FORM_POS.bagua;
-    var members = [{ name: char.name, robe: ROBES[char.robe].robe, sash: ROBES[char.robe].sash, wt: currentWeaponType(char) }]
-      .concat(activeParty().map(function (member) {
-        var def = companionDef(member.id);
-        return { name: def.name, robe: def.robe, sash: def.sash, wt: def.weapon };
-      }));
-    // fx3-92 陣位內縮入框；fx3-94 縱向放寬，長蛇/火麟三排唔疊字
-    var dpos = pos.map(function (p) { return [14 + p[0] * 0.72, 12 + p[1] * 0.76]; });
-    var fLinePts = dpos.map(function (p) { return p[0] + "," + p[1]; }).join(" ");
-    html += '<div class="mxPartyTop"><div class="mxFormation"><span class="mxFName2">' + formationDef(m.formation).name + "</span>" +
-      '<svg class="mxFLines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
-      '<polyline points="' + fLinePts + '" fill="none" stroke="rgba(242,209,107,.55)" stroke-width="0.7" stroke-dasharray="2.2 1.8"/>' +
-      dpos.map(function (p) {
-        return '<ellipse cx="' + p[0] + '" cy="' + p[1] + '" rx="4.2" ry="10" fill="rgba(46,125,116,.16)" stroke="rgba(217,164,65,.45)" stroke-width="0.5"/>';
-      }).join("") + "</svg>" +
-      dpos.map(function (p, i) {
-        var mem = members[i];
-        return '<div class="mxFPos' + (mem ? "" : " empty") + '" style="left:' + p[0] + "%;top:" + p[1] + '%">' +
-          (mem ? '<div class="mxFPort">' + mxFigure(mem.robe, mem.sash, "#241a12", mem.wt, "#d9c25a", 0) + "</div>" +
-            '<div class="mxFName">' + escapeHtml(mem.name) + "</div>"
-            : '<div class="mxFPort">空</div><div class="mxFName" style="color:var(--dim)">陣位</div>') + "</div>";
-      }).join("") + "</div><div>" +
-      '<div class="mxNote" style="margin-bottom:calc(var(--u)*5px)">' +
-      (fs.active ? "陣法生效中（" + fs.inPos + "/" + fs.alive + " 位出戰隊友企啱位" +
-          (fs.inPos >= fs.alive ? "，全效" : "，半效") + "）。" :
-        activeParty().length < 2 ? "已選用但未生效：出戰人數不足（而家連你 " +
-          (activeParty().length + 1) + "/3 人），要兩位隊友出戰企入陣位先有加成。" :
-        "已選用但未生效：出戰隊友企入地上陣位圈先有加成，一位企啱半效、兩位全效。") +
-      " 三人隊：你加兩位出戰隊友。切換陣法冷卻 8 秒。</div>" +
+    // fx3-130 左邊改陣法詳情（大圖＋資料，圖文左右各半），唔再顯示
+    // 規則長文/聚氣/圈內名單（聚氣睇右下陣掣）；撳陣卡切換詳情，
+    // 詳情區「選用此陣」先真係換陣。
+    var isGuestRoom = fst && fst.mode === "guest";
+    if (!mxFormSel || !formationDef(mxFormSel)) mxFormSel = m.formation;
+    var selDef = formationDef(mxFormSel);
+    var selLocked = selDef.lvReq && char.level < selDef.lvReq;
+    var selCurrent = m.formation === selDef.id;
+    var leaderCurrent = fst && fst.fid === selDef.id;
+    var stateText = selLocked ? "未解鎖 · 要 Lv." + selDef.lvReq + "（而家 Lv." + char.level + "）"
+      : isGuestRoom ? (leaderCurrent ? "隊長陣法使用中" : selCurrent ? "你嘅陣法（隊伍用隊長嗰個）" : "已解鎖")
+      : selCurrent ? "使用中" : "已解鎖";
+    var detail = '<div class="mxFormDetail">' +
+      '<div class="mxFormDetailArt">' +
+        mxIconImg("formation", selDef.id, "large", "mxFormArt", selDef.icon) +
+      "</div>" +
+      '<div class="mxFormDetailTx"><div class="mxDetailScroll">' +
+        // fx3-134：選用掣搬去陣名右邊同一行，同招式上格掣一致收細
+        '<div class="mxDetailNameRow"><div class="mxFormDetailName">' + selDef.name + "</div>" +
+        '<button class="mxBtn' + (selCurrent || selLocked ? "" : " primary") +
+          ' mxFormUseBtn mxHeadBtn" type="button" data-formation="' + selDef.id + '"' +
+          (selCurrent || selLocked ? " disabled" : "") + ">" +
+          (selLocked ? "未解鎖" : selCurrent ? "使用中" : "選用此陣") + "</button></div>" +
+        '<div class="mxFormDetailMeta">' +
+          (selDef.lvReq ? "解鎖 Lv." + selDef.lvReq : "初始陣法") +
+          " · " + stateText + "</div>" +
+        '<div class="mxFormDetailDesc">' + escapeHtml(selDef.desc) + "</div>" +
+        '<div class="mxFormDetailNote">全隊留喺隊長聚氣圈內儲滿，一齊撳右下陣法掣發動；' +
+          "切換陣法冷卻 8 秒。" +
+          (isGuestRoom ? "而家用緊隊長嘅陣法，你改自己陣法唔影響隊伍。" : "") + "</div></div>" +
+      "</div></div>";
+    html += '<div class="mxPartyTop">' + detail + "<div>" +
       '<div class="mxFormGrid">' + FORMATION_DEFS.map(function (f) {
         var locked = f.lvReq && char.level < f.lvReq;
-        return '<button class="mxFormCard" type="button" data-formation="' + f.id + '" aria-pressed="' +
-          String(m.formation === f.id) + '"' + (locked || m.formation === f.id ? " disabled" : "") + ">" +
-          '<span class="glyph">' + f.icon + '</span><span class="ftx"><span class="fname">' + f.name + "</span>" +
-          '<span class="fdesc">' + escapeHtml(f.desc) + (locked ? "（未解鎖）" : m.formation === f.id
-            ? (fs.active ? " · 已選用 · 生效中" : " · 已選用 · 未生效") : "") + "</span></span></button>";
-      }).join("") + "</div>" +
-      "</div></div>";
+        var selected = fst && fst.fid === f.id;
+        return '<button class="mxFormCard' + (mxFormSel === f.id ? " sel" : "") +
+          '" type="button" data-formsel="' + f.id + '" aria-pressed="' +
+          String(mxFormSel === f.id) + '">' +
+          '<span class="glyph">' + mxIconImg("formation", f.id, "small", "mxFormCardArt", f.icon) +
+          '</span><span class="ftx"><span class="fname">' + f.name + "</span>" +
+          '<span class="fdesc">' + escapeHtml(f.desc) + (locked ? "（未解鎖）" :
+            selected ? (isGuestRoom ? " · 隊長陣法使用中" : " · 已選用") :
+            m.formation === f.id ? " · 你嘅陣法（隊伍用隊長嗰個）" : "") + "</span></span></button>";
+      }).join("") + "</div></div></div>";
     html += '<div class="mxPartyBar"><span class="lab">隊伍指令</span><span class="mxSubTabs">' +
       [["follow", "跟隨", "party"], ["attack", "攻擊", "atk"], ["stay", "待命", "shield"]].map(function (o) {
         return '<button class="mxSubTab" type="button" data-order="' + o[0] + '" aria-pressed="' +
@@ -410,14 +421,14 @@ mxPartyHtml = function () {
       '<button class="mxBtn' + (settings.autoBattle ? " primary" : "") + '" type="button" data-auto="battle" ' +
       'title="野外普通怪自動普攻加放招，先揀任務目標、再揀最近怪；HUD 顯示狀態，冇動作自動重新搜敵，頭目／江湖人讓路，推搖桿接管">' +
       mxIcon("atk") + "戰鬥" + (settings.autoBattle ? "開" : "關") + "</button></span></div>" +
-      '<div class="mxNote" style="margin-top:calc(var(--u)*5px)">跟隨：企陣位，怪埋身先還手。攻擊：主動打你嘅目標同附近怪。待命：企定唔郁。醫者治療全隊；隊友倒下返安全區復活。</div>';
+      '<div class="mxNote" style="margin-top:calc(var(--u)*5px)">跟隨：跟實你，怪埋身先還手，陣法就緒會主動入圈。攻擊：主動打你嘅目標同附近怪。待命：企定唔郁。醫者治療全隊；隊友倒下返安全區復活。</div>';
     return html;
   }
   if (mxPartyTab === "mates") {
     html += '<div class="mxSecT" style="margin-top:0">' + mxIcon("party") +
       "隊友（出戰 " + (activeParty().length + 1) + "/3 人連你 · 後備 " + benchParty().length + " 位 · 名冊 " + m.party.length + "/" + COMPANION_DEFS.length + "）</div>" +
       '<div class="mxNote" style="margin-bottom:calc(var(--u)*6px)">出戰最多3人包括自己：兩位隊友出戰，其餘做後備；名冊可招齊' + COMPANION_DEFS.length + '位江湖人。撳「上陣／落後備」換人，後備都有半經驗唔甩級。</div>';
-    if (!m.party.length) html += '<div class="mxCard mxEmpty">未有隊友。去「招募」頁揀人，兩個人先排到陣。</div>';
+    if (!m.party.length) html += '<div class="mxCard mxEmpty">未有隊友。去「招募」頁揀人，有隊友先聚到氣放陣法技。</div>';
     else {
       ensurePartyRuntime();
       html += '<div class="mxCompGrid">' + m.party.map(function (member) {
@@ -444,8 +455,11 @@ mxPartyHtml = function () {
       mxChip("boss", m.duel.rank + " 分") + mxChip("check", m.duel.wins + " 勝 " + m.duel.losses + " 負" +
         (m.duel.streak > 1 ? " · 連勝 " + m.duel.streak : "")) +
       '<span class="mxNote" style="align-self:center">去鄭州比武場雷震或者蘭州比武教頭挑戰，三局兩勝，唔跌裝唔加惡名。</span></div>';
-    html += mxGroup("guild", "幫會", m7().guild ? escapeHtml(m7().guild.name) : "未創幫",
-      '<div class="mxLegacy">' + m7GuildPanelHtml() + "</div>", !!m7().guild, "f:guild");
+    return html;
+  }
+  if (mxPartyTab === "guild") {
+    // fx3-121：幫會獨立子分頁，唔再埋喺隊友頁底摺疊組（11 位隊友時要碌幾版先搵到）
+    html += '<div class="mxLegacy">' + m7GuildPanelHtml() + "</div>";
     return html;
   }
   // recruit grouped by role
@@ -1013,6 +1027,11 @@ function mxFixPanelLayout13() {
     }
     return;
   }
+  // fx3-131 招式新骨架（左詳情右列表）自己排好，唔好搬 DOM
+  if (tc.querySelector(":scope > .mxSkillWrap2")) {
+    tc.classList.add("mxSplitHost");
+    return;
+  }
   // 招式：熟練卡入左欄跟列表捲，右詳情全高各自捲
   var skillWrap = tc.querySelector(":scope > .mxSkillWrap");
   if (skillWrap) {
@@ -1042,19 +1061,35 @@ function mxFixPanelLayout13() {
 var mxScrollSave13 = {};
 function mxPanelScrollers13() {
   return Array.prototype.slice.call(document.querySelectorAll(
-    "#panelBody .mxScroll, #panelBody .mxBagListCol, #panelBody .mxSkillListCol"));
+    "#panelBody .mxScroll, #panelBody .mxBagListCol, #panelBody .mxSkillListCol," +
+    " #panelBody .mxSkillCardList"));
+}
+// fx3-131：捲動 key 用穩定 class token，唔好用成串 className——
+// polish 之後加嘅 class（mx29FormFill 等）會令還原搵唔返，點選即捲返頂。
+function mxScrollerKey13(el) {
+  var toks = ["mxScroll", "mxBagListCol", "mxSkillListCol", "mxSkillCardList"];
+  for (var i = 0; i < toks.length; i++)
+    if (el.classList.contains(toks[i])) return toks[i];
+  return el.className;
 }
 var mxOrigRenderPanel13 = renderPanel;
 renderPanel = function () {
   var reset = mxScrollReset;
   var save = {};
-  mxPanelScrollers13().forEach(function (el) { save[el.className] = el.scrollTop; });
+  mxPanelScrollers13().forEach(function (el) {
+    save[mxScrollerKey13(el)] = el.scrollTop;
+  });
   if (Object.keys(save).length) mxScrollSave13[mxScrollKey || panelTab] = save;
   mxOrigRenderPanel13();
   mxFixPanelLayout13();
   var restore = reset ? null : mxScrollSave13[mxScrollKey || panelTab];
   mxPanelScrollers13().forEach(function (el) {
-    el.scrollTop = restore && restore[el.className] ? restore[el.className] : 0;
+    var v = restore && restore[mxScrollerKey13(el)] ? restore[mxScrollerKey13(el)] : 0;
+    el.scrollTop = v;
+    if (v > 0) requestAnimationFrame(function () {
+      // 圖懶載入後高度先定；若仍停喺頂（俾 clamp），補還原一次
+      if (el.isConnected && el.scrollTop === 0) el.scrollTop = v;
+    });
   });
   requestAnimationFrame(updatePanelScrollHint);
 };
@@ -1358,7 +1393,7 @@ setInterval(function () {
 // char.mx16，舊存檔自動補，唔洗檔。
 var mx16HitStop = 0, mx16Shake = 0;
 var mx16ComboN = 0, mx16ComboT = 0, mx16ComboMarks = {};
-var mx16ComboCharge = 0, mx16Trail = [], mx16TrailAt = 0;
+var mx16Trail = [], mx16TrailAt = 0; // fx3-124 合擊充能移除，連擊保留
 var mx16NextWbEl = null, mx16WbWarned180 = false;
 var mx16LifeOpen = false, mx16SpotCd = {}, mx16TickAcc = 0, mx16HealAcc = 0;
 var MX16_SET_FX = {
@@ -1564,7 +1599,7 @@ mxSetCard = function (st) {
   return html.replace(/<\/div>$/, preview + "</div>");
 };
 
-// ---- 3. 戰鬥手感：命中停頓／震屏／連擊／合擊技 ----
+// ---- 3. 戰鬥手感：命中停頓／震屏／連擊（合擊已移除，陣法技見下）----
 function mx16ComboPill() {
   var el = document.getElementById("mxCombo");
   if (!el) {
@@ -1580,7 +1615,6 @@ function mx16ComboPill() {
 }
 function mx16ComboHit(m) {
   mx16ComboN++; mx16ComboT = 3;
-  mx16ComboCharge = Math.min(100, mx16ComboCharge + 2);
   var m16 = mx16();
   if (m16 && mx16ComboN > m16.stats.comboBest) m16.stats.comboBest = mx16ComboN;
   var marks = [10, 25, 50, 100];
@@ -1599,7 +1633,7 @@ function mx16ComboHit(m) {
       renderHud(); mx16CheckAch();
     }
   });
-  mx16ComboPill(); mx16ComboBtn();
+  mx16ComboPill();
 }
 var mx16OrigDamageMonster = damageMonster;
 damageMonster = function (m, raw, aoe, opts) {
@@ -1665,89 +1699,502 @@ renderTarget = function () {
     });
   }
 };
-// 合擊技：陣法企啱位充能，手動撳掣，全隊齊打（唔自動選江湖人）
-function mx16ComboBtn() {
-  var btn = document.getElementById("mxComboBtn");
-  if (!btn) {
-    btn = document.createElement("button");
-    btn.id = "mxComboBtn"; btn.type = "button"; btn.className = "hidden";
-    btn.addEventListener("click", mx16FireCombo);
-    document.body.appendChild(btn);
-  }
-  var mates = char && char.m6 ? activeParty().length : 0;
-  var ready = mx16ComboCharge >= 100;
-  var fs = (typeof formationStatus === "function") ? formationStatus() : null;
-  var show = char && !dead && zone !== "arena" && mates > 0 &&
-    (ready || mx16ComboCharge >= 40);
-  btn.classList.toggle("hidden", !show);
-  btn.classList.toggle("ready", ready);
-  btn.textContent = ready
-    ? (fs && fs.active ? "合擊技 · 三人齊心（撳掣放）" : "合擊技已滿 · 隊友企啱陣位先放得")
-    : "合擊充能 " + Math.floor(mx16ComboCharge) + "%" +
-      (fs && fs.active ? " · 陣法企啱位" : " · 隊友企啱陣位充得快啲");
+// ================= fx3-124 陣法大改第一期「陣法試點」 =================
+// 合擊移除、陣位/被動取消。新規則（用戶定案）：全隊存活隊友留喺隊長聚氣圈
+// （半徑 260）內約 8 秒儲滿 → 陣法技掣高亮 → 第一位撳掣開 3 秒同步窗口 →
+// 全隊窗口內撳齊先發動；逾時失敗、能量清零重新儲蓄，冇額外懲罰。
+// 單機 NPC 按好感 0.6–1.2 秒自動跟撳（存活＋圈內保證）；真人房房主判定，
+// 客人位置延遲寬容 +40（判定半徑 300），客人撳掣經 formtap 送意圖。
+var MX_FORM_CHARGE_T = 8, MX_FORM_WINDOW_T = 3, MX_FORM_GUEST_TOL = 40;
+var mxForm = { phase: "idle", energy: 0, fid: "snake", parts: [], leader: null,
+  inCount: 0, windowT: 0, outT: 0, reason: "", result: "", resultT: 0,
+  mode: "solo", bcastT: 0, npcDelay: {}, readyToasted: false, btnCache: "" };
+function mxFormNet() { return (typeof MX_FORM_NET !== "undefined" && MX_FORM_NET) ? MX_FORM_NET : null; }
+function mxFormState() { return mxForm; }
+function mxFormBlockedReason() {
+  if (!char) return "未入遊戲";
+  if (zone === "arena") return "演武場唔聚氣";
+  if (typeof mxSInst !== "undefined" && mxSInst) return "茶館／社交內景唔聚氣";
+  if (typeof duelState !== "undefined" && duelState) return "比武期間唔聚氣";
+  if (typeof examState !== "undefined" && examState) return "考試期間唔聚氣";
+  if (isSafeHere()) return "安全區唔聚氣，去野外先儲到";
+  return "";
 }
-function mx16FireCombo() {
-  if (mx16ComboCharge < 100) { showToast("合擊未充滿：打連擊或者企啱陣法位。"); return; }
-  var fs = formationStatus();
-  // 三人版：至少一位出戰隊友企啱陣眼就放得，兩位企啱威力再加
-  if (!fs.active || fs.inPos < 1) {
-    showToast("合擊要陣法企啱位：至少一位出戰隊友企啱陣眼。");
-    return;
+// 參與者（權威端：單機/房主自己計；客人用房主廣播鏡像）
+function mxFormParticipants() {
+  var net = mxFormNet();
+  if (net && net.roomStarted()) {
+    mxForm.mode = net.isHost() ? "host" : "guest";
+    if (!net.isHost()) return null; // 客人唔自己計
+    var parts = [{ id: "me", name: char.name, x: player.x, y: player.y,
+      atk: derived(char).atk, kind: "me", tapped: false }];
+    net.peers().forEach(function (p) {
+      if (p.away || p.dead || p.zone !== zone) return;
+      parts.push({ id: p.id, name: p.name, x: p.tx, y: p.ty,
+        atk: p.atk || 0, kind: "peer", tapped: false });
+    });
+    return parts;
   }
-  var t = target && target.hp > 0 && !target.dead ? target : null;
-  if (!t || (t.jianghu && !char.pkMode)) {
-    showToast("合擊要有鎖定目標（江湖人要開紅先打得）。");
-    return;
-  }
-  mx16ComboCharge = 0;
-  var total = derived(char).atk * (fs.inPos >= 2 ? 2.4 : 2.0); // 三人隊補償，總傷唔郁
-  var mates = activeParty().filter(function (member) {
+  mxForm.mode = "solo";
+  if (!char || !char.m6) return [];
+  ensurePartyRuntime();
+  var out = [{ id: "me", name: char.name, x: player.x, y: player.y,
+    atk: derived(char).atk, kind: "me", tapped: false }];
+  activeParty().forEach(function (member) {
     var rt = partyRuntime.members[member.id];
-    return rt && rt.hp > 0;
-  });
-  addFloater(t.x, t.y - 150, "合擊技 · 三人齊心！", "#ffd94a", 30);
-  pushChat("合擊技放出，三人齊心一擊。出戰隊友好感 +1。");
-  // 三人齊蓄力（十字記號＋各自代表色），之後逐下匯聚命中，數字／閃白／擊退同幀
-  var comboAng = Math.atan2(t.y - player.y, t.x - player.x);
-  var wtNow = currentWeaponType(char);
-  mxFxStartWindup({ tier: 3, weapon: wtNow, kind: "aoe" }, comboAng, function () {
-    if (t.dead || dead) return;
-    mxFxReleaseAt(player.x, player.y - 34, "beam", MXFX_WEAPON[wtNow].color,
-      Math.atan2(t.y - player.y, t.x - player.x), 200, t.x, t.y - 36, false, false);
-    damageMonster(t, total, false, { element: activeElement(),
-      fxColor: MXFX_WEAPON[wtNow].color, fxBig: true, knock: 30 });
-  }, { dur: 0.35, step: 0, sid: "combo" });
-  mates.forEach(function (member, mi) {
-    var rt = partyRuntime.members[member.id];
+    if (!rt || rt.hp <= 0) return;
     var def = companionDef(member.id);
-    var mateColor = def ? def.robe : "#ffd94a";
-    mxFxStartWindup({ tier: 3, weapon: def ? def.weapon : "blade", kind: "aoe" },
-      Math.atan2(t.y - rt.y, t.x - rt.x), function () {
-        mxFxDelay(0.12 * (mi + 1), function () {
-          if (t.dead || dead || rt.hp <= 0) return;
-          mxFxReleaseAt(rt.x, rt.y - 34, "beam", mateColor,
-            Math.atan2(t.y - rt.y, t.x - rt.x), 200, t.x, t.y - 36, false, false);
-          damageMonster(t, companionAtk(member) * 2.6, false,
-            { element: def ? def.element : null, fxColor: mateColor, fxBig: true,
-              fromX: rt.x, fromY: rt.y, knock: 30 });
-          for (var pi2 = 0; pi2 < (mxFxSaver() ? 3 : 7); pi2++) {
-            var pa = Math.random() * Math.PI * 2, psp = 70 + Math.random() * 140;
-            mxFxParticle({ x: t.x, y: t.y - 36, vx: Math.cos(pa) * psp,
-              vy: Math.sin(pa) * psp - 50, life: 0, max: 0.5, kind: "burst", color: mateColor });
-          }
-          if (mi === mates.length - 1) {
-            mxFxReleaseAt(t.x, t.y, "zone", "#ffd94a", 0, 150, null, null, true, false);
-            if (settings.hitStop) mx16HitStop = 0.1;
-            if (settings.screenShake) mx16Shake = 10;
-          }
-        });
-      }, { dur: 0.35, follow: rt, step: 0, color: mateColor, form: "beam", sid: "combo-mate" });
-    var c = mx16Comp(member.id);
-    c.favor = Math.min(100, c.favor + 1);
+    out.push({ id: "npc:" + member.id, name: def ? def.name : member.id,
+      x: rt.x, y: rt.y, atk: companionAtk(member), kind: "npc", tapped: false });
   });
-  if (!mates.length) { if (settings.hitStop) mx16HitStop = 0.1; }
+  return out;
+}
+function mxFormReset(why) {
+  mxForm.phase = "idle"; mxForm.energy = 0; mxForm.windowT = 0;
+  mxForm.outT = 0; mxForm.npcDelay = {}; mxForm.readyToasted = false;
+  mxForm.parts.forEach(function (p) { p.tapped = false; });
+  if (why) mxForm.reason = why;
+  mxFormBtn();
+}
+function mxFormOnFormationChanged() {
+  // 變陣唔清能量（聚氣係全隊默契），但就緒/窗口中變陣要重新儲，防臨門換技
+  if (mxForm.phase === "ready" || mxForm.phase === "window") {
+    mxFormReset("變陣要重新聚氣");
+    showToast("變陣要重新聚氣", 2600);
+  }
+  var net = mxFormNet();
+  if (net && net.roomStarted() && net.isHost()) mxFormBroadcast(true);
+  mxFormBtn();
+}
+function mxFormBroadcast(force) {
+  var net = mxFormNet();
+  if (!net || !net.roomStarted() || !net.isHost()) return;
+  net.broadcastState({
+    fid: mxForm.fid, phase: mxForm.phase, energy: Math.round(mxForm.energy),
+    windowT: Math.round(mxForm.windowT * 10) / 10, reason: mxForm.reason,
+    result: mxForm.resultT > 0 ? mxForm.result : "",
+    leader: { x: Math.round(player.x), y: Math.round(player.y) },
+    parts: mxForm.parts.map(function (p) {
+      return { id: p.id === "me" ? net.myId() : p.id, name: p.name,
+        inRing: !!p.inRing, tapped: !!p.tapped };
+    })
+  });
+}
+// 客人收到房主狀態鏡像
+function mxFormNetState(m) {
+  var net = mxFormNet();
+  if (!net || net.isHost()) return;
+  mxForm.mode = "guest";
+  mxForm.fid = m.fid || mxForm.fid;
+  mxForm.phase = m.phase || "idle";
+  mxForm.energy = Math.max(0, Math.min(100, +m.energy || 0));
+  mxForm.windowT = +m.windowT || 0;
+  mxForm.reason = m.reason || "";
+  mxForm.leader = m.leader || null;
+  mxForm.parts = (m.parts || []).map(function (p) {
+    return { id: p.id, name: p.name, inRing: !!p.inRing, tapped: !!p.tapped,
+      kind: p.id === net.myId() ? "me" : "peer" };
+  });
+  mxForm.inCount = mxForm.parts.filter(function (p) { return p.inRing; }).length;
+  if (m.result && m.result !== mxForm.result) {
+    mxForm.result = m.result; mxForm.resultT = 2.6;
+    if (m.result === "fail") {
+      showToast("陣法同步失敗：有人未撳掣，能量清零重新聚氣", 3600);
+      sfx("hurt");
+    }
+  }
+  mxFormBtn();
+}
+function mxFormNetReset(why) {
+  if (mxForm.mode === "guest" || why) mxFormReset(why || "");
+}
+function mxFormFail(why) {
+  mxForm.energy = 0; mxForm.phase = "charging"; mxForm.windowT = 0;
+  mxForm.outT = 0; mxForm.npcDelay = {}; mxForm.readyToasted = false;
+  mxForm.parts.forEach(function (p) { p.tapped = false; });
+  mxForm.result = "fail"; mxForm.resultT = 2.6;
+  addFloater(player.x, player.y - 130, "陣法同步失敗", "#ff8a7a", 26);
+  showToast("陣法同步失敗：" + (why || "有人未喺 3 秒內撳掣") + "，能量清零重新聚氣", 3800);
+  pushChat("[陣法] 同步撳掣失敗，能量清零，要重新聚氣。");
+  sfx("hurt");
+  mxFormBroadcast(true);
+  mxFormBtn();
+}
+function mxFormTap(id) {
+  // 權威端（單機/房主）處理一吓撳掣；id = "me" / "npc:xx" / 客人 id
+  if (mxForm.phase !== "ready" && mxForm.phase !== "window") return false;
+  var part = null;
+  mxForm.parts.forEach(function (p) { if (p.id === id) part = p; });
+  if (!part || part.tapped) return false;
+  if (!part.inRing) {
+    if (id === "me") showToast("要入返聚氣圈先撳得陣法技", 2600);
+    return false;
+  }
+  part.tapped = true;
+  sfx("click");
+  if (mxForm.phase === "ready") {
+    mxForm.phase = "window";
+    mxForm.windowT = MX_FORM_WINDOW_T;
+    // 單機 NPC 自動跟撳：好感越高越快 0.6–1.2 秒（用戶定案，唔玩隨機失敗）
+    mxForm.npcDelay = {};
+    mxForm.parts.forEach(function (p) {
+      if (p.kind !== "npc") return;
+      var favor = mx16Comp(p.id.slice(4)).favor;
+      mxForm.npcDelay[p.id] = 1.2 - (favor / 100) * 0.6;
+    });
+    var waiting = mxForm.parts.filter(function (p) { return !p.tapped; })
+      .map(function (p) { return p.name; }).join("、");
+    showToast(formationDef(mxForm.fid).name + "：等" + waiting + "喺 3 秒內撳掣！", 3200);
+  }
+  mxFormBroadcast(true);
+  mxFormBtn();
+  if (mxForm.parts.length >= 2 && mxForm.parts.every(function (p) { return p.tapped; }))
+    mxFormFire();
+  return true;
+}
+function mxFormPlayerTap() {
+  if (dead || !char) return;
+  var net = mxFormNet();
+  if (mxForm.phase !== "ready" && mxForm.phase !== "window") {
+    var miss = mxForm.parts.filter(function (p) { return !p.inRing; })
+      .map(function (p) { return p.name; });
+    showToast(mxForm.reason || (miss.length
+      ? "等" + miss.join("、") + "入返聚氣圈先儲到氣（而家 " +
+        Math.floor(mxForm.energy) + "%）"
+      : "陣法聚氣中 " + Math.floor(mxForm.energy) +
+        "%：全隊留喺圈內儲滿先撳得"), 2800);
+    return;
+  }
+  if (net && net.roomStarted() && !net.isHost()) { net.sendTap(); return; }
+  mxFormTap("me");
+}
+function mxFormTick(dt) {
+  if (!char) return;
+  if (mxForm.resultT > 0) mxForm.resultT -= dt;
+  var net = mxFormNet();
+  if (net && net.roomStarted() && !net.isHost()) {
+    // 客人：鏡像倒數本地行，狀態以房主廣播為準
+    if (mxForm.phase === "window") mxForm.windowT = Math.max(0, mxForm.windowT - dt);
+    mxFormBtn();
+    return;
+  }
+  mxForm.fid = (char.m6 && char.m6.formation) || "snake";
+  var prevTapped = {};
+  mxForm.parts.forEach(function (p) { if (p.tapped) prevTapped[p.id] = true; });
+  var parts = mxFormParticipants() || [];
+  parts.forEach(function (p) { p.tapped = !!prevTapped[p.id]; });
+  mxForm.parts = parts;
+  mxForm.leader = { x: player.x, y: player.y };
+  var radius = (typeof MX_FORM_RADIUS !== "undefined" ? MX_FORM_RADIUS : 260);
+  parts.forEach(function (p) {
+    var tol = p.kind === "peer" ? MX_FORM_GUEST_TOL : 0;
+    p.inRing = Math.hypot(p.x - player.x, p.y - player.y) <= radius + tol;
+  });
+  mxForm.inCount = parts.filter(function (p) { return p.inRing; }).length;
+  var blocked = dead ? "倒下咗，陣法散咗" : mxFormBlockedReason();
+  if (parts.length < 2) {
+    if (mxForm.phase === "window") { mxFormFail("隊友離開咗"); return; }
+    mxForm.phase = "blocked";
+    mxForm.reason = mxForm.mode === "host"
+      ? "等真人隊友入隊同區先聚到氣" : "單人唔聚氣：帶出戰隊友（或組真人隊）先放得陣法技";
+    mxForm.energy = 0; mxForm.readyToasted = false;
+    parts.forEach(function (p) { p.tapped = false; });
+  } else if (blocked) {
+    if (mxForm.phase === "window") { mxFormFail(blocked); return; }
+    mxForm.phase = "blocked"; mxForm.reason = blocked;
+    mxForm.outT += dt;
+    if (mxForm.outT > 2) mxForm.energy = Math.max(0, mxForm.energy - 10 * dt);
+    if (mxForm.energy < 100) mxForm.readyToasted = false;
+    parts.forEach(function (p) { p.tapped = false; });
+  } else if (mxForm.phase === "window") {
+    mxForm.reason = "";
+    mxForm.windowT -= dt;
+    // NPC 跟撳倒數（圈外等入圈先撳，companionTick 會主動靠攏）
+    Object.keys(mxForm.npcDelay).forEach(function (id) {
+      mxForm.npcDelay[id] -= dt;
+      if (mxForm.npcDelay[id] <= 0) {
+        var p = parts.filter(function (q) { return q.id === id; })[0];
+        if (p && !p.tapped && p.inRing) { delete mxForm.npcDelay[id]; mxFormTap(id); }
+        else if (!p) delete mxForm.npcDelay[id];
+      }
+    });
+    if (mxForm.phase !== "window") return; // 已發動
+    if (mxForm.windowT <= 0) {
+      var missing = parts.filter(function (p) { return !p.tapped; })
+        .map(function (p) { return p.name; }).join("、");
+      mxFormFail(missing + "未撳掣");
+      return;
+    }
+  } else {
+    mxForm.reason = "";
+    var allIn = mxForm.inCount >= parts.length;
+    if (allIn) {
+      mxForm.outT = 0;
+      if (mxForm.energy < 100)
+        mxForm.energy = Math.min(100, mxForm.energy + 100 / MX_FORM_CHARGE_T * dt);
+    } else {
+      mxForm.outT += dt;
+      if (mxForm.outT > 2) mxForm.energy = Math.max(0, mxForm.energy - 10 * dt);
+    }
+    if (mxForm.energy >= 100) {
+      mxForm.phase = "ready";
+      if (!mxForm.readyToasted) {
+        mxForm.readyToasted = true;
+        var def = formationDef(mxForm.fid);
+        addFloater(player.x, player.y - 140, def.name + "就緒！全隊撳掣", "#8fe388", 26);
+        showToast(def.name + "聚氣完成：全隊一齊撳陣法技掣（第一下開 3 秒窗口）", 3600);
+        sfx("quest");
+        mxFormBroadcast(true);
+      }
+    } else {
+      mxForm.phase = "charging";
+      mxForm.readyToasted = false;
+      parts.forEach(function (p) { p.tapped = false; });
+    }
+  }
+  if (mxForm.mode === "host") {
+    mxForm.bcastT -= dt;
+    if (mxForm.bcastT <= 0) { mxForm.bcastT = 0.25; mxFormBroadcast(false); }
+  }
+  mxFormBtn();
+}
+// ---- 陣技發動（權威端計傷害；客人收 formfire 只套 buff/特效）----
+function mxFormFire() {
+  var fid = mxForm.fid, def = formationDef(fid);
+  var t = target && !target.dead && target.hp > 0 ? target : null;
+  var fv = facingVec();
+  var angle = t ? Math.atan2(t.y - player.y, t.x - player.x) : Math.atan2(fv[1], fv[0]);
+  mxForm.energy = 0; mxForm.phase = "charging"; mxForm.windowT = 0;
+  mxForm.outT = 0; mxForm.npcDelay = {}; mxForm.readyToasted = false;
+  mxForm.parts.forEach(function (p) { p.tapped = false; });
+  mxForm.result = "success"; mxForm.resultT = 2.6;
+  addFloater(player.x, player.y - 150, def.name + "！", def.color || "#ffd94a", 30);
+  pushChat("[陣法] " + def.name + "發動：" + def.desc + "。");
   sfx("skill");
-  persist(); mx16ComboBtn();
+  if (settings.screenShake) mx16Shake = Math.max(mx16Shake, 6);
+  // 單機：成功發動出戰隊友好感 +1（取代舊合擊好感來源）
+  if (mxForm.mode === "solo") {
+    activeParty().forEach(function (member) {
+      var rt = partyRuntime.members[member.id];
+      if (!rt || rt.hp <= 0) return;
+      var c = mx16Comp(member.id);
+      c.favor = Math.min(100, c.favor + 1);
+    });
+    pushChat("[陣法] 全隊默契加深，出戰隊友好感 +1。");
+  }
+  var net = mxFormNet();
+  if (net && net.roomStarted() && net.isHost())
+    net.broadcastFire({ fid: fid, x: Math.round(player.x), y: Math.round(player.y),
+      angle: Math.round(angle * 100) / 100 });
+  mxFormApplySkill(fid, angle, false);
+  mxFormBroadcast(true);
+  persist(); mxFormBtn(); renderHud();
+}
+function mxFormNetFire(m) {
+  // 客人：套自己 buff/特效，傷害由房主判定廣播（唔另開收益路徑）
+  var def = formationDef(m.fid);
+  mxForm.energy = 0; mxForm.phase = "charging"; mxForm.windowT = 0;
+  mxForm.parts.forEach(function (p) { p.tapped = false; });
+  mxForm.result = "success"; mxForm.resultT = 2.6;
+  addFloater(player.x, player.y - 150, def.name + "！", def.color || "#ffd94a", 30);
+  pushChat("[陣法] " + def.name + "發動：" + def.desc + "。");
+  sfx("skill");
+  mxFormApplySkill(m.fid, +m.angle || 0, true, m);
+  mxFormBtn(); renderHud();
+}
+function mxFormPartyPower() {
+  var power = derived(char).atk;
+  mxForm.parts.forEach(function (p) {
+    if (p.kind !== "me") power += (p.atk || 0) * 0.8;
+  });
+  return power;
+}
+function mxFormTargets() {
+  // 江湖人永不自動選：只有開紅＋手動鎖定嗰位先入陣技範圍
+  return monsters.filter(function (m) {
+    if (!m || m.dead) return false;
+    if (m.duelist || m.arena || m.spar) return false;
+    if (m.hero || m.type === "jianghu" || m.type === "hero")
+      return !!(char.pkMode && target === m);
+    return true;
+  });
+}
+function mxFormApplySkill(fid, angle, remote, fireMsg) {
+  var def = formationDef(fid), color = def.color || "#ffd94a";
+  var d = derived(char);
+  var lx = remote && fireMsg ? fireMsg.x : player.x;
+  var ly = remote && fireMsg ? fireMsg.y : player.y;
+  // 全隊視覺：每位參與者身邊一圈陣光（客人用自己位置＋房主位置）
+  mxFxReleaseAt(player.x, player.y - 34, "zone", color, angle, 150, null, null, true, false);
+  if (remote) mxFxReleaseAt(lx, ly - 34, "zone", color, angle, 220, null, null, true, false);
+  if (!remote) mxForm.parts.forEach(function (p) {
+    if (p.kind !== "me")
+      mxFxReleaseAt(p.x, p.y - 34, "shield", color, 0, 72, null, null, false, false);
+  });
+  var power = mxFormPartyPower();
+  if (fid === "four") {
+    buffs.formFour = 5;
+    char.shield = Math.max(char.shield, derived(char).maxSh * 0.6);
+    addFloater(player.x, player.y - 112, "四象護體 · 減傷25% 5秒", color, 21);
+    mxFormNpcBuff(function (rt) { rt.formGuard = 0.75; rt.formGuardT = 5; });
+  } else if (fid === "dizai") {
+    buffs.formDizai = 4;
+    char.shield = Math.max(char.shield, derived(char).maxSh * 0.6);
+    addFloater(player.x, player.y - 112, "地載霸體 · 減傷40% 4秒", color, 21);
+    mxFormNpcBuff(function (rt) { rt.formGuard = 0.6; rt.formGuardT = 4; });
+  } else if (fid === "bagua") {
+    var mpGain = Math.round(d.maxMp * 0.3);
+    char.mp = Math.min(d.maxMp, char.mp + mpGain);
+    if (typeof skillCd !== "undefined")
+      Object.keys(skillCd).forEach(function (k) { if (skillCd[k] > 0) skillCd[k] *= 0.7; });
+    addFloater(player.x, player.y - 112, "八卦回氣 · 內力+" + mpGain + " 冷卻減30%", color, 21);
+    if (typeof renderSkills === "function") renderSkills();
+  } else if (fid === "yan") {
+    buffs.formYan = 5;
+    addFloater(player.x, player.y - 112, "雁行疾風 · 移速攻速提升 5秒", color, 21);
+    mxFormNpcBuff(function (rt) { rt.formYanT = 5; });
+  } else if (fid === "fenghou") {
+    buffs.formFenghou = 5;
+    if (typeof partyRuntime !== "undefined") partyRuntime.slowT = 0; // fx3-126 清緩速脫困
+    mxFormNpcBuff(function (rt) { rt.formFenghouT = 5; });
+    addFloater(player.x, player.y - 112, "風后聚攏 · 閃避+35% 移速+25% 5秒", color, 21);
+    if (remote) {
+      // 客人瞬移去房主身邊（跟 goToHost 錯位邏輯一致，唔疊位）
+      var net = mxFormNet();
+      if (net && net.gatherTo) net.gatherTo(lx, ly);
+    } else {
+      // 單機 NPC / 房主自己：NPC 瞬移聚攏身邊
+      activeParty().forEach(function (member, i) {
+        var rt = partyRuntime.members[member.id];
+        if (!rt || rt.hp <= 0) return;
+        mxFxReleaseAt(rt.x, rt.y - 34, "zone", color, 0, 70, null, null, false, false);
+        rt.x = player.x + (i ? 64 : -64); rt.y = player.y + 36;
+        if (typeof lzPullOutOfRiver === "function") lzPullOutOfRiver(rt);
+      });
+    }
+  } else if (!remote && fid === "snake") {
+    // 一線突進：沿方向 420 長、90 闊穿透；玩家同 NPC 一齊踏前
+    mxFxReleaseAt(player.x, player.y - 34, "beam", color, angle, 420,
+      player.x + Math.cos(angle) * 420, player.y + Math.sin(angle) * 420 - 34, true, false);
+    var rawS = power * 1.5;
+    mxFormTargets().forEach(function (m) {
+      var dx = m.x - player.x, dy = m.y - player.y;
+      var along = dx * Math.cos(angle) + dy * Math.sin(angle);
+      var side = Math.abs(-dx * Math.sin(angle) + dy * Math.cos(angle));
+      if (along > -30 && along < 450 && side < 95)
+        damageMonster(m, rawS, false, { element: activeElement(), fxColor: color,
+          fxBig: true, knock: 36, fromX: player.x, fromY: player.y });
+    });
+    moveWithSlide(player, Math.cos(angle) * 170, Math.sin(angle) * 170, 12, zone);
+    activeParty().forEach(function (member) {
+      var rt = partyRuntime.members[member.id];
+      if (rt && rt.hp > 0) moveWithSlide(rt, Math.cos(angle) * 150, Math.sin(angle) * 150, 12, zone);
+    });
+  } else if (!remote && fid === "tiangang") {
+    mxFxReleaseAt(player.x, player.y, "zone", color, angle, 300, null, null, true, false);
+    var rawT = power * 2.2;
+    mxFormTargets().forEach(function (m) {
+      if (Math.hypot(m.x - player.x, m.y - player.y) <= 300)
+        damageMonster(m, rawT, false, { element: activeElement(), fxColor: color,
+          fxBig: true, knock: 44, fromX: player.x, fromY: player.y });
+    });
+    if (settings.hitStop) mx16HitStop = Math.max(mx16HitStop, 0.08);
+  } else if (!remote && fid === "huolin") {
+    mxFxReleaseAt(player.x, player.y, "zone", color, angle, 280, null, null, true, false);
+    var rawH = power * 1.5;
+    mxFormTargets().forEach(function (m) {
+      if (Math.hypot(m.x - player.x, m.y - player.y) <= 280)
+        damageMonster(m, rawH, false, { element: "fire", fxColor: color,
+          fxBig: true, knock: 24, dot: "burn", fromX: player.x, fromY: player.y });
+    });
+  } else if (remote && (fid === "snake" || fid === "tiangang" || fid === "huolin")) {
+    // 客人睇到陣技特效（傷害數字跟房主 hit 廣播）
+    if (fid === "snake")
+      mxFxReleaseAt(lx, ly - 34, "beam", color, angle, 420,
+        lx + Math.cos(angle) * 420, ly + Math.sin(angle) * 420 - 34, true, false);
+    else
+      mxFxReleaseAt(lx, ly, "zone", color, angle, fid === "tiangang" ? 300 : 280,
+        null, null, true, false);
+    if (fid === "snake") moveWithSlide(player, Math.cos(angle) * 170, Math.sin(angle) * 170, 12, zone);
+  }
+  hudCache = ""; renderHud();
+}
+function mxFormNpcBuff(fn) {
+  if (mxForm.mode !== "solo") return;
+  activeParty().forEach(function (member) {
+    var rt = partyRuntime.members[member.id];
+    if (rt && rt.hp > 0) fn(rt, member);
+  });
+}
+// ---- 陣法技掣（fx3-125：右下技能簇圓形掣，單字「陣」＋下方陣名，
+// 同正常技能同一設計；圓形技能圖示美術之後加入，.mxFormGlyph 預留換圖位。
+// 入 HUD 版面編輯器「陣法技」項可拖/吸附）----
+function mxFormBtn() {
+  var btn = document.getElementById("mxFormSkillBtn");
+  if (!btn) {
+    if (!document.body) return;
+    btn = document.createElement("button");
+    btn.id = "mxFormSkillBtn"; btn.type = "button";
+    btn.className = "skillBtn hidden";
+    btn.setAttribute("aria-label", "陣法技");
+    btn.style.setProperty("--dx", "132");
+    btn.style.setProperty("--dy", "212");
+    btn.style.setProperty("--btn", "58");
+    btn.addEventListener("click", mxFormPlayerTap);
+    var cluster = document.getElementById("cluster");
+    (cluster || document.body).appendChild(btn);
+  }
+  var st = mxForm;
+  var show = !!(char && !dead);
+  var def = formationDef(st.fid);
+  var cls = "", badge = "", pct = 0, dots = "";
+  if (show) {
+    pct = Math.max(0, Math.min(100, st.energy || 0));
+    if (st.parts.length >= 2 && (st.phase === "ready" || st.phase === "window" ||
+        st.phase === "charging")) {
+      dots = st.parts.map(function (p) {
+        var me = p.kind === "me";
+        return '<i class="' + (p.tapped ? "on" : p.inRing ? "in" : "out") +
+          (me ? " me" : "") + '" title="' + escapeHtml(p.name) + '"></i>';
+      }).join("");
+    }
+    if (st.phase === "ready" && st.parts.length >= 2) {
+      cls = "ready"; badge = "滿"; pct = 100;
+    } else if (st.phase === "window" && st.parts.length >= 2) {
+      var meTapped = st.parts.some(function (p) { return p.kind === "me" && p.tapped; });
+      cls = "ready window" + (meTapped ? " tapped" : "");
+      badge = Math.max(0, st.windowT).toFixed(1);
+      pct = Math.max(0, Math.min(100, st.windowT / MX_FORM_WINDOW_T * 100));
+    } else if (st.parts.length < 2 || st.phase === "blocked") {
+      cls = "blocked"; badge = ""; pct = Math.min(pct, 99);
+    } else {
+      var missing = st.parts.filter(function (p) { return !p.inRing; });
+      cls = missing.length ? "waiting" : "charging";
+      badge = Math.floor(pct) + "%";
+    }
+    if (st.resultT > 0 && st.result === "fail" && st.phase !== "window" &&
+        st.phase !== "ready") {
+      cls = "failed"; badge = "敗";
+    }
+    if (st.resultT > 0 && st.result === "success") { cls = "fired"; badge = "發"; }
+  }
+  // fx3-131：圖示佔滿圓掣，唔顯示陣名（aria-label 講明）；聚氣環/%/點照舊
+  var html = '<span class="mxFormRing" aria-hidden="true"></span>' +
+    '<span class="main mxFormGlyph">' +
+    (typeof mxIconImg === "function" ? mxIconImg("formation", def.id, "small", "mxBtnArt", "陣") : "陣") +
+    "</span>" +
+    (badge ? '<span class="mxFormBadge">' + badge + "</span>" : "") +
+    (dots ? '<span class="mxFormDots">' + dots + "</span>" : "");
+  var key = show + "|" + cls + "|" + html + "|" + Math.round(pct) + "|" +
+    (def.ringColor || "");
+  if (key === st.btnCache) return;
+  st.btnCache = key;
+  btn.className = "skillBtn" + (show ? "" : " hidden") + (cls ? " " + cls : "");
+  if (show) btn.setAttribute("aria-label", "陣法技 " + def.name +
+    (badge ? "（" + badge + "）" : ""));
+  btn.style.setProperty("--formPct", pct);
+  btn.style.setProperty("--formCol", def.ringColor || "#e8b93d");
+  if (show) btn.innerHTML = html;
 }
 // ---- 5. 隊友深化：好感／被動／裝備配置 ----
 var mx16OrigCompanionAtk = companionAtk;
@@ -2121,8 +2568,8 @@ openGuildDialogue = function () {
     [
       { label: "領幫會每日獎勵", disabled: guild.taskCount < 10 || guild.taskClaimed,
         fn: function () { claimGuildTask(); openGuildDialogue(); } },
-      { label: "去隊伍頁：日常鏈／商店／旗幟", fn: function () {
-          closeDialogue(); setPanel(true, "party"); } },
+      { label: "去隊伍頁「幫會」：日常鏈／商店／旗幟", fn: function () {
+          closeDialogue(); mxPartyTab = "guild"; setPanel(true, "party"); } },
       { label: "捐獻 5000 文（幫會經驗 +60、貢獻 +25）", disabled: char.silver < 5000,
         fn: function () {
           char.silver -= 5000; guild.exp += 60; guild.contrib += 25;
@@ -2638,6 +3085,7 @@ travelTo = function (z, x, y, reason) {
 };
 // ---- 每幀 tick：塔頭目機制／連擊衰減／預告／探索／生活掣 ----
 function mx16Tick(dt) {
+  mxFormTick(dt); // fx3-124 陣法聚氣狀態機（死亡都要行，唔好卡窗口）
   if (!char || dead) return;
   // 連擊衰減
   if (mx16ComboN > 0) {
@@ -2646,12 +3094,6 @@ function mx16Tick(dt) {
       mx16ComboN = 0; mx16ComboMarks = {};
       mx16ComboPill();
     }
-  }
-  // 合擊充能：陣法企啱位（三人版一位企啱都充，兩位充得更快）
-  if (zone !== "arena" && char.m6 && activeParty().length && mx16ComboCharge < 100) {
-    var fs = formationStatus();
-    if (fs.active && fs.inPos >= 1)
-      mx16ComboCharge = Math.min(100, mx16ComboCharge + dt * (fs.inPos >= 2 ? 2.6 : 1.8));
   }
   // 醫者好感 80 被動：定期回血
   mx16HealAcc += dt;
@@ -2742,13 +3184,13 @@ function mx16Tick(dt) {
         ELEMENTS[mx16CounterEl(mx16NextWbEl)].name, 4600);
     }
   }
-  // 節流檢查：探索打卡 + 生活掣 + 合擊掣
+  // 節流檢查：探索打卡 + 生活掣 + 陣法技掣
   mx16TickAcc += dt;
   if (mx16TickAcc >= 0.35) {
     mx16TickAcc = 0;
     mx16CheckExplore();
     mx16LifeBtn();
-    mx16ComboBtn();
+    mxFormBtn();
     mx16CheckAch();
     monsters.forEach(function (m) { if (!m.dead) m.mx16Counted = false; });
   }
@@ -2809,7 +3251,7 @@ function mx16EnsureSettingsRows() {
       "<tr><td>江湖 BOSS</td><td>3 分鐘同 1 分鐘預告講明弱點五行；護盾要用弱點屬性破；貢獻甲乙丙丁四級額外獎。</td></tr>" +
       "<tr><td>幫會</td><td>日常鏈三步（巡山／工坊／生活）全清有獎勵箱；貢獻兌換商店；旗幟升級有折扣同獎勵加成。</td></tr>" +
       "<tr><td>每日鏈</td><td>打造／打怪／懸賞／生活四項做齊，任務頁「每日」領獎勵箱。</td></tr>" +
-      "<tr><td>戰鬥手感</td><td>放招有前搖（一階 0.15 秒／二階 0.25 秒／大招 0.35 秒，再乘武器倍率：暗器×0.7、拳×0.75、劍×0.85、槍×1.05、弓×1.15、刀×1.3）蓄力踏前，傷害喺特效命中一刻先判定，目標走開會落空；普攻即時出招唔使前搖，間隔跟武器（拳 0.70／暗器 0.80／劍 0.85／槍 0.98／刀 1.02／弓 1.05 秒），距離同傷害倍率亦逐武器唔同，弧線邊即係判定範圍；六武器技能形狀各異（劍氣／劍陣圈／穿身、旋風圓斬／重弧／三段旋、槍芒／橫掃／衝刺貫穿、掌風圈／連擊、三連箭／箭雨兩段／貫穿箭、五鏢／扇形散射／十二鏢），判定跟形狀走；招式層數每層傷害 +3.5%（滿 10 層 +35%），光環隨層數漸亮漸大；真技傷害再 +45%，金紅雙環、全屏閃光、衝擊波、大字同大震屏；敵人普攻約 1.45–2.3 秒一下（普通怪最慢、頭目江湖人略快），隊友同步放慢；怪發現你嘅範圍（索敵）同活動範圍唔同：被打／索敵後拖幾遠都照追，只有你持續拉開到索敵範圍以外一段距離（或者入安全區）先脫戰歸位，而且唔會滿血歸位——普通怪唔自動回血，殘血保留，轉地圖先重置；Boss／江湖人脫戰後先非常緩慢回血。自動打怪會跟節奏放招（群攻等怪聚埋、護盾回復低先放、位移招唔亂用）、自動行出大招預警圈、低血食藥，冇藥又危險會停低提示。普攻三連弧光加輕後仰。Boss／江湖人／頭目大招先出紅色鋸齒預警（圈／扇形／直線，0.6–1 秒）先落傷害，輪廓即係判定範圍，行開就閃到；友方招式用十字記號，敵方用鋸齒邊。隊友招式跟衫色前搖，合擊三人齊蓄力匯聚。命中停頓、震屏可開關，畫質揀「省」減粒子；連擊 10／25／50／100 有獎；陣法合擊技手動撳掣放。</td></tr>" +
+      "<tr><td>戰鬥手感</td><td>放招有前搖（一階 0.15 秒／二階 0.25 秒／大招 0.35 秒，再乘武器倍率：暗器×0.7、拳×0.75、劍×0.85、槍×1.05、弓×1.15、刀×1.3）蓄力踏前，傷害喺特效命中一刻先判定，目標走開會落空；普攻即時出招唔使前搖，間隔跟武器（拳 0.70／暗器 0.80／劍 0.85／槍 0.98／刀 1.02／弓 1.05 秒），距離同傷害倍率亦逐武器唔同，弧線邊即係判定範圍；六武器技能形狀各異（劍氣／劍陣圈／穿身、旋風圓斬／重弧／三段旋、槍芒／橫掃／衝刺貫穿、掌風圈／連擊、三連箭／箭雨兩段／貫穿箭、五鏢／扇形散射／十二鏢），判定跟形狀走；招式層數每層傷害 +3.5%（滿 10 層 +35%），光環隨層數漸亮漸大；真技傷害再 +45%，金紅雙環、全屏閃光、衝擊波、大字同大震屏；敵人普攻約 1.45–2.3 秒一下（普通怪最慢、頭目江湖人略快），隊友同步放慢；怪發現你嘅範圍（索敵）同活動範圍唔同：被打／索敵後拖幾遠都照追，只有你持續拉開到索敵範圍以外一段距離（或者入安全區）先脫戰歸位，而且唔會滿血歸位——普通怪唔自動回血，殘血保留，轉地圖先重置；Boss／江湖人脫戰後先非常緩慢回血。自動打怪會跟節奏放招（群攻等怪聚埋、護盾回復低先放、位移招唔亂用）、自動行出大招預警圈、低血食藥，冇藥又危險會停低提示。普攻三連弧光加輕後仰。Boss／江湖人／頭目大招先出紅色鋸齒預警（圈／扇形／直線，0.6–1 秒）先落傷害，輪廓即係判定範圍，行開就閃到；友方招式用十字記號，敵方用鋸齒邊。隊友招式跟衫色前搖。命中停頓、震屏可開關，畫質揀「省」減粒子；連擊 10／25／50／100 有獎；陣法唔再企位：全隊留喺隊長聚氣圈（半徑 260）內約 8 秒儲滿，陣法技掣高亮，第一位撳掣開 3 秒窗口，全隊撳齊先發動，逾時失敗清零重儲。</td></tr>" +
       "<tr><td>江湖生活</td><td>成就稱號（角色頁「江湖志」裝備，顯示名牌下）；每圖 3 地標打卡；河邊釣魚、藥圃採藥時機條。</td></tr>" +
       "<tr><td>隊友</td><td>好感（戰鬥／贈禮）、30／80 被動、裝備配置攻守速三向升級。</td></tr>" +
       "</table>";
@@ -2910,12 +3352,7 @@ startGame = function () {
     mx16CheckAch();
     mx16AchSilent = false;
     mx16EnsureSettingsRows();
-    setTimeout(function () {
-      if (!char) return;
-      pushChat("[江湖] 新一輪深化：套裝紋樣特效、試煉塔頭目機制、江湖 BOSS 弱點預告、" +
-        "幫會日常鏈商店旗幟、每日獎勵箱、連擊合擊、成就稱號、探索打卡、釣魚採藥、隊友好感。" +
-        "詳情睇設定頁「本輪深化」。");
-    }, 1200);
+    // fx3-118：更新公告唔入聊天，詳情喺設定頁「本輪深化」／更新詳情睇
   }
   return out;
 };
@@ -2925,7 +3362,7 @@ window.__mx16 = {
     return {
       mx16: char ? char.mx16 : null,
       setFx: mx16WornSetFx(),
-      combo: mx16ComboN, charge: mx16ComboCharge,
+      combo: mx16ComboN, formEnergy: mxForm.energy, formPhase: mxForm.phase,
       daily: char ? mx16DailySteps() : null,
       exploreTotal: char ? mx16ExploreCount() : 0,
       title: char ? mx16EquippedTitle() : null,
@@ -3480,7 +3917,7 @@ function mxEmoAnimHtml(id, exprIdx) {
   return '<span class="mxAnimWrap mxAnimStage" data-mxanimwrap="' + id + '">' +
     mxExprHtml(id, exprIdx, "mxAnimUnder") +
     '<video class="mxAnimVid" data-mxanim="' + id + '" data-src="assets/anim-emo/' +
-    id + "-" + emo + '.mp4?v=2026.12.17-fx3-113" muted loop playsinline autoplay ' +
+    id + "-" + emo + '.mp4?v=2026.12.17-fx3-123" muted loop playsinline autoplay ' +
     'preload="none" aria-hidden="true" tabindex="-1"></video></span>';
 }
 var mxAnimIO = null;
@@ -4254,12 +4691,7 @@ var mx17OrigStartGame = startGame;
 startGame = function () {
   var out = mx17OrigStartGame.apply(null, arguments);
   mx17EnsureChar();
-  setTimeout(function () {
-    if (!char) return;
-    pushChat("[江湖] 新一輪：物品詳情改一粒「來源」掣，撳開彈窗睇獲取途徑，唔再佔版面裁底；" +
-      "隊伍改三人隊（你加兩位出戰隊友，其餘自動轉後備唔刪，去隊伍頁換人），八個陣法全部三人版、" +
-      "加成同隊友攻血加強補償，合擊技一位隊友企啱陣位就放得。");
-  }, 1600);
+  // fx3-118：更新公告唔入聊天，只喺更新詳情／設定頁出現
   return out;
 };
 window.__mx17 = {
@@ -4399,7 +4831,7 @@ function mxGuideBlockHtml(title, rows, note, compact) {
 }
 // batch3b-6：詳情只顯示一粒「來源」掣，撳先彈窗睇清單，唔佔版面唔裁底
 var mxSrcRegistry = {}, mxSrcSeq = 0;
-function mxSrcButton(title, html) {
+function mxSrcButton(title, html, linkText) {
   if (!html) return "";
   var id = "s" + (++mxSrcSeq);
   mxSrcRegistry[id] = { title: title || "來源", html: html };
@@ -4407,12 +4839,17 @@ function mxSrcButton(title, html) {
   if (keys.length > 240) keys.slice(0, keys.length - 240).forEach(function (k) {
     delete mxSrcRegistry[k];
   });
+  // fx3-135：linkText 有值就出細金字連結（同「技能格點分頁／
+  // 點學新招？」同風格），唔再係紅框 pill；撳開照舊彈指導窗
+  if (linkText)
+    return '<button class="mxSrcBtn mxSrcLink" type="button" data-mxsrc="' + id + '">' +
+      escapeHtml(linkText) + "</button>";
   return '<button class="mxSrcBtn" type="button" data-mxsrc="' + id + '">' + mxIcon("eye") +
     '<span class="mxSrcName">來源 · ' + escapeHtml(title || "獲取途徑") + "</span>" +
     '<span class="mxSrcHint">撳開睇 ›</span></button>';
 }
-function mxGuideBlock(title, rows, note, compact) {
-  return mxSrcButton(title, mxGuideBlockHtml(title, rows, note, compact));
+function mxGuideBlock(title, rows, note, compact, linkText) {
+  return mxSrcButton(title, mxGuideBlockHtml(title, rows, note, compact), linkText);
 }
 function mxSrcModalEl() {
   var el = document.getElementById("mxSrcModal");
@@ -4554,7 +4991,7 @@ function mxGuideMatRows(id) {
         "開寶箱有機會出金瘡藥；每日任務鏈獎勵箱送金瘡藥 ×2。", { kind: "tab", tab: "quest", sub: "daily" }));
       if (typeof MX16_GUILD_SHOP !== "undefined")
         rows.push(mxGuideRow("flag", "#8c2b21", "幫會商店", "幫會貢獻換金瘡藥 ×5，要先創幫（Lv.30）。",
-          { kind: "tab", tab: "party" }));
+          { kind: "tab", tab: "party", sub: "guild" }));
     }
     return rows;
   }
@@ -4576,7 +5013,7 @@ function mxGuideMatRows(id) {
       if (it.mat !== id) return;
       rows.push(mxGuideRow("flag", "#8c2b21", "幫會商店",
         "幫會貢獻 " + it.cost + " 換「" + it.name + "」，要先創幫（Lv.30 + 10000 文）。",
-        { kind: "tab", tab: "party" }));
+        { kind: "tab", tab: "party", sub: "guild" }));
     });
   }
   // 打怪跌石（maybeDropMats 規則）
@@ -4725,9 +5162,9 @@ function mxGuideSkillRows(def) {
     rows.push(mxGuideRow("lock", "#5a4630", "暫無固定來源", "活動／限定／待開放。", null));
   return rows;
 }
-function mxGuideSkillBlock(def, compact) {
+function mxGuideSkillBlock(def, compact, linkText) {
   return mxGuideBlock("點學 · 《" + def.name + "》", mxGuideSkillRows(def),
-    mxGuideSkillNext(def) + "。", compact);
+    mxGuideSkillNext(def) + "。", compact, linkText);
 }
 
 // ---- 任務：接任務指導 ----
@@ -4789,7 +5226,7 @@ function mxGuideDailyRows() {
       "全清領獎勵箱：銀兩、技能點、二級強化石 ×2、洗玉 ×1、金瘡藥 ×2。", null),
     mxGuideRow("flag", "#8c2b21", "幫會每日／日常鏈",
       "Lv.30 + 10000 文創幫之後：每日打怪領獎，日常鏈巡山／工坊／生活三步，全清另有獎勵箱同貢獻換石。",
-      { kind: "tab", tab: "party" }),
+      { kind: "tab", tab: "party", sub: "guild" }),
     mxGuideRow("tower", "#4a4a5a", "試煉塔／江湖 BOSS",
       "開封塔老入塔（入塔費 800 文、每日首次免費），每層獎銀兩技能點，每日首清同每週 10 層另有強化石。" +
       "江湖 BOSS 野外定時現身，貢獻評級另有獎。",
@@ -4858,6 +5295,7 @@ function mxGuideOpenTab(tab, sub) {
   if (craftOpen) closeCraft();
   if (tab === "quest" && sub) mxQuestTab = sub;
   if (tab === "skills" && sub) mxSkillCat = sub;
+  if (tab === "party" && sub) mxPartyTab = sub;
   setPanel(true, tab);
   renderPanel();
 }

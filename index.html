@@ -62,7 +62,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.17-fx3-113";
+window.BUILD_VERSION = "2026.12.17-fx3-171";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -171,17 +171,18 @@ window.BUILD_VERSION = "2026.12.17-fx3-113";
   setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
-<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-113"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-113"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-113"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-113"></script>
-<script defer src="js/01-core.js?v=2026.12.17-fx3-113"></script>
-<script defer src="js/02-data.js?v=2026.12.17-fx3-113"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-113"></script>
-<script defer src="js/04-combat.js?v=2026.12.17-fx3-113"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-113"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-113"></script>
-<script defer src="js/07-online.js?v=2026.12.17-fx3-113"></script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-171"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-171"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-171"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-171"></script>
+<script defer src="js/01-core.js?v=2026.12.17-fx3-171"></script>
+<script defer src="js/02-data.js?v=2026.12.17-fx3-171"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-171"></script>
+<script defer src="js/04-combat.js?v=2026.12.17-fx3-171"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-171"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-171"></script>
+<script defer src="js/07-online.js?v=2026.12.17-fx3-171"></script>
+<script defer src="js/08-testspace.js?v=2026.12.17-fx3-171"></script>
 </head>
 <body>
 
@@ -308,7 +309,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-113";
 })();
 </script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
-<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-113">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-171">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -884,9 +885,7 @@ input[type=range]{accent-color:#b03a24}
 .mxBalanceBox td:first-child{color:#6f5a3c}
 #mxCombo{background:rgba(240,227,196,0.92);border:1.5px solid #a07c2c;color:#8a5a10;font-family:var(--kai)}
 #mxCombo.hot{color:#8a5a10}
-#mxLifeBtn,#mxComboBtn{color:#2b2118;border:1.5px solid #8a6d2f;font-family:var(--kai)}
-#mxComboBtn{background:linear-gradient(180deg,#a9341f,#7a2418)}
-#mxComboBtn.ready{box-shadow:0 0 16px rgba(160,124,44,0.75)}
+#mxLifeBtn{color:#2b2118;border:1.5px solid #8a6d2f;font-family:var(--kai)}
 #mxLifeGame{background:rgba(240,227,196,0.59)}
 .mxLifeBar{background:rgba(43,33,24,0.272);border:1.5px solid #7a6440}
 .mxSetPreview{border-top:1px dashed rgba(122,100,64,0.6)}
@@ -1170,9 +1169,6 @@ body.mx-title-gate #fsBtn,body.mx-title-gate #pwaUpdateBanner{display:none!impor
 #godBtn{color:#f7ecd2;text-shadow:0 1px 3px rgba(43,32,18,.8)}
 #godBtn .sub{color:#f0d9a8}
 .lockBadge{background:#2b2118;color:#e8c877;border-color:#a07c2c}
-#mxComboBtn{background:linear-gradient(180deg,#b8402a,#86291a);color:#f7ecd2;
-  border-color:rgba(70,26,16,.92);font-family:var(--kai)}
-#mxComboBtn.ready{border-color:#a07c2c;box-shadow:0 0 calc(var(--u)*16px) rgba(160,124,44,.7)}
 #mxLifeBtn{background:rgba(247,236,210,.96);color:#2b2118;border-color:rgba(43,33,24,.85);
   font-family:var(--kai)}
 #mx17ActBtn{background:linear-gradient(180deg,#b8402a,#86291a);color:#f7ecd2;
@@ -2058,7 +2054,102 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
   .mxQuestHero{grid-template-columns:minmax(0,54fr) minmax(0,46fr)!important}
   .mxPartyTop{grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
 }
+
+/* ================= fx3-119 聊天/HUD 介面整理（用戶真機 10 點） =================
+   導航/打怪：HUD 右方置頂，唔顯示開/關字，線色高亮＝開、灰暗淡＝關。
+   聊天記錄框：狀態 HUD 下方完整常駐，預設高透明，新訊息逐條不透明高亮數秒依次淡返。
+   中間下方只剩快捷訊息＋輸入列，尺寸跟 HUD 文字一致，快捷語真係左右滑得到。 */
+#mxAutoBtns{flex-wrap:nowrap;max-width:none}
+.mxAutoBtn{border-color:rgba(122,110,90,.55);background:rgba(243,234,208,.55);
+  color:#8a7d68;opacity:.82;box-shadow:none}
+.mxAutoBtn.on{background:rgba(243,234,208,.96);color:#8c2418;opacity:1;
+  border:2px solid #d9a441;
+  box-shadow:0 0 0 calc(var(--u)*2px) rgba(217,164,65,.45),0 3px 9px rgba(43,33,24,.35)}
+#mxAutoStatus{font-size:calc(var(--u)*11.5px);min-height:calc(var(--u)*34px);
+  max-width:min(30vw,calc(var(--u)*220px));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chatBox{position:absolute;top:calc(var(--safeT) + var(--u)*72px);left:var(--safeL);z-index:19;
+  width:min(calc(var(--u)*300px),34vw);margin:0;pointer-events:none;
+  background:rgba(243,234,208,.30);border:1px solid rgba(122,100,64,.35);
+  border-radius:calc(var(--u)*9px);padding:calc(var(--u)*5px) calc(var(--u)*8px);color:#2b2118}
+body.panel-open #chatBox,body.dialogue-open #chatBox{display:none!important}
+.mxChatLog{max-height:min(26dvh,calc(var(--u)*104px));overflow:hidden;
+  display:flex;flex-direction:column;justify-content:flex-end;
+  font-size:calc(var(--u)*11.5px);line-height:1.45}
+.mxChatLine{opacity:.42;padding:calc(var(--u)*1px) calc(var(--u)*4px);
+  border-radius:calc(var(--u)*5px);word-break:break-word;
+  text-shadow:0 1px 2px rgba(255,248,230,.95);
+  transition:opacity .7s ease,background-color .7s ease}
+.mxChatLine.mxChatFresh{opacity:1;background:rgba(255,244,214,.80);font-weight:700}
+#chatWrap{width:min(calc(var(--u)*320px),38vw)}
+#mxChatComposer{padding:calc(var(--u)*5px) calc(var(--u)*7px);background:rgba(243,234,208,.90)}
+.mxChatQuick{touch-action:pan-x;-webkit-overflow-scrolling:touch}
+.mxChatQuick button{touch-action:pan-x;min-height:calc(var(--u)*26px);
+  font-size:calc(var(--u)*11px);padding:calc(var(--u)*2px) calc(var(--u)*8px)}
+.mxChatRow{gap:calc(var(--u)*4px)}
+.mxChatRow input{font-size:max(12px,calc(var(--u)*14px));min-height:calc(var(--u)*32px);
+  padding:calc(var(--u)*4px) calc(var(--u)*8px)}
+.mxChanBtn{min-height:calc(var(--u)*32px);font-size:calc(var(--u)*11.5px);
+  padding:calc(var(--u)*4px) calc(var(--u)*9px)}
+.mxChatSend{min-height:calc(var(--u)*32px);font-size:calc(var(--u)*12px);
+  padding:calc(var(--u)*4px) calc(var(--u)*12px)}
+.mxChatEdit input{font-size:max(12px,calc(var(--u)*14px));min-height:calc(var(--u)*30px)}
+.mxChatEdit button{font-size:calc(var(--u)*12px)}
+
+/* ================= fx3-120 快捷滑動／框架置中高透明／固定搖桿／介面位置自訂 =================
+   快捷列根因：舊 .mxChatQuick 只有 touch-action，冇 overflow-x:auto 又 flex-wrap:wrap，
+   內容溢出俾 #game overflow:hidden 裁走，根本冇可捲範圍；加上全域 touchmove
+   preventDefault 冇豁免聊天區，原生橫捲俾取消。今版兩樣一齊修。 */
+#chatWrap{left:50%!important;opacity:.38;transition:opacity .25s ease}
+body.left-hand #chatWrap{left:50%!important}
+#chatWrap.mxOpaque{opacity:1}
+.mxChatQuick{display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  touch-action:pan-x;padding-bottom:calc(var(--u)*2px)}
+.mxChatQuick::-webkit-scrollbar{display:none}
+.mxChatQuick button{flex:0 0 auto;touch-action:pan-x}
+/* 固定搖桿：左下角固定顯示同操作區（左手模式鏡像右下），唔再左半屏任意觸發 */
+#joyZone{top:auto;bottom:var(--safeB);left:var(--safeL);
+  width:calc(var(--u)*156px);height:calc(var(--u)*156px)}
+body.left-hand #joyZone{left:auto;right:var(--safeR)}
+body.panel-open #joyBase,body.panel-open #joyKnob,
+body.dialogue-open #joyBase,body.dialogue-open #joyKnob{display:none!important}
+/* 介面位置編輯模式 */
+body.mxLayEditing #panel{display:none!important}
+body.mxLayEditing #joyZone{pointer-events:none!important}
+body.mxLayEditing .mxLayItem{outline:2px dashed rgba(217,164,65,.95);outline-offset:2px;
+  pointer-events:auto!important;touch-action:none!important;cursor:move}
+body.mxLayEditing .mxLayItem::after{content:attr(data-mxlay-label);position:absolute;
+  left:50%;top:-14px;transform:translateX(-50%);white-space:nowrap;z-index:99;
+  background:rgba(43,33,24,.92);color:#ffe9a8;font-size:10px;font-weight:900;
+  padding:1px 6px;border-radius:999px;pointer-events:none}
+body.mxLayEditing #chatBox{pointer-events:auto!important}
+#mxLayBar{position:fixed;top:calc(var(--safeT) + 4px);left:50%;transform:translateX(-50%);
+  z-index:220;display:flex;align-items:center;gap:calc(var(--u)*6px);
+  background:rgba(43,33,24,.94);border:1.5px solid #d9a441;border-radius:999px;
+  padding:calc(var(--u)*5px) calc(var(--u)*10px);color:#ffe9a8;
+  font-size:calc(var(--u)*11.5px);font-weight:800;white-space:nowrap;
+  box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#mxLayBar button{border-radius:999px;border:1.5px solid #d9a441;cursor:pointer;
+  background:rgba(243,234,208,.14);color:#ffe9a8;font-weight:900;
+  font-size:calc(var(--u)*11.5px);padding:calc(var(--u)*4px) calc(var(--u)*11px);
+  touch-action:manipulation}
+#mxLayBar button.mxLaySave{background:#2e7d74;border-color:#2e7d74;color:#fff}
+
+/* ================= fx3-122 自定義位置五點修 =================
+   入編輯先影原位先固定（JS），右上唔再塌埋疊起；只儲存拖過嘅元素，
+   輸入框架冇拖過保持置中；編輯 z-index 只喺編輯模式生效，唔殘留疊面板；
+   拖動吸附畫面邊/中心線/每個按鈕旁邊，金色吸附線提示；
+   普攻＋技能一至三成組一體移動。 */
+body.panel-open #hud{display:none!important}
+body.panel-open #topRight{z-index:10}
+body.mxLayEditing .mxLayItem{z-index:60!important}
+body.mxLayEditing #chatWrap{opacity:1}
+.mxSnapGuide{position:fixed;z-index:210;pointer-events:none;background:#d9a441;
+  box-shadow:0 0 6px rgba(217,164,65,.95)}
+.mxSnapGuide.v{top:0;bottom:0;width:2px;margin-left:-1px}
+.mxSnapGuide.h{left:0;right:0;height:2px;margin-top:-1px}
 </style>
+
 
 <div id="rotate" class="hidden" role="alert">
   <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
@@ -2218,9 +2309,9 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
   <div id="buffBar" class="hidden"></div>
   <div id="mxAutoBtns">
     <button id="mxAutoNavBtn" class="mxAutoBtn" type="button" aria-pressed="false"
-      aria-label="自動導航開關">導航<span class="st">關</span></button>
+      aria-label="自動導航開關">導航</button>
     <button id="mxAutoBattleBtn" class="mxAutoBtn" type="button" aria-pressed="false"
-      aria-label="自動打怪開關">打怪<span class="st">關</span></button>
+      aria-label="自動打怪開關">打怪</button>
     <span id="mxAutoStatus" role="status" aria-live="polite"></span>
   </div>
   <div id="tracker" class="hidden"></div>
@@ -2245,13 +2336,13 @@ body.panel-open #mxAutoBtns,body.dialogue-open #mxAutoBtns{display:none!importan
     <button id="atkBtn" class="skillBtn" type="button" aria-label="普攻"
       style="--dx:57;--dy:57;--btn:83"><span class="main">普攻</span><span class="sub">刀 · 三連</span></button>
     <button class="skillBtn skBtn" type="button" data-slot="1" aria-label="技能一"
-      style="--dx:145;--dy:48;--btn:55"><span class="main">旋</span><span class="sub">旋風斬</span><span class="lockBadge">書</span><span class="cd"></span></button>
+      style="--dx:145;--dy:48;--btn:55"><span class="main">旋</span><span class="sub">旋風斬</span><span class="lockBadge">書</span><span class="layerBadge hidden"></span><span class="cd"></span></button>
     <button class="skillBtn skBtn" type="button" data-slot="2" aria-label="技能二"
-      style="--dx:126;--dy:113;--btn:55"><span class="main">怒</span><span class="sub">怒劈華山</span><span class="lockBadge">演武</span><span class="cd"></span></button>
+      style="--dx:126;--dy:113;--btn:55"><span class="main">怒</span><span class="sub">怒劈華山</span><span class="lockBadge">演武</span><span class="layerBadge hidden"></span><span class="cd"></span></button>
     <button class="skillBtn skBtn" type="button" data-slot="3" aria-label="技能三"
-      style="--dx:80;--dy:153;--btn:55"><span class="main">三</span><span class="sub">未開放</span><span class="lockBadge">鎖</span><span class="cd"></span></button>
+      style="--dx:80;--dy:153;--btn:55"><span class="main">三</span><span class="sub">未開放</span><span class="lockBadge">鎖</span><span class="layerBadge hidden"></span><span class="cd"></span></button>
     <button class="skillBtn skBtn" type="button" data-slot="4" aria-label="技能四"
-      style="--dx:25;--dy:137;--btn:55"><span class="main">四</span><span class="sub">未開放</span><span class="lockBadge">鎖</span><span class="cd"></span></button>
+      style="--dx:25;--dy:137;--btn:55"><span class="main">四</span><span class="sub">未開放</span><span class="lockBadge">鎖</span><span class="layerBadge hidden"></span><span class="cd"></span></button>
     <button id="pageBtn" class="skillBtn" type="button" aria-label="切換技能頁，現時第 1 頁"
       style="--dx:182;--dy:112;--btn:48">1/4</button>
      <button id="sitBtn" class="skillBtn" type="button" aria-label="打坐"
@@ -2262,10 +2353,10 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
 
   <button id="talkBtn" type="button" class="hidden">交談</button>
 
-  <div id="chatWrap">
-    <div id="chatBox" class="hidden"></div>
-    <button id="chatBtn" type="button" aria-label="展開聊天" aria-expanded="false">[系統] 歡迎來到蘭州。 ▸</button>
-  </div>
+  <!-- fx3-119：聊天記錄框完整常駐左上（狀態 HUD 下方，高透明、不摺疊）；
+       中間下方 chatWrap 只剩快捷訊息＋文字輸入列（07-online 插入 composer） -->
+  <div id="chatBox" aria-label="聊天記錄"></div>
+  <div id="chatWrap"></div>
 
   <div id="dialogue" class="hidden" role="dialog" aria-label="對話">
     <div id="dlgName"></div>
@@ -2342,8 +2433,12 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
       </div>
 
       <div class="row">
-        <div><div class="lab">持久世界</div><div class="desc">入遊戲預設連接江湖世界：蘭州城／蘭州郊同區見到朋友行走同聊天，朋友列表睇在線、血量同身處地點；唔同步怪物，要組隊打怪就開房。關咗就純單機，完全零影響</div></div>
+        <div><div class="lab">持久世界</div><div class="desc">入遊戲預設連接江湖世界：同區見到朋友行走同聊天；撳右上角線上人數組隊，邀請朋友入隊一齊打怪。關咗就純單機，完全零影響</div></div>
         <button class="switch" id="swWorldOnline" type="button" role="switch" aria-checked="true" aria-label="持久世界"><i></i></button>
+      </div>
+      <div class="row">
+        <div><div class="lab">組隊邀請提示音</div><div class="desc">收到組隊邀請時輕響一聲提醒（唔震機）</div></div>
+        <button class="switch" id="swInviteSound" type="button" role="switch" aria-checked="true" aria-label="組隊邀請提示音"><i></i></button>
       </div>
 
       <div class="sliderRow">
@@ -2383,6 +2478,11 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
         <div class="desc">直接拎任何一把武器上手測試行走、揮動同光暈，唔理等級。原本武器會保留，唔入背包、唔會複製；撳「還原原本武器」換返，關遊戲再入亦會自動還原。</div></div></div>
       <div class="qualityRow">
         <button id="testWeaponBtn" type="button" aria-label="打開測試武器介面">打開測試武器</button>
+      </div>
+      <div class="row"><div><div class="lab">測試空間</div>
+        <div class="desc">獨立測試新項目初期版本（首批：狂龍斬／斷浪斬技能特效素材）。入場影低位置、生命、內力、冷卻同狀態，離場原樣還原；入面唔寫存檔、冇經驗銀兩掉落、唔入聯機、NPC 隊友唔跟入，全招臨時解鎖試放。</div></div></div>
+      <div class="qualityRow">
+        <button id="testSpaceBtn" type="button" aria-label="進入獨立測試空間">入測試空間</button>
       </div>
       <div class="row"><div><div class="lab">版本 · 強制更新</div>
         <div class="desc" id="settingsVer">版本</div>

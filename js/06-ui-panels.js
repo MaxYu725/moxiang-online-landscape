@@ -74,30 +74,38 @@ mxSetCard = function (st) {
   }
   return html.replace(/<\/div>$/, block + "</div>");
 };
-// ---- 招式卡：未學顯示下一步 ----
-var mxGuideOrigSkillCard = mxSkillCard;
-mxSkillCard = function (def) {
-  var html = mxGuideOrigSkillCard(def);
-  if (!char || !def) return html;
-  var st = skillState(def.id);
-  if (st.layer > 0) return html;
-  var line = '<div class="mxGuideLine">' + mxIcon("eye") + "<span>" +
-    escapeHtml(mxGuideSkillNext(def)) + "</span></div>";
-  return html.replace(/<\/div>$/, line + "</div>");
-};
+// ---- 招式卡 ----
+// fx3-134：未學卡唔再喺卡底顯示「下一步」點學段，只出招名、
+// 灰化圖同未買/未考狀態；點選後左邊詳情先顯示點學提示＋來源入口
+// （mxSkillsHtml wrapper 嘅 mxGuideSkillBlock 照舊填入詳情 slot）。
 // ---- 招式頁：揀中招完整點學；被動／真招輕功神技指導 ----
 var mxGuideOrigSkillsHtml = mxSkillsHtml;
+// fx3-132：來源 pill 填入詳情文字欄 slot，唔再 append 喺頁尾浮右下
+function mxSkillSrcFill(html, block) {
+  if (html.indexOf("mxSkillSrcSlot") < 0) return html + block;
+  return html.replace('<span class="mxSkillSrcSlot"></span>', block);
+}
 mxSkillsHtml = function () {
   var html = mxGuideOrigSkillsHtml();
   if (!char) return html;
+  // fx3-135：已學詳情完全唔出來源/點學；未學只留一段金字連結
+  // （同「技能格點分頁／點學新招？」同風格），撳開先睇指導詳情
   if (mxSkillCat === "passive") {
-    return html + mxGuideBlock("點學 · 被動", [
+    var pSel2 = PASSIVE_DEFS.filter(function (d) { return d.id === mxPassiveSel; })[0];
+    if (pSel2 && (char.passives[pSel2.id] || 0) > 0) return html;
+    return mxSkillSrcFill(html, mxGuideBlock("點學 · 被動", [
       mxGuideRow("exp", "#d9822b", "技能點升階",
         "被動唔使買書、唔使考演武，撳升階即時生效。技能點嚟自主線、懸賞、打怪、試煉塔同江湖 BOSS。",
         { kind: "tab", tab: "quest", sub: "bounty" })
-    ], "", true);
+    ], "", true, "▸ 點學 · 被動？"));
   }
   if (mxSkillCat === "true") {
+    var m7t = m7(), tKey = mxTrueSel || "";
+    var tLearned = tKey.indexOf("true-") === 0 ? !!m7t.trueSkills[tKey.slice(5)]
+      : tKey.indexOf("light-") === 0 ? m7t.lightTier >= Number(tKey.slice(6))
+      : tKey === "light-toggle" ? m7t.lightTier > 0
+      : tKey === "wuhe" ? skillState("wuhe").layer > 0 : false;
+    if (tLearned) return html;
     var fac = typeof factionDef === "function" ? factionDef() : null;
     var rows = [
       mxGuideRow("bolt", "#7a2e22", "真招點學",
@@ -114,13 +122,15 @@ mxSkillsHtml = function () {
           : "第六章 Lv.40 去開封化境台搵天機子行儀式，揀化境《天光普照》或極魔《魔焰噬天》，不可逆。",
         fac ? null : { kind: "map", zone: "kaifeng" })
     ];
-    return html + mxGuideBlock("點學 · 真招／輕功／神技", rows, "", true);
+    return mxSkillSrcFill(html, mxGuideBlock("點學 · 真招／輕功／神技", rows, "", true,
+      "▸ 點學 · 真招／輕功？"));
   }
   var grp = mxSkillCat === "internal" ? "internal" : mxSkillGrp;
   var groupSkills = SKILL_DEFS.filter(function (d) { return d.weapon === grp; });
   var sel = skillDef(mxSkillSel);
   if (!sel || sel.weapon !== grp) sel = groupSkills[0] || null;
-  return sel ? html + mxGuideSkillBlock(sel, false) : html;
+  if (!sel || skillState(sel.id).layer > 0) return html;
+  return mxSkillSrcFill(html, mxGuideSkillBlock(sel, false, "▸ 點學《" + sel.name + "》？"));
 };
 
 // ---- 任務頁＋懸賞卡：接任務指導 ----
@@ -325,7 +335,8 @@ window.__mxParty3 = {
   bench: function () { return benchParty().map(function (m) { return m.id; }); },
   formation: function () { return formationStatus(); },
   slots: function () { return formationSlots().length; },
-  comboCharge: function () { return mx16ComboCharge; }
+  formEnergy: function () { return mxForm.energy; },
+  formPhase: function () { return mxForm.phase; }
 };
 
 
@@ -649,6 +660,11 @@ function mx18() {
   if (typeof m.pin !== "string") m.pin = null;
   return m;
 }
+function mxQSideOk(def) {
+  // 內測只出內測區、Lv.10 內支線（蘭州桃花、玉門狼煙），分頁同 NPC 派任務一致
+  if (typeof MXQ_BETA === "undefined" || !MXQ_BETA) return true;
+  return def.lv <= 10 && ["city", "wild", "yumen", "mingsha"].indexOf(def.zone) >= 0;
+}
 function mx18SideDef(id) {
   for (var i = 0; i < MX18_SIDE.length; i++) if (MX18_SIDE[i].id === id) return MX18_SIDE[i];
   return null;
@@ -769,6 +785,9 @@ function mx18SideDialogue(def, npcName, origFn) {
   var opts = [];
   if (!st && !mx18SideDone(def.id)) {
     if (char.level < def.lv) {
+      // 未夠級支線唔擋 NPC 本職（例：Lv.7–10 搵阿月學金鐘）：有本職對話就行本職，
+      // 冇先出等級提示。支線卡同「支」標記照舊提示等級。
+      if (origFn) return false;
       openDialogue(def.giver, "「" + def.name + "」呢件事，要 Lv." + def.lv +
         " 先應付得嚟（你而家 Lv." + char.level + "）。練多陣再嚟搵我啦，唔好勉強。",
         [{ label: "知道啦", fn: closeDialogue }]);
@@ -964,7 +983,7 @@ function mx18StoryDialogue(id) {
             (s.stage >= 3
               ? "《" + story.title + "》全篇完。江湖羈絆被動再加一層（攻擊同生命 +0.3%），稱號去角色頁「江湖志」裝備。"
               : "下一章要好感 " + MX18_STORY_FAVOR[s.stage] + " 先解鎖（你而家同" + def.name +
-                "好感 " + c.favor + "）。贈禮、合擊、並肩打怪都會加好感。"),
+                "好感 " + c.favor + "）。贈禮、成功發動陣法技、並肩打怪都會加好感。"),
             [backOpt, { label: "多謝", fn: closeDialogue }]);
         } },
         backOpt
@@ -982,7 +1001,7 @@ function mx18StoryDialogue(id) {
   if (favor < needFavor) {
     openDialogue(def.name + " · 故事《" + story.title + "》",
       ch.name + "要好感 " + needFavor + " 先解鎖（你而家同" + def.name + "好感 " + favor + "/100）。" +
-      "加好感方法：隊伍頁贈禮（每日 3 次）、放合擊技、帶佢出戰打怪。好感夠咗，返嚟撳「故事」就聽到新一章。",
+      "加好感方法：隊伍頁贈禮（每日 3 次）、成功發動陣法技（出戰隊友好感 +1）、帶佢出戰打怪。好感越高，陣法同步窗口入面 NPC 跟撳越快（0.6–1.2 秒）。好感夠咗，返嚟撳「故事」就聽到新一章。",
       [backOpt, { label: "知道啦", fn: closeDialogue }]);
     return;
   }
@@ -1070,7 +1089,7 @@ talkTo = function (npc) {
     }
     for (var k = 0; k < MX18_SIDE.length; k++) {
       var def = MX18_SIDE[k];
-      if (def.giver === name && def.zone === zone && !mx18SideState(def.id) &&
+      if (mxQSideOk(def) && def.giver === name && def.zone === zone && !mx18SideState(def.id) &&
           !mx18SideDone(def.id) && mx18SideDialogue(def, name, origFn)) return;
     }
   }
@@ -1097,6 +1116,7 @@ npcMark = function (npc) {
   if (orig) return orig;
   for (var k = 0; k < MX18_SIDE.length; k++) {
     var def = MX18_SIDE[k];
+    if (!mxQSideOk(def)) continue;
     if (def.giver === name && def.zone === zone && !mx18SideState(def.id) &&
         !mx18SideDone(def.id)) return "支";
   }
@@ -1347,13 +1367,14 @@ function mx18SideCardHtml(def) {
 }
 function mx18SideHtml() {
   var m = mx18();
-  var doneN = Object.keys(m.sideDone).length;
+  var sides = MX18_SIDE.filter(mxQSideOk);
+  var doneN = sides.filter(function (d) { return !!m.sideDone[d.id]; }).length;
   var html = mx18QuestTabsHtml("side");
   html += '<div class="mx16Strip"><span class="k">支線</span><span>完成 ' + doneN + "/" +
-    MX18_SIDE.length + " 條 · 進行中 " + mx18ActiveSides().length +
+    sides.length + " 條 · 進行中 " + mx18ActiveSides().filter(mxQSideOk).length +
     " 條。未接支線嘅 NPC 頭上有「支」標記，撳「前往」自動行去佢附近（跨圖先搭馬車）。</span></div>";
   html += '<div class="mxBountyGrid" style="margin-top:calc(var(--u)*7px)">' +
-    MX18_SIDE.map(mx18SideCardHtml).join("") + "</div>";
+    sides.map(mx18SideCardHtml).join("") + "</div>";
   html += mxGuideBlock("支線指導 · 點玩", [
     mxGuideRow("flag", "#b03a24", "接任務", "去各城搵頭上有「支」標記嘅 NPC 對話接支線；等級未夠會提示，唔會卡死。", null),
     mxGuideRow("nav", "#31556e", "追蹤同前往", "接咗之後追蹤膠囊會顯示支線目標；任務頁撳「前往」自動導航，撳「追蹤呢條」切換追蹤邊條。", null),
@@ -1399,7 +1420,7 @@ function mx18StoryHtml() {
     COMPANION_DEFS.map(mx18StoryCardHtml).join("") + "</div>";
   html += mxGuideBlock("故事指導 · 好感點升", [
     mxGuideRow("party", "#2e7d74", "贈禮", "隊伍頁「隊友」分頁贈禮，每位每日 3 次：金瘡藥 +3、藥草／河魚 +4、500 文 +2。", { kind: "tab", tab: "party" }),
-    mxGuideRow("bolt", "#b03a24", "合擊同並肩作戰", "放合擊技出戰隊友好感 +1；帶佢出戰打怪，每 15 隻好感 +1。隊伍最多 3 人（你 + 2 位出戰），後備都可以贈禮升好感。", null),
+    mxGuideRow("bolt", "#b03a24", "陣法聚氣同並肩作戰", "全隊留喺隊長聚氣圈（半徑 260）內約 8 秒儲滿，陣法技掣高亮，第一位撳掣開 3 秒窗口，全隊撳齊先發動，逾時失敗清零重儲；成功發動出戰隊友好感 +1，NPC 按好感 0.6–1.2 秒自動跟撳。帶隊友出戰打怪，每 15 隻好感 +1。隊伍最多 3 人（你 + 2 位出戰），後備都可以贈禮升好感。", null),
     mxGuideRow("sun", "#c9930a", "獎勵", "每章俾技能點同材料，第三章有禮物裝備；全篇完成解鎖稱號，仲有江湖羈絆被動，滿級都有用。人物誌喺角色頁「江湖志」。", null)
   ], "", true);
   return html;
@@ -1701,8 +1722,8 @@ window.__mxFx2 = {
     return boss.name;
   },
   pacing: function () { return mxPacingState(); },
-  combo: function () { mx16ComboCharge = 100; mx16FireCombo(); },
-  comboCharge: function (n) { mx16ComboCharge = n; mx16ComboBtn(); }
+  formReady: function () { mxForm.energy = 100; mxForm.phase = "ready"; mxFormBtn(); },
+  formTap: function () { mxFormPlayerTap(); }
 };
 
 
@@ -1904,9 +1925,9 @@ mxPartyHtml = function () {
   var m = m6(), fs = formationStatus();
   var html = mxPageHead("party", "隊伍", "data-mxpartytab",
     [["formation", "陣法", "formation"], ["mates", "隊友", "party"],
-     ["recruit", "招募", "plus"]], mxPartyTab,
+     ["recruit", "招募", "plus"], ["guild", "幫會", "flag"]], mxPartyTab,
     mxChip("party", "出戰 " + (activeParty().length + 1) + "/3 人") +
-    mxChip("formation", formationDef(m.formation).name + (fs.active ? "生效" : "未生效"),
+    mxChip("formation", formationDef(m.formation).name + (fs.active ? "就緒" : ""),
       fs.active ? "green" : "dim") +
     mxChip("coin", char.silver + " 文"));
   html += '<div class="mxPartyStrip"><span><span class="k">出戰</span> <span class="v">' +
@@ -2022,18 +2043,20 @@ function mx27SettingsInit() {
     nodes.forEach(function (n) { if (n) box.appendChild(n); });
     return box;
   }
-  var saveQuality = null, pwaQuality = null, forceQuality = null, testQuality = null;
+  var saveQuality = null, pwaQuality = null, forceQuality = null, testQuality = null, testSpaceQuality = null;
   qualityRows.forEach(function (row) {
     if (row.querySelector("#saveNowBtn")) saveQuality = row;
     else if (row.querySelector("#forceUpdateSettingsBtn")) forceQuality = row;
     else if (row.querySelector("#testWeaponBtn")) testQuality = row;
+    else if (row.querySelector("#testSpaceBtn")) testSpaceQuality = row;
     else pwaQuality = row;
   });
   var panes = { game: [], display: [], sound: [], save: [], system: [] };
   function put(cat, node) { if (node) panes[cat].push(node); }
-  ["自動導航（輔助）", "自動戰鬥（輔助）", "左手模式", "搖桿大小", "命中停頓", "震屏", "測試武器", "持久世界"]
+  ["自動導航（輔助）", "自動戰鬥（輔助）", "左手模式", "搖桿大小", "命中停頓", "震屏", "測試武器", "測試空間", "持久世界"]
     .forEach(function (name) { put("game", byLab[name]); });
   put("game", testQuality);
+  put("game", testSpaceQuality);
   ["視角縮放", "介面大小", "技能掣透明度", "傷害數字", "畫質", "開場動畫", "頭像動畫"]
     .forEach(function (name) { put("display", byLab[name]); });
   put("sound", byLab["音效"]);
@@ -2780,12 +2803,12 @@ function mx31SyncAutoBtns() {
   if (nav) {
     nav.classList.toggle("on", !!settings.autoNav);
     nav.setAttribute("aria-pressed", String(!!settings.autoNav));
-    nav.querySelector(".st").textContent = settings.autoNav ? "開" : "關";
+    nav.title = "自動導航：" + (settings.autoNav ? "開" : "關"); // fx3-119 唔顯示開/關字，線色高亮＝開、灰暗淡＝關
   }
   if (bat) {
     bat.classList.toggle("on", !!settings.autoBattle);
     bat.setAttribute("aria-pressed", String(!!settings.autoBattle));
-    bat.querySelector(".st").textContent = settings.autoBattle ? "開" : "關";
+    bat.title = "自動打怪：" + (settings.autoBattle ? "開" : "關");
   }
   var st = $("mxAutoStatus");
   if (st) {
@@ -2799,14 +2822,24 @@ function mx31SyncAutoBtns() {
 function mx31PlaceAutoBtns() {
   var wrap = $("mxAutoBtns"), hud = $("hud");
   if (!wrap || !hud) return;
-  var hudBottom = hud.offsetTop + hud.offsetHeight;
-  wrap.style.top = (hudBottom + 6) + "px";
-  // social-4：狀態標籤列（稱號／金鐘等）排喺導航／打怪掣下面，唔再疊住遮字
-  var bb = $("buffBar");
-  if (bb) {
-    var wrapH = wrap.offsetParent !== null ? wrap.offsetHeight : 0;
-    bb.style.top = (hudBottom + 6 + (wrapH ? wrapH + 6 : 0)) + "px";
+  // fx3-119：導航／打怪移到角色狀態 HUD 右方並置頂（同 HUD 頂對齊）
+  if (!wrap.dataset.mxCustom) { // fx3-120 自訂位置唔好俾自動排位覆蓋
+    wrap.style.top = hud.offsetTop + "px";
+    wrap.style.left = (hud.offsetLeft + hud.offsetWidth + 6) + "px";
   }
+  // fx3-119：聊天記錄框喺狀態 HUD 下方（左上）；狀態標籤列再排喺聊天框下面，唔疊字
+  var hudBottom = hud.offsetTop + hud.offsetHeight;
+  var chat = $("chatBox");
+  var chatBottom = hudBottom;
+  if (chat) {
+    if (!chat.dataset.mxCustom) { // fx3-120 自訂位置唔好俾自動排位覆蓋
+      chat.style.top = (hudBottom + 6) + "px";
+      chat.style.left = hud.offsetLeft + "px";
+    }
+    chatBottom = chat.offsetTop + chat.offsetHeight;
+  }
+  var bb = $("buffBar");
+  if (bb) bb.style.top = (chatBottom + 5) + "px";
 }
 var mx31OrigApplySettings = applySettings;
 applySettings = function () {
@@ -4738,7 +4771,7 @@ return "" + escapeHtml(b.text);
 function mxSGuildHtml() {
 var guild = m7().guild, m = mxS();
 if (!guild)
-return '<div class="mxCard mxEmpty">未創幫。Lv.30 ＋ 10000 文去隊伍頁創幫，' +
+return '<div class="mxCard mxEmpty">未創幫。Lv.30 ＋ 10000 文，去隊伍頁「幫會」分頁創幫，' +
 "之後有成員職位、幫會聊天、幫會活動、貢獻排行榜。</div>";
 var html = '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">幫會「' +
 escapeHtml(guild.name) + "」" + guild.level + " 級 · 你嘅貢獻 " + guild.contrib +
@@ -4776,7 +4809,7 @@ return '<button type="button" data-mxs-channel="' + c.id + '" aria-pressed="' +
 String(mxSChannel === c.id) + '">' + c.name + "</button>";
 }).join("") + "</div>" +
 '<div class="mxSCard"><div class="d" style="font-size:calc(var(--u)*12.5px)">' +
-(msgs.length? msgs.map(function (msg) { return escapeHtml(msg);}).join("<br>")
+(msgs.length? msgs.map(function (msg) { return typeof chatTagHtml === "function" ? chatTagHtml(msg) : escapeHtml(msg);}).join("<br>")
 : "呢個頻道未有訊息，發句預設短句或者表情啦。") + "</div></div>" +
 '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">預設短句＋表情，撳就發，江湖友人會回覆。</div>' +
 mxSPresetHtml(mxSChannel);
@@ -5042,24 +5075,10 @@ m6Drawables = function (drawables, time, saver) {
     });
   }
 };
-// 聊天盒：頻道分頁＋預設短句
+// fx3-118 聊天盒重做：唔再塞頻道分頁＋成版預設短句入聊天盒（嗰啲喺社交頁保留），
+// 記錄區＋收起掣＋類別分色由 02-data renderChat 一手包辦，呢度唔再覆寫內容。
 var mxSOrigRenderChat = renderChat;
-renderChat = function () {
-  mxSOrigRenderChat();
-  if (!char || !els.chatBox) return;
-  var msgs = chatLog.filter(function (msg) {
-    return mxSChannelOf(msg) === mxSChannel;
-  }).slice(-6);
-  els.chatBox.innerHTML =
-    '<div class="mxSChatTabs">' + MXS_CHANNELS.map(function (c) {
-      return '<button type="button" data-mxs-channel="' + c.id + '" aria-pressed="' +
-        String(mxSChannel === c.id) + '">' + c.name + "</button>";
-    }).join("") + "</div>" +
-    (msgs.length ? msgs.map(function (msg) {
-      return "<div>" + escapeHtml(msg) + "</div>";
-    }).join("") : '<div class="dim">呢個頻道未有訊息</div>') +
-    mxSPresetHtml(mxSChannel);
-};
+renderChat = function () { mxSOrigRenderChat(); };
 // 全域點擊
 document.addEventListener("click", function (e) {
   if (!char || !e.target.closest) return;
@@ -5911,12 +5930,12 @@ mxSGuildHtml = function () {
     html = html.replace("之後有成員職位、幫會聊天、幫會活動、貢獻排行榜。</div>",
       "之後有成員職位、幫會聊天、幫會活動、貢獻排行榜。" +
       '<div class="mxSBtns"><button type="button" class="mxChip" ' +
-      'data-mxs-goparty="1">前往隊伍頁創幫</button></div></div>');
+      'data-mxs-goparty="1">去隊伍頁「幫會」創幫</button></div></div>');
   return html;
 };
 document.addEventListener("click", function (e) {
   var t = e.target.closest ? e.target.closest("[data-mxs-goparty]") : null;
-  if (t) { sfx("click"); setPanel(true, "party"); }
+  if (t) { sfx("click"); mxPartyTab = "guild"; setPanel(true, "party"); }
   var p = e.target.closest ? e.target.closest("[data-mxs-private]") : null;
   if (p) { mxSPrivateTarget = p.getAttribute("data-mxs-private"); sfx("click"); renderPanel(); }
 });
@@ -6406,3 +6425,1231 @@ if (typeof travelTo === "function") {
 setTimeout(function () {
   try { mx90PreloadAdjacent(typeof zone !== "undefined" ? zone : "city"); } catch (e) {}
 }, 1500);
+
+// ================= fx3-120 自定義介面按鈕位置（fx3-122 修訂） =================
+// 設定頁「介面位置」入編輯模式：拖動主要 HUD 元素，儲存本地（相對座標，
+// 適應唔同螢幕），有還原預設。編輯期間選單收埋、搖桿停用，唔會打怪誤觸；
+// 位置鉗喺畫面安全範圍內，唔會拖出畫面搵唔返。之後改版面只需改樣式，
+// 用戶自訂位置照樣生效。
+// fx3-122 修真機五點：
+//  1 入編輯先影低全部元素原位先逐個固定——舊版逐個量逐個固定，右上
+//    flex 行一抽走菜單，社交／小地圖即刻塌埋去右邊疊起。
+//  2 只儲存真係拖過嘅元素；冇拖過保持預設（輸入框架保持置中）。
+//    舊版 chatWrap 有 left:50%!important 擋住 inline left、transform 又俾
+//    移除，框架成個右移半個闊度。
+//  3 編輯 z-index 只喺編輯模式 CSS 生效，唔再寫入 inline 殘留疊面板；
+//    開選單時狀態框收埋。
+//  4 拖動自動吸附：畫面邊／中心線／每個其他按鈕旁邊（左右上下貼邊，
+//    留一致間距）同邊緣對齊，有金色吸附線提示，鬆手對齊。
+//  5 普攻＋技能一至三成組一體拖動，唔再獨立移動；技能四／技能頁／
+//    打坐／神技保持獨立。舊版 atk/skill1-3 獨立位置自動遷移成組。
+// fx3-123 入編輯全部疊左上角仔細審視：
+//  模擬實證新入編輯座標本身正確（各尺寸／對話開住都一致），疊左上係
+//  儲存版面入面有 0,0 毒值時成套元素俾套去左上角，而且儲存只寫拖過
+//  嘅、其餘照抄舊儲存，毒值永遠唔自癒，入編輯見到就係全部疊左上。
+//  修：讀儲存時驗證＋毒值自癒（三個或以上非左上元素同時貼 0,0 就
+//  當損壞清走，單一真係拖去左上角嘅保留）；入編輯關選單後等兩幀
+//  版面定格先量度，放位後逐個驗證座標，唔啱就還原預設唔留疊位；
+//  編輯期間 resize/layout 唔再套儲存版面搶拖動。
+var MX120_LAY_KEY = "mx-hud-layout-v1";
+var MX122_SNAP_PX = 12;   // 吸附觸發距離
+var MX122_SNAP_GAP = 6;   // 吸到其他按鈕旁邊時留嘅一致間距
+var MX120_ITEMS = [
+  { id: "hud", label: "狀態框", sel: "#hud" },
+  { id: "auto", label: "導航打怪", sel: "#mxAutoBtns" },
+  { id: "chatBox", label: "聊天框", sel: "#chatBox" },
+  { id: "chatWrap", label: "輸入框架", sel: "#chatWrap" },
+  { id: "minimap", label: "小地圖", sel: "#minimapWrap" },
+  { id: "menu", label: "菜單", sel: "#menuBtn" },
+  { id: "social", label: "社交", sel: "#socialBtn" },
+  { id: "online", label: "線上人數", sel: "#mxOnlineBtn" },
+  { id: "tracker", label: "任務追蹤", sel: "#tracker" },
+  { id: "talk", label: "交談", sel: "#talkBtn" },
+  { id: "atkGroup", label: "攻擊技能組", group: ["#atkBtn",
+    '.skBtn[data-slot="1"]', '.skBtn[data-slot="2"]', '.skBtn[data-slot="3"]'] },
+  { id: "skill4", label: "技能四", sel: '.skBtn[data-slot="4"]' },
+  { id: "page", label: "技能頁", sel: "#pageBtn" },
+  { id: "sit", label: "打坐", sel: "#sitBtn" },
+  { id: "god", label: "神技", sel: "#godBtn" },
+  { id: "formSkill", label: "陣法技", sel: "#mxFormSkillBtn" }, // fx3-125 右下技能簇圓掣，可拖/吸附
+  { id: "joy", label: "搖桿", sel: "#joyBase", joy: true }
+];
+function mx122ItemEls(it) {
+  if (it.group) {
+    return it.group.map(function (s) { return document.querySelector(s); })
+      .filter(function (el) { return !!el; });
+  }
+  var el = document.querySelector(it.sel);
+  return el ? [el] : [];
+}
+// fx3-123 儲存版面驗證＋毒值自癒：非有限／出界值清走；三個或以上
+// 本來唔喺左上角嘅元素同時貼住 0,0，係量度失敗寫入嘅損壞簽名
+// （真係拖去左上角最多一兩個，吸附貼邊亦會留間距唔會三個同點），
+// 成批清走返預設，唔好成套疊喺左上角又永遠唔自癒。
+var MX123_TL_DEFAULT = { hud: 1, auto: 1, chatBox: 1 };
+function mx123SanitizeLayout(lay) {
+  if (!lay || typeof lay !== "object") return null;
+  var dropped = false, zeroKeys = [];
+  Object.keys(lay).forEach(function (k) {
+    var v = lay[k];
+    if (!v || typeof v !== "object" || !isFinite(v.x) || !isFinite(v.y) ||
+        v.x < -0.05 || v.x > 1.05 || v.y < -0.05 || v.y > 1.05) {
+      delete lay[k]; dropped = true; return;
+    }
+    if (v.x < 0.01 && v.y < 0.01 && !MX123_TL_DEFAULT[k]) zeroKeys.push(k);
+  });
+  if (zeroKeys.length >= 3) {
+    Object.keys(lay).forEach(function (k) {
+      var v = lay[k];
+      if (v && v.x < 0.01 && v.y < 0.01) { delete lay[k]; dropped = true; }
+    });
+  }
+  if (dropped) {
+    try { localStorage.setItem(MX120_LAY_KEY, JSON.stringify(lay)); } catch (e) {}
+  }
+  return lay;
+}
+function mx120LoadLayout() {
+  try {
+    var raw = JSON.parse(localStorage.getItem(MX120_LAY_KEY) || "null");
+    var lay = (raw && typeof raw === "object") ? mx123SanitizeLayout(raw) : null;
+    // fx3-125：陣法掣由中央大藥丸搬去右下技能簇圓掣。舊自定義位置
+    // （冇 v:125 標記）清走返新預設，唔好彈去畫面中央；新版拖過嘅
+    // 位置帶標記，照常保留。
+    if (lay && lay.formSkill && lay.formSkill.v !== 125) {
+      delete lay.formSkill;
+      localStorage.setItem(MX120_LAY_KEY, JSON.stringify(lay));
+    }
+    return lay;
+  } catch (e) { return null; }
+}
+function mx120ClampPos(el, x, y) {
+  // 相對座標鉗制：成個元素留喺畫面內（最少留邊 2px），唔會拖走搵唔返
+  var vw = window.innerWidth, vh = window.innerHeight;
+  var w = el ? el.offsetWidth : 0, h = el ? el.offsetHeight : 0;
+  var maxX = Math.max(0, 1 - (w + 2) / vw), maxY = Math.max(0, 1 - (h + 2) / vh);
+  return {
+    x: Math.min(Math.max(x, 2 / vw), maxX),
+    y: Math.min(Math.max(y, 2 / vh), maxY)
+  };
+}
+function mx120PlaceEl(el, pos) {
+  if (!el || !pos || !isFinite(pos.x) || !isFinite(pos.y)) return;
+  if (!(window.innerWidth > 0) || !(window.innerHeight > 0)) return; // 視窗尺寸未定唔好寫位
+  var c = mx120ClampPos(el, pos.x, pos.y);
+  el.style.position = "fixed";
+  // left/top 用 !important：chatWrap 有 left:50% 規則，普通 inline 贏唔到，
+  // 舊版就係咁令輸入框架儲存後右移。clear 時 removeProperty 一併清走。
+  el.style.setProperty("left", (c.x * 100) + "%", "important");
+  el.style.setProperty("top", (c.y * 100) + "%", "important");
+  el.style.right = "auto";
+  el.style.bottom = "auto";
+  el.style.margin = "0";
+  el.style.transform = "none";
+  el.style.zIndex = ""; // fx3-122：唔留 inline z-index 殘留疊面板
+  el.dataset.mxCustom = "1";
+}
+function mx120ClearEl(el) {
+  if (!el) return;
+  ["position", "right", "bottom", "margin", "transform", "zIndex"]
+    .forEach(function (k) { el.style[k] = ""; });
+  el.style.removeProperty("left");
+  el.style.removeProperty("top");
+  delete el.dataset.mxCustom;
+}
+// 攻擊技能組：以普攻左上角做錨點，成員相對偏移一齊儲存，組形不變
+function mx122GroupSaveVal(els) {
+  var vw = window.innerWidth, vh = window.innerHeight;
+  var rects = els.map(function (el) { return el.getBoundingClientRect(); });
+  if (!rects.length || rects[0].width === 0) return null;
+  return {
+    x: rects[0].left / vw, y: rects[0].top / vh,
+    m: rects.map(function (r) {
+      return [(r.left - rects[0].left) / vw, (r.top - rects[0].top) / vh];
+    })
+  };
+}
+function mx122PlaceGroup(els, val) {
+  if (!els.length || !val || !isFinite(val.x) || !isFinite(val.y)) return;
+  var vw = window.innerWidth, vh = window.innerHeight;
+  // 先影低成員現位計偏移（舊格式冇 m 就用現時組形）
+  var rects = els.map(function (el) { return el.getBoundingClientRect(); });
+  var offs = (val.m && val.m.length === els.length) ? val.m : rects.map(function (r) {
+    return [(r.left - rects[0].left) / vw, (r.top - rects[0].top) / vh];
+  });
+  // 成組鉗入畫面：計組包圍盒，錨點唔好令任何成員出界
+  var minDx = 0, minDy = 0, maxDx = 0, maxDy = 0;
+  els.forEach(function (el, i) {
+    var dx = offs[i][0] * vw, dy = offs[i][1] * vh;
+    minDx = Math.min(minDx, dx); minDy = Math.min(minDy, dy);
+    maxDx = Math.max(maxDx, dx + el.offsetWidth);
+    maxDy = Math.max(maxDy, dy + el.offsetHeight);
+  });
+  var ax = Math.min(Math.max(val.x * vw, 2 - minDx), vw - 2 - maxDx);
+  var ay = Math.min(Math.max(val.y * vh, 2 - minDy), vh - 2 - maxDy);
+  els.forEach(function (el, i) {
+    mx120PlaceEl(el, { x: (ax + offs[i][0] * vw) / vw, y: (ay + offs[i][1] * vh) / vh });
+  });
+}
+// 舊版（fx3-120/121）atk/skill1-3 獨立位置遷移：以有儲存嘅第一個成員
+// 同現位嘅差做成組位移，組內相對位置回復預設組形，唔再各自散開。
+function mx122MigrateGroup(lay, els) {
+  if (!lay || lay.atkGroup || !els.length) return null;
+  var keys = ["atk", "skill1", "skill2", "skill3"];
+  var rects = els.map(function (el) { return el.getBoundingClientRect(); });
+  for (var i = 0; i < keys.length; i++) {
+    var old = lay[keys[i]];
+    if (old && isFinite(old.x) && isFinite(old.y) && rects[i] && rects[i].width > 0) {
+      var vw = window.innerWidth, vh = window.innerHeight;
+      var dx = old.x * vw - rects[i].left, dy = old.y * vh - rects[i].top;
+      return {
+        x: (rects[0].left + dx) / vw, y: (rects[0].top + dy) / vh,
+        m: rects.map(function (r) {
+          return [(r.left - rects[0].left) / vw, (r.top - rects[0].top) / vh];
+        })
+      };
+    }
+  }
+  return null;
+}
+function mx120ApplyLayout(force) {
+  // fx3-123 編輯期間 resize/layout 唔好套儲存版面搶拖動／重疊位；
+  // 退出編輯（儲存／取消／還原）先 force 套返。
+  if (mx120Editing && !force) return;
+  var lay = mx120LoadLayout();
+  window.MX120_JOY = (lay && lay.joy && isFinite(lay.joy.x) && isFinite(lay.joy.y))
+    ? { x: lay.joy.x, y: lay.joy.y } : null;
+  // 搖桿操作區跟自訂中心走（底座顯示由 drawJoy 負責）
+  var zone = document.getElementById("joyZone");
+  if (zone) {
+    if (window.MX120_JOY) {
+      var zw = zone.offsetWidth || 120, zh = zone.offsetHeight || 120;
+      zone.style.left = "calc(" + (window.MX120_JOY.x * 100) + "% - " + (zw / 2) + "px)";
+      zone.style.top = "calc(" + (window.MX120_JOY.y * 100) + "% - " + (zh / 2) + "px)";
+      zone.style.right = "auto";
+      zone.style.bottom = "auto";
+    } else {
+      zone.style.left = ""; zone.style.top = "";
+      zone.style.right = ""; zone.style.bottom = "";
+    }
+  }
+  if (!lay) return;
+  MX120_ITEMS.forEach(function (it) {
+    if (it.joy) return;
+    var els = mx122ItemEls(it);
+    if (!els.length || els[0].offsetWidth === 0) return; // 面板開住收埋嗰陣唔好亂套位
+    if (it.group) {
+      var val = lay.atkGroup || mx122MigrateGroup(lay, els);
+      if (val) mx122PlaceGroup(els, val);
+      return;
+    }
+    if (lay[it.id]) mx120PlaceEl(els[0], lay[it.id]);
+  });
+  if (typeof drawJoy === "function") drawJoy();
+}
+var mx120Editing = false, mx120PrevLayout = null, mx120Ghosts = [];
+var mx122Dirty = {}; // 今次編輯真係拖過嘅元素 id，儲存只寫呢啲
+function mx122SnapGuides(show, gx, gy) {
+  ["mxSnapGuideV", "mxSnapGuideH"].forEach(function (id) {
+    var g = document.getElementById(id);
+    if (!show) { if (g) g.remove(); return; }
+    if (!g) {
+      g = document.createElement("div");
+      g.id = id;
+      g.className = "mxSnapGuide " + (id === "mxSnapGuideV" ? "v" : "h");
+      document.body.appendChild(g);
+    }
+    if (id === "mxSnapGuideV") {
+      g.style.display = (gx == null) ? "none" : "block";
+      if (gx != null) g.style.left = gx + "px";
+    } else {
+      g.style.display = (gy == null) ? "none" : "block";
+      if (gy != null) g.style.top = gy + "px";
+    }
+  });
+}
+// 吸附計算：box 係拖緊元素（或成組）包圍盒 {left,top,width,height}，
+// others 係其他每個按鈕/元素嘅 rect。候選：畫面邊、中心線、其他元素
+// 左右上下旁邊（貼邊留 MX122_SNAP_GAP 間距）同邊緣/中心對齊。
+// 回傳修正後 left/top 同吸附線位置（冇吸到就 null）。
+function mx122Snap(box, others, vw, vh) {
+  var gap = MX122_SNAP_GAP, th = MX122_SNAP_PX;
+  var candX = [
+    { pos: 2, guide: 2 },
+    { pos: vw - box.width - 2, guide: vw - 2 },
+    { pos: vw / 2 - box.width / 2, guide: vw / 2 }
+  ];
+  var candY = [
+    { pos: 2, guide: 2 },
+    { pos: vh - box.height - 2, guide: vh - 2 },
+    { pos: vh / 2 - box.height / 2, guide: vh / 2 }
+  ];
+  others.forEach(function (o) {
+    if (!o || o.width === 0) return;
+    candX.push(
+      { pos: o.right + gap, guide: o.right },              // 貼佢右邊
+      { pos: o.left - gap - box.width, guide: o.left },    // 貼佢左邊
+      { pos: o.left, guide: o.left },                      // 左邊對齊
+      { pos: o.right - box.width, guide: o.right },        // 右邊對齊
+      { pos: o.left + o.width / 2 - box.width / 2, guide: o.left + o.width / 2 }
+    );
+    candY.push(
+      { pos: o.bottom + gap, guide: o.bottom },            // 貼佢下面
+      { pos: o.top - gap - box.height, guide: o.top },     // 貼佢上面
+      { pos: o.top, guide: o.top },                        // 上邊對齊
+      { pos: o.bottom - box.height, guide: o.bottom },     // 下邊對齊
+      { pos: o.top + o.height / 2 - box.height / 2, guide: o.top + o.height / 2 }
+    );
+  });
+  function pick(cands, cur) {
+    var best = null, bestD = th + 1;
+    cands.forEach(function (c) {
+      var d = Math.abs(c.pos - cur);
+      if (d < bestD) { bestD = d; best = c; }
+    });
+    return best;
+  }
+  var bx = pick(candX, box.left), by = pick(candY, box.top);
+  return {
+    left: bx ? bx.pos : box.left,
+    top: by ? by.pos : box.top,
+    guideX: bx ? bx.guide : null,
+    guideY: by ? by.guide : null
+  };
+}
+function mx120ExitEditor(restore) {
+  mx120Editing = false;
+  document.body.classList.remove("mxLayEditing");
+  mx122SnapGuides(false);
+  var bar = document.getElementById("mxLayBar");
+  if (bar) bar.remove();
+  MX120_ITEMS.forEach(function (it) {
+    mx122ItemEls(it).forEach(function (el) {
+      el.classList.remove("mxLayItem");
+      el.removeAttribute("data-mxlay-label");
+      el.style.zIndex = "";
+      if (el._mxLayDrag) {
+        el.removeEventListener("pointerdown", el._mxLayDrag, true);
+        el._mxLayDrag = null;
+      }
+    });
+  });
+  mx120Ghosts.forEach(function (el) { el.classList.add("hidden"); el.style.opacity = ""; });
+  mx120Ghosts = [];
+  if (restore) {
+    // 取消／還原：清走編輯期間嘅固定定位，再套返儲存版（冇儲存就預設）
+    MX120_ITEMS.forEach(function (it) {
+      if (!it.joy) mx122ItemEls(it).forEach(mx120ClearEl);
+    });
+    mx120ApplyLayout(true);
+    if (typeof mx31PlaceAutoBtns === "function") mx31PlaceAutoBtns();
+    if (typeof drawJoy === "function") drawJoy();
+  }
+}
+var mx123Opening = false;
+function mx120OpenEditor() {
+  if (mx120Editing || mx123Opening) return;
+  if (typeof screen !== "undefined" && screen !== "game") {
+    if (typeof showToast === "function") showToast("入咗遊戲先可以調整介面位置", 2600);
+    return;
+  }
+  // 先正經關選單：panel-open 會 display:none 技能簇/聊天等，量唔到真位，
+  // 亦係舊版入編輯疊埋嘅幫兇。關完等兩幀版面定格先影原位（fx3-123：
+  // 關面板／全屏／視窗尺寸喺同一幀未定，量到嘅位唔可信）。
+  if (typeof setPanel === "function") setPanel(false);
+  if (typeof closeDialogue === "function") closeDialogue();
+  mx123Opening = true;
+  var go = function () { mx123Opening = false; mx123OpenEditorNow(); };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(function () { requestAnimationFrame(go); });
+  } else setTimeout(go, 32);
+}
+function mx123OpenEditorNow() {
+  if (mx120Editing) return;
+  if (typeof screen !== "undefined" && screen !== "game") return;
+  mx120Editing = true;
+  mx122Dirty = {};
+  mx120PrevLayout = mx120LoadLayout();
+  document.body.classList.add("mxLayEditing");
+  if (typeof endJoy === "function" && typeof joy !== "undefined" && joy) endJoy();
+  var vw = window.innerWidth, vh = window.innerHeight;
+  // 第一階段：顯示平時收起嘅掣，影低全部元素原位（未郁任何一個）
+  var snaps = MX120_ITEMS.map(function (it) {
+    var els = mx122ItemEls(it);
+    els.forEach(function (el) {
+      if (el.classList.contains("hidden")) {
+        el.classList.remove("hidden");
+        el.style.opacity = ".55";
+        mx120Ghosts.push(el);
+      }
+    });
+    return {
+      it: it, els: els,
+      rects: els.map(function (el) { return el.getBoundingClientRect(); })
+    };
+  });
+  // 第二階段：跟影低嘅原位逐個固定，右上 flex 行唔會再塌埋疊起
+  snaps.forEach(function (sn) {
+    sn.els.forEach(function (el, i) {
+      var r = sn.rects[i];
+      if (r.width > 0 && r.height > 0) {
+        if (sn.it.joy) {
+          window.MX120_JOY = { x: (r.left + r.width / 2) / vw, y: (r.top + r.height / 2) / vh };
+        } else {
+          mx120PlaceEl(el, { x: r.left / vw, y: r.top / vh });
+        }
+      }
+      el.classList.add("mxLayItem");
+      // 標籤只掛第一個成員（技能組唔好四個標籤疊埋）
+      if (i === 0) el.setAttribute("data-mxlay-label", sn.it.label);
+    });
+  });
+  // fx3-123 放位驗證：逐個對返影低嘅原位，唔啱就還原預設，唔留疊位。
+  // 大批唔啱（量度／定位系統性失敗）就成套清走套返儲存版，拖動照綁。
+  var bad = [];
+  snaps.forEach(function (sn) {
+    if (sn.it.joy) return;
+    sn.els.forEach(function (el, i) {
+      var want = sn.rects[i];
+      if (!(want.width > 0 && want.height > 0)) return;
+      var got = el.getBoundingClientRect();
+      if (Math.abs(got.left - want.left) > 4 || Math.abs(got.top - want.top) > 4) {
+        bad.push(el);
+      }
+    });
+  });
+  if (bad.length >= 3) {
+    MX120_ITEMS.forEach(function (it) {
+      if (!it.joy) mx122ItemEls(it).forEach(mx120ClearEl);
+    });
+    mx120ApplyLayout(true);
+    if (typeof mx31PlaceAutoBtns === "function") mx31PlaceAutoBtns();
+  } else {
+    bad.forEach(mx120ClearEl);
+  }
+  // 第三階段：綁拖動（技能組任何一個成員拖都成組郁）
+  snaps.forEach(function (sn) {
+    sn.els.forEach(function (el) {
+      el._mxLayDrag = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var startRects = sn.els.map(function (m) { return m.getBoundingClientRect(); });
+        var box = {
+          left: Math.min.apply(null, startRects.map(function (r) { return r.left; })),
+          top: Math.min.apply(null, startRects.map(function (r) { return r.top; })),
+          right: Math.max.apply(null, startRects.map(function (r) { return r.right; })),
+          bottom: Math.max.apply(null, startRects.map(function (r) { return r.bottom; }))
+        };
+        box.width = box.right - box.left;
+        box.height = box.bottom - box.top;
+        var offX = e.clientX - box.left, offY = e.clientY - box.top;
+        // 其他每個按鈕/元素嘅現位做吸附目標（拖緊嗰組自己唔計）
+        var others = [];
+        MX120_ITEMS.forEach(function (oit) {
+          if (oit === sn.it) return;
+          mx122ItemEls(oit).forEach(function (oel) {
+            var r = oel.getBoundingClientRect();
+            if (r.width > 0) others.push(r);
+          });
+        });
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+        function move(ev) {
+          ev.preventDefault();
+          var want = {
+            left: ev.clientX - offX, top: ev.clientY - offY,
+            width: box.width, height: box.height
+          };
+          var snapped = mx122Snap(want, others, window.innerWidth, window.innerHeight);
+          mx122SnapGuides(true, snapped.guideX, snapped.guideY);
+          var dx = snapped.left - box.left, dy = snapped.top - box.top;
+          // 成組/成個元素鉗入畫面
+          dx = Math.min(Math.max(dx, 2 - box.left), window.innerWidth - 2 - box.right);
+          dy = Math.min(Math.max(dy, 2 - box.top), window.innerHeight - 2 - box.bottom);
+          if (Math.abs(dx) + Math.abs(dy) > 2) mx122Dirty[sn.it.id] = true;
+          if (sn.it.joy) {
+            var cx = box.left + box.width / 2 + dx, cy = box.top + box.height / 2 + dy;
+            window.MX120_JOY = { x: cx / window.innerWidth, y: cy / window.innerHeight };
+            var zone = document.getElementById("joyZone");
+            if (zone) {
+              zone.style.left = "calc(" + (window.MX120_JOY.x * 100) + "% - " + (zone.offsetWidth / 2) + "px)";
+              zone.style.top = "calc(" + (window.MX120_JOY.y * 100) + "% - " + (zone.offsetHeight / 2) + "px)";
+              zone.style.right = "auto"; zone.style.bottom = "auto";
+            }
+            if (typeof drawJoy === "function") drawJoy();
+          } else {
+            sn.els.forEach(function (m, i) {
+              mx120PlaceEl(m, {
+                x: (startRects[i].left + dx) / window.innerWidth,
+                y: (startRects[i].top + dy) / window.innerHeight
+              });
+            });
+          }
+        }
+        function up() {
+          mx122SnapGuides(false);
+          el.removeEventListener("pointermove", move);
+          el.removeEventListener("pointerup", up);
+          el.removeEventListener("pointercancel", up);
+        }
+        el.addEventListener("pointermove", move);
+        el.addEventListener("pointerup", up);
+        el.addEventListener("pointercancel", up);
+      };
+      el.addEventListener("pointerdown", el._mxLayDrag, true);
+      if (!el._mxLayClickGuard) {
+        el._mxLayClickGuard = true;
+        el.addEventListener("click", function (e) {
+          if (mx120Editing) { e.preventDefault(); e.stopPropagation(); }
+        }, true);
+      }
+    });
+  });
+  if (typeof drawJoy === "function") drawJoy();
+  var bar = document.createElement("div");
+  bar.id = "mxLayBar";
+  bar.innerHTML = "<span>拖動掣改位置（會自動吸附）</span>" +
+    '<button type="button" class="mxLaySave" id="mxLaySave">儲存</button>' +
+    '<button type="button" id="mxLayCancel">取消</button>' +
+    '<button type="button" id="mxLayReset">還原預設</button>';
+  document.body.appendChild(bar);
+  bar.querySelector("#mxLaySave").onclick = function () {
+    // 只寫真係拖過嘅元素，其餘保留舊儲存/預設——冇拖過嘅輸入框架
+    // 保持置中，唔會俾編輯器影低嘅位置寫死再自己移位。
+    var lay = {};
+    var prev = mx120PrevLayout || {};
+    Object.keys(prev).forEach(function (k) { lay[k] = prev[k]; });
+    var vw2 = window.innerWidth, vh2 = window.innerHeight;
+    MX120_ITEMS.forEach(function (it) {
+      if (!mx122Dirty[it.id]) return;
+      var els = mx122ItemEls(it);
+      if (!els.length) return;
+      if (it.joy) {
+        if (window.MX120_JOY) lay.joy = { x: window.MX120_JOY.x, y: window.MX120_JOY.y };
+        return;
+      }
+      if (it.group) {
+        var val = mx122GroupSaveVal(els);
+        if (val) lay.atkGroup = val;
+        return;
+      }
+      var r = els[0].getBoundingClientRect();
+      if (r.width > 0) {
+        lay[it.id] = { x: r.left / vw2, y: r.top / vh2 };
+        if (it.id === "formSkill") lay[it.id].v = 125; // fx3-125 新圓掣位標記
+      }
+    });
+    // 舊獨立技能位置遷移入組格式，唔再留舊鍵
+    if (lay.atk || lay.skill1 || lay.skill2 || lay.skill3) {
+      if (!lay.atkGroup) {
+        var gEls = mx122ItemEls(MX120_ITEMS.filter(function (i) { return i.group; })[0]);
+        var gv = mx122GroupSaveVal(gEls);
+        if (gv) lay.atkGroup = gv;
+      }
+      delete lay.atk; delete lay.skill1; delete lay.skill2; delete lay.skill3;
+    }
+    try { localStorage.setItem(MX120_LAY_KEY, JSON.stringify(lay)); } catch (e) {}
+    mx120ExitEditor(false);
+    // 清走編輯固定定位再套儲存版：冇拖過嘅元素返預設位（如輸入框架置中）
+    MX120_ITEMS.forEach(function (it) {
+      if (!it.joy) mx122ItemEls(it).forEach(mx120ClearEl);
+    });
+    mx120ApplyLayout(true);
+    if (typeof mx31PlaceAutoBtns === "function") mx31PlaceAutoBtns();
+    if (typeof drawJoy === "function") drawJoy();
+    if (typeof showToast === "function") showToast("介面位置已儲存，更新唔會洗走", 2800);
+  };
+  bar.querySelector("#mxLayCancel").onclick = function () {
+    mx120ExitEditor(true);
+    if (typeof showToast === "function") showToast("已取消，介面位置冇改", 2400);
+  };
+  bar.querySelector("#mxLayReset").onclick = function () {
+    try { localStorage.removeItem(MX120_LAY_KEY); } catch (e) {}
+    window.MX120_JOY = null;
+    mx120ExitEditor(true);
+    if (typeof showToast === "function") showToast("介面位置已還原預設", 2600);
+  };
+}
+// 設定頁入口：插喺「持久世界」行之後；分類重組後跟住行走，唔會唔見
+(function mx120SettingsEntry() {
+  function inject() {
+    if (document.getElementById("mxLayoutEditBtn")) return true;
+    var sw = document.getElementById("swWorldOnline");
+    var row = sw && sw.closest(".row");
+    if (!row || !row.parentElement) return false;
+    var div = document.createElement("div");
+    div.className = "row";
+    div.innerHTML = "<div><div class=\"lab\">介面位置</div>" +
+      "<div class=\"desc\">自己拖動狀態框、聊天框、小地圖、攻擊技能組、搖桿等所有介面按鈕去鍾意嘅位置，拖近其他按鈕或者畫面邊會自動吸附對齊，儲存喺呢部機，更新唔會洗走；唔啱用可以還原預設</div></div>" +
+      '<button type="button" id="mxLayoutEditBtn" aria-label="自定義介面按鈕位置">自定義位置</button>';
+    row.parentElement.insertBefore(div, row.nextSibling);
+    div.querySelector("#mxLayoutEditBtn").addEventListener("click", function () {
+      if (typeof sfx === "function") sfx("click");
+      mx120OpenEditor();
+    });
+    return true;
+  }
+  if (!inject()) {
+    var tries = 0;
+    var timer = setInterval(function () {
+      if (inject() || ++tries > 40) clearInterval(timer);
+    }, 500);
+  }
+  // 入 game／元素齊晒之後套用自訂位置（線上人數掣係 07 之後先建，遲啲再套一次）
+  [300, 1200, 3000].forEach(function (ms) { setTimeout(mx120ApplyLayout, ms); });
+  window.addEventListener("resize", mx120ApplyLayout);
+})();
+
+// ================= fx3-153 任務重排：六類／硬門檻／拆細章／華清自選／新功能引導 =================
+// 舊 stage 狀態機保留做底（存檔唔使遷移數據），呢層負責分類、門檻、細章、獎勵分段。
+var MXQ_BETA = !!window.MX_BETA;
+var MXQ_CHAPTERS = [
+  { id: "ch3", name: "第三章《西行》", gate: 6, boss: "華清黃虎", bossLv: 20 },
+  { id: "5a", name: "第五章上《黃河四鬼》", gate: 20, boss: "黃河四鬼", bossLv: 23 },
+  { id: "5b", name: "第五章中《秦陵刑天》", gate: 25, boss: "刑天", bossLv: 29 },
+  { id: "5c", name: "第五章下《龍門校尉》", gate: 31, boss: "矮人校尉", bossLv: 35 },
+  { id: "6a", name: "第六章一《莫高黑姬令》", gate: 34, boss: "黑姬使者", bossLv: 37 },
+  { id: "6b", name: "第六章二《少林達摩影·化境》", gate: 38, boss: "達摩影", bossLv: 41 },
+  { id: "6c", name: "第六章三《泰山君》", gate: 44, boss: "泰山君", bossLv: 47 },
+  { id: "6d", name: "第六章四《白馬神駒》", gate: 48, boss: "白馬神駒", bossLv: 51 },
+  { id: "6e", name: "第六章五《南戴河黑姬真身》", gate: 52, boss: "黑姬真身", bossLv: 57 }
+];
+function mxQ() {
+  if (!char) return null;
+  if (!char.mxQuest || typeof char.mxQuest !== "object") char.mxQuest = {};
+  var q = char.mxQuest;
+  if (!q.guide || typeof q.guide !== "object") q.guide = {};
+  if (!q.subPaid || typeof q.subPaid !== "object") q.subPaid = {};
+  if (!q.huaqing || typeof q.huaqing !== "object") q.huaqing = { pending: false, claimed: false, sel: null };
+  if (!Array.isArray(q.sideGearPending)) q.sideGearPending = [];
+  if (!q.migrated) {
+    q.migrated = true;
+    q.migFix155 = true;
+    // 舊存檔尾獎：舊版全章尾先派全額，進行中玩家未收過已過細章嗰份，
+    // 唔可以標已派（會永久縮水）；只全章完成先標，進行中嘅未派份額
+    // 交章嗰陣由 mxQChapterTurnIn 一次過補足，總額同舊全額一樣。
+    var m6v = (typeof m6 === "function") ? m6() : { ch5: 0 };
+    var m7v = (typeof m7 === "function") ? m7() : { ch6: 0 };
+    if (m6v.ch5 >= 14) { q.subPaid["5a"] = true; q.subPaid["5b"] = true; q.subPaid["5c"] = true; }
+    if (m7v.ch6 >= 16) { q.subPaid["6a"] = true; q.subPaid["6b"] = true; q.subPaid["6c"] = true; q.subPaid["6d"] = true; q.subPaid["6e"] = true; }
+    if (m6v.ch5 === 2 || m6v.ch5 === 3) { m6v.ch5 = 4; m6v.ch5Kills = 0; }
+    if (m6v.ch5 >= 10 && m6v.ch5 <= 12) { m6v.ch5 = 13; m6v.ch5Kills = 0; }
+    // 已過第三章未領華清自選：補領（正式版）
+    if (!MXQ_BETA && char.quest && char.quest.stage >= 20 && !q.huaqing.claimed) q.huaqing.pending = true;
+  }
+  if (!q.migFix155) {
+    // fx3-155 修復：fx3-153/154 遷移曾將進行中章節已過細章誤標已派，
+    // 未完成章節嘅標記清走，交章補足全額；已全通（99999）唔郁，唔重派。
+    q.migFix155 = true;
+    var m6f = (typeof m6 === "function") ? m6() : { ch5: 0 };
+    var m7f = (typeof m7 === "function") ? m7() : { ch6: 0 };
+    if (m6f.ch5 < 14) { delete q.subPaid["5a"]; delete q.subPaid["5b"]; delete q.subPaid["5c"]; }
+    if (m7f.ch6 < 16) { delete q.subPaid["6a"]; delete q.subPaid["6b"]; delete q.subPaid["6c"]; delete q.subPaid["6d"]; delete q.subPaid["6e"]; }
+  }
+  return q;
+}
+function mxQChapterState(id) {
+  if (!char) return "locked";
+  var st = char.quest ? char.quest.stage : 0;
+  var c5 = (typeof m6 === "function") ? m6().ch5 : 0;
+  var c6 = (typeof m7 === "function") ? m7().ch6 : 0;
+  switch (id) {
+    case "ch3": return st >= 20 ? "done" : st >= 10 ? "now" : "locked";
+    case "5a": return c5 >= 6 ? "done" : (st >= 20 && c5 >= 0 && c5 < 6) ? "now" : "locked";
+    case "5b": return c5 >= 8 ? "done" : c5 >= 6 ? "now" : "locked";
+    case "5c": return c5 >= 14 ? "done" : c5 >= 8 ? "now" : "locked";
+    case "6a": return c6 >= 4 ? "done" : c6 >= 1 ? "now" : (c5 >= 14 ? "now" : "locked");
+    case "6b": return c6 >= 9 ? "done" : c6 >= 4 ? "now" : "locked";
+    case "6c": return c6 >= 11 ? "done" : c6 >= 9 ? "now" : "locked";
+    case "6d": return c6 >= 13 ? "done" : c6 >= 11 ? "now" : "locked";
+    case "6e": return c6 >= 16 ? "done" : c6 >= 13 ? "now" : "locked";
+  }
+  return "locked";
+}
+function mxQLocked(id) {
+  var def = MXQ_CHAPTERS.filter(function (c) { return c.id === id; })[0];
+  if (!def || !char) return false;
+  return mxQChapterState(id) === "now" && char.level < def.gate &&
+    // 已深入該細章（打緊怪）唔中途鎖，只鎖入口段
+    mxQAtGate(id);
+}
+function mxQAtGate(id) {
+  var c5 = (typeof m6 === "function") ? m6().ch5 : 0;
+  var c6 = (typeof m7 === "function") ? m7().ch6 : 0;
+  if (id === "5b") return c5 === 6;
+  if (id === "5c") return c5 === 8;
+  if (id === "6b") return c6 === 4;
+  if (id === "6c") return c6 === 9;
+  if (id === "6d") return c6 === 11;
+  if (id === "6e") return c6 === 13;
+  return false;
+}
+function mxQLockCheck(id, gate, name) {
+  if (char && char.level < gate) {
+    showToast(name + "要 Lv." + gate + " 先開（你 Lv." + char.level + "），先刷怪／懸賞／演武／試煉塔／刷裝強化", 5200);
+    pushChat("[主線] " + name + "硬門檻 Lv." + gate + "，你而家 Lv." + char.level + "。先刷怪、做懸賞、打演武同試煉塔、刷裝備強化，夠級自動開。");
+  } else if (char) {
+    showToast(name + "已開，繼續主線", 3600);
+  }
+  renderTracker();
+}
+function mxQMarkSubPaid(id) { var q = mxQ(); if (q) q.subPaid[id] = true; }
+var MXQ_SUB_REWARDS = {
+  "5a": [6000, 30, 5000], "5b": [9000, 45, 8000], "5c": [15000, 75, 15000],
+  "6a": [20000, 200, 15000], "6b": [25000, 250, 20000], "6c": [30000, 250, 25000],
+  "6d": [35000, 250, 28000], "6e": [40000, 250, 32000]
+};
+// 交章派未派細章總和（新玩家逐段已派就只剩尾段；舊存檔進行中補足舊全額）
+function mxQChapterTurnIn(ids) {
+  var q = mxQ(), out = { silver: 0, skill: 0, exp: 0 };
+  ids.forEach(function (id) {
+    if (q && !q.subPaid[id] && MXQ_SUB_REWARDS[id]) {
+      q.subPaid[id] = true;
+      out.silver += MXQ_SUB_REWARDS[id][0];
+      out.skill += MXQ_SUB_REWARDS[id][1];
+      out.exp += MXQ_SUB_REWARDS[id][2];
+    }
+  });
+  return out;
+}
+function mxQSubReward(id, silver, skill, exp, label) {
+  var q = mxQ(); if (!q || q.subPaid[id]) return;
+  q.subPaid[id] = true;
+  char.silver += silver; char.skillPoints += skill;
+  pushChat("[主線] " + label + "！得到 " + silver + " 文、技能點 " + skill + "、經驗 " + exp + "。");
+  showToast(label + "，獎勵入袋", 4600);
+  gainExp(exp);
+  persist(); renderHud();
+}
+function mxQGrindText() {
+  // 未夠級追蹤器主動建議（入口喺任務頁主線卡）
+  if (!char) return "";
+  var st = char.quest ? char.quest.stage : 0;
+  if (st === 10 && char.level < 6) return "主線第三章《西行》未開（要 Lv.6，你 Lv." + char.level + "）：先刷怪／懸賞／演武升級，任務頁主線有入口";
+  var c5 = (typeof m6 === "function") ? m6().ch5 : 0;
+  var c6 = (typeof m7 === "function") ? m7().ch6 : 0;
+  if (st >= 20 && c5 === 0 && char.level < 20 && !MXQ_BETA)
+    return "主線第五章上《黃河四鬼》未開（要 Lv.20，你 Lv." + char.level + "）：先刷怪／懸賞／演武／試煉塔／刷裝強化";
+  var locks = [["5b", 25, "第五章中《秦陵刑天》"], ["5c", 31, "第五章下《龍門校尉》"],
+    ["6b", 38, "第六章二《少林達摩影·化境》"], ["6c", 44, "第六章三《泰山君》"],
+    ["6d", 48, "第六章四《白馬神駒》"], ["6e", 52, "第六章五《南戴河黑姬真身》"]];
+  for (var i = 0; i < locks.length; i++)
+    if (mxQLocked(locks[i][0]))
+      return "主線" + locks[i][2] + "未開（要 Lv." + locks[i][1] + "，你 Lv." + char.level + "）：先刷怪／懸賞／演武／試煉塔／刷裝強化，夠級自動開";
+  if (st >= 20 && c5 >= 14 && c6 === 0 && char.level < 34 && !MXQ_BETA)
+    return "主線第六章一《莫高黑姬令》未開（要 Lv.34，你 Lv." + char.level + "）：先刷怪／懸賞／演武／試煉塔／刷裝強化";
+  return "";
+}
+// ---- 華清珍寶套自選三件 ----
+var MXQ_HQ_SLOTS = ["weapon", "armor", "shoes", "head", "trinket"];
+function mxQHuaqingDefs() {
+  var wt = currentWeaponType(char);
+  var weaponId = Object.keys(GEAR_DEFS).filter(function (id) {
+    var d = GEAR_DEFS[id];
+    return d.slot === "weapon" && d.wtype === wt && d.lv === 16;
+  })[0] || "sword_jade";
+  return { weapon: weaponId, armor: "armor_silk", shoes: "shoes_cloud", head: "head_jadezan", trinket: "trinket_sachet" };
+}
+function mxQGrantHuaqing() {
+  var q = mxQ(); if (!q || q.huaqing.claimed) return;
+  q.huaqing.pending = true;
+  persist();
+  setTimeout(function () { mxQOpenHuaqing(); }, 350);
+}
+function mxQGearStatText(defId) {
+  var d = GEAR_DEFS[defId], parts = [];
+  var mult = QUALITY_DEFS[gearBaseQuality(d)].mult;
+  [["atk", "攻擊"], ["def", "防禦"], ["hp", "生命"], ["shield", "護體"], ["mp", "內力"]].forEach(function (kv) {
+    if (d[kv[0]]) parts.push(kv[1] + " " + Math.round(d[kv[0]] * mult));
+  });
+  if (d.speed) parts.push("移速 " + Math.round(d.speed * mult * 100) + "%");
+  if (d.crit) parts.push("會心 " + (d.crit * mult * 100).toFixed(1) + "%");
+  if (d.elem) parts.push("五行 " + (d.elem * mult * 100).toFixed(1) + "%");
+  return parts.join(" · ");
+}
+function mxQOpenHuaqing() {
+  var q = mxQ(); if (!q || !q.huaqing.pending || q.huaqing.claimed) return;
+  var defs = mxQHuaqingDefs();
+  if (!Array.isArray(q.huaqing.sel)) q.huaqing.sel = ["weapon", "armor", "shoes"];
+  var owned = {};
+  MXQ_HQ_SLOTS.forEach(function (slot) {
+    owned[slot] = char.gear.some(function (g) { return g.def === defs[slot]; });
+  });
+  q.huaqing.sel = q.huaqing.sel.filter(function (s) { return !owned[s]; });
+  // 已擁有件數計入三件：揀少啲，其餘折現，唔會揀唔齊卡死 pending
+  var ownedSlots = MXQ_HQ_SLOTS.filter(function (s) { return owned[s]; });
+  var needPick = Math.max(0, 3 - ownedSlots.length);
+  var cashSlots = ownedSlots.slice(0, 3);
+  var cash = cashSlots.reduce(function (sum, s) { return sum + (GEAR_DEFS[defs[s]].sell || 0); }, 0);
+  if (q.huaqing.sel.length > needPick) q.huaqing.sel = q.huaqing.sel.slice(0, needPick);
+  if (!q.huaqing.sel.length && needPick > 0)
+    q.huaqing.sel = MXQ_HQ_SLOTS.filter(function (s) { return !owned[s]; }).slice(0, needPick);
+  var html = '<div class="mxQPickWrap"><div class="mxQPickTitle">華清珍寶套 · 自選三件</div>' +
+    '<div class="mxQPickSub">五揀三，武器跟你而家把' + WEAPON_TYPES[currentWeaponType(char)].name +
+    '，同階武器都計套裝件。已揀 <b id="mxQPickN">' + q.huaqing.sel.length + '</b>/' + needPick + ' 件' +
+    (ownedSlots.length ? '（已擁有 ' + ownedSlots.length + ' 件計入三件' +
+      (cash ? '，折現 ' + cash + ' 文' : '') + '）' : '') +
+    '。未揀嘅之後去華清池玉娘買，或者做支線補（玉簪／香囊）。關閉唔會冇咗，返里正或者任務頁主線再開。</div>' +
+    '<div class="mxQPickGrid">' + MXQ_HQ_SLOTS.map(function (slot) {
+      var d = GEAR_DEFS[defs[slot]];
+      var cur = equippedGear(char, slot);
+      var curTxt = cur ? "而家：" + gearDisplayName(cur) : "而家：冇裝備";
+      var sel = q.huaqing.sel.indexOf(slot) >= 0;
+      return '<button type="button" class="mxQPickCard' + (sel ? " sel" : "") + (owned[slot] ? " owned" : "") +
+        '" data-mxqpick="' + slot + '"' + (owned[slot] ? " disabled" : "") + '>' +
+        '<span class="mxQPickName">' + escapeHtml(d.name) + (slot === "weapon" || slot === "armor" || slot === "shoes" ? ' <i>推薦</i>' : "") + "</span>" +
+        '<span class="mxQPickMeta">' + MX15_SLOT_NAME[slot] + " · Lv." + d.lv + " · 商店價 " + d.price + " 文" + (owned[slot] ? " · 已擁有" : "") + "</span>" +
+        '<span class="mxQPickStat">' + escapeHtml(mxQGearStatText(defs[slot])) + "</span>" +
+        '<span class="mxQPickCur">' + escapeHtml(curTxt) + "</span></button>";
+    }).join("") + "</div>" +
+    '<div class="mxQPickFoot"><button type="button" class="mxPopBtn" data-mxqpickclose="1">遲啲再揀</button>' +
+    '<button type="button" class="mxPopBtn primary" data-mxqpickok="1">確認領取</button></div></div>';
+  var old = document.getElementById("mxQPick");
+  if (old) old.remove();
+  var box = document.createElement("div");
+  box.id = "mxQPick";
+  box.innerHTML = '<div class="mxQPickPanel mxPopPanel" style="display:block;top:auto;right:auto">' + html + "</div>";
+  document.body.appendChild(box);
+  box.addEventListener("click", function (e) {
+    var card = e.target.closest && e.target.closest("[data-mxqpick]");
+    if (card && !card.disabled) {
+      var slot = card.getAttribute("data-mxqpick");
+      var i = q.huaqing.sel.indexOf(slot);
+      if (i >= 0) q.huaqing.sel.splice(i, 1);
+      else if (q.huaqing.sel.length >= needPick) { showToast("已經揀齊，先取消一件", 2600); return; }
+      else q.huaqing.sel.push(slot);
+      persist();
+      // 只更新卡片狀態，唔重建成個面板
+      card.classList.toggle("sel", q.huaqing.sel.indexOf(slot) >= 0);
+      var n = document.getElementById("mxQPickN");
+      if (n) n.textContent = q.huaqing.sel.length;
+      sfx("click");
+      return;
+    }
+    if (e.target.closest && e.target.closest("[data-mxqpickclose]")) { box.remove(); persist(); return; }
+    if (e.target.closest && e.target.closest("[data-mxqpickok]")) {
+      if (q.huaqing.sel.length !== needPick) { showToast("要揀齊 " + needPick + " 件先領得（而家 " + q.huaqing.sel.length + " 件）", 3000); return; }
+      if (char.gear.length + needPick > 30) { showToast("背包裝備位唔夠（" + char.gear.length + "/30），先賣走或者分解啲唔用嘅再嚟揀", 4200); return; }
+      var names = [];
+      q.huaqing.sel.forEach(function (slot) {
+        var g = makeGear(defs[slot]);
+        char.gear.push(g);
+        names.push(GEAR_DEFS[defs[slot]].name);
+        // 一鍵換上保護：強化 +3 以上、或者高階現裝（Lv.17+）唔自動換，唔靜靜換走高階裝
+        var cur = equippedGear(char, slot);
+        var curDef = cur ? GEAR_DEFS[cur.def] : null;
+        if (!cur || ((cur.plus || 0) < 3 && (!curDef || (curDef.lv || 1) <= 16)))
+          char.equipped[slot] = g.uid;
+      });
+      if (cash) char.silver += cash;
+      q.huaqing.pending = false; q.huaqing.claimed = true; q.huaqing.sel = null;
+      box.remove();
+      sfx("quest");
+      pushChat("[主線] 華清珍寶套自選到手：" + (names.length ? names.join("、") : "已擁有件數已夠") +
+        (cash ? "，已擁有件折現 " + cash + " 文" : "") + "。未揀嘅去華清池玉娘買，或者支線補玉簪／香囊。");
+      showToast("華清套到手" + (names.length ? "：" + names.join("、") : "") + (cash ? "，折現 " + cash + " 文" : ""), 5200);
+      persist(); renderHud(); renderSkills();
+    }
+  });
+}
+// ---- 新功能引導 ----
+var MXQ_GUIDES = [
+  { id: "inner", name: "學內功", lv: 1, beta: true, desc: "月牙泉阿月傳《金鐘護體》，放一次先算學識。",
+    unlock: function () { return char.quest.stage >= 14; },
+    done: function () { return skillState("jinzhong").layer > 0 &&
+      (char.quest.stage >= 16 || (MXQ_BETA && char.betaMainDone)); },
+    steps: [["去鳴沙山月牙泉搵守泉人阿月", null], ["切去技能頁二，撳《金鐘護體》放一次", null], ["護體係第二條血，開打之前先開金鐘", null]] },
+  { id: "craft", name: "打造", lv: 10, beta: true, desc: MXQ_BETA ? "鐵匠老魯教強化同組合鑲石。" : "鐵匠老魯教強化、組合鑲石、分解。",
+    unlock: function () { return char.level >= 10; },
+    done: function () { return char.craftQuest && char.craftQuest.stage >= 5; },
+    steps: MXQ_BETA
+      ? [["去蘭州城西南鐵匠鋪搵鐵匠老魯接引導", null], ["強化一件裝備到 +3（失敗唔碎裝）", null], ["組合鑲一粒石入裝備", null], ["返鐵匠鋪交任務領獎", null]]
+      : [["去蘭州城西南鐵匠鋪搵鐵匠老魯接引導", null], ["強化一件裝備到 +3（失敗唔碎裝）", null], ["組合鑲一粒石，再分解一件唔用嘅裝備", null], ["返鐵匠鋪交任務領獎", null]] },
+  { id: "recruit", name: "招募隊友", lv: 15, desc: "招賢館／隊伍頁招募江湖人出戰。",
+    unlock: function () { return char.level >= 15; },
+    done: function () { return m6().party.length >= 1; },
+    steps: [["開選單去隊伍頁，睇招募名單同等級銀兩要求", "[data-tab='party']"], ["揀一位啱你武器同定位嘅隊友招募", null], ["出戰最多你加兩位，後備隨時換人", null]] },
+  { id: "formation", name: "陣法", lv: 15, desc: "全隊入聚氣圈儲氣，同步撳掣放陣法技。",
+    unlock: function () { return m6().party.length >= 1; },
+    done: function () { return !!(char.mxQuest && char.mxQuest.formFired); },
+    steps: [["隊伍頁揀一個陣法（唔使企陣位，冇被動加成）", "[data-tab='party']"], ["野外全隊留喺隊長聚氣圈內約 8 秒儲滿", null], ["陣法掣高亮，第一位撳掣開 3 秒窗口，全隊撳齊發動；NPC 會自動跟撳", null]] },
+  { id: "duel", name: "比武", lv: 18, desc: "比武場贏一場，唔跌裝唔加惡名。",
+    unlock: function () { return char.level >= 18; },
+    done: function () { return m6().duel.wins >= 1; },
+    steps: [["去鄭州比武場搵雷震，或者蘭州比武教頭", null], ["三局兩勝，唔准食藥，隊友唔入場", null], ["贏一場完成引導，排名分之後慢慢升", null]] },
+  { id: "pk", name: "開紅＋洗名", lv: 1, desc: "開紅先打得江湖人，惡名高要洗名。",
+    unlock: function () { return !!char.pkUnlocked; },
+    done: function () { return (char.infamy || 0) < 20 && !!(char.mxQuest && char.mxQuest.pkDone); },
+    steps: [["角色面板開紅掣，開紅後自己點選江湖人先鎖定（永不自動選）", "[data-tab='char']"], ["擊退一位江湖人，留意惡名上升", null], ["惡名 20 黃名、60 紅名；洗名丹／知府／安全區慢慢退到低過 20", null]] },
+  { id: "guild", name: "幫會", lv: 30, desc: "Lv.30 + 10000 文創幫，每日任務同幫會商店。",
+    unlock: function () { return char.level >= 30; },
+    done: function () { return !!(m7().guild && m7().guild.name); },
+    steps: [["隊伍頁幫會分頁，諗幫名同旗色", "[data-tab='party']"], ["Lv.30 + 10000 文創幫", null], ["每日打怪 10 隻領幫會任務獎，貢獻升幫會等級", null]] },
+  { id: "team", name: "組隊邀請", lv: 1, desc: "撳線上人數邀請朋友組隊打怪。",
+    unlock: function () { return true; },
+    done: function () { return !!(char.mxQuest && char.mxQuest.teamDone); },
+    steps: [["撳右上線上人數，開組隊彈窗（只顯示名）", null], ["撳朋友名旁邊組隊掣發邀請，對方 30 秒內接受", null], ["接受後傳送去隊長身邊，跟住隊長轉區；陣法同步撳都係呢隊", null]] }
+];
+function mxQGuideState(id) {
+  var q = mxQ(); if (!q) return { state: "locked", step: 0 };
+  if (!q.guide[id]) q.guide[id] = { state: "new", step: 0, seen: false };
+  return q.guide[id];
+}
+function mxQGuideStatus(def) {
+  var st = mxQGuideState(def.id);
+  if (st.state === "done" || def.done()) return "done";
+  if (!def.unlock()) return "locked";
+  if (st.state === "skipped") return "skipped";
+  if (st.state === "doing") return "doing";
+  return "ready";
+}
+var mxQGuideActive = null;
+function mxQStartGuide(id) {
+  var def = MXQ_GUIDES.filter(function (g) { return g.id === id; })[0];
+  if (!def) return;
+  var st = mxQGuideState(id);
+  st.state = "doing"; st.step = 0; st.seen = true;
+  persist();
+  mxQGuideActive = id;
+  mxQRenderGuide();
+}
+function mxQRenderGuide() {
+  var old = document.getElementById("mxQGuide");
+  if (old) old.remove();
+  document.querySelectorAll(".mxQHi").forEach(function (el) { el.classList.remove("mxQHi"); });
+  if (!mxQGuideActive) return;
+  var def = MXQ_GUIDES.filter(function (g) { return g.id === mxQGuideActive; })[0];
+  var st = mxQGuideState(def.id);
+  var step = def.steps[Math.min(st.step, def.steps.length - 1)];
+  var last = st.step >= def.steps.length - 1;
+  var box = document.createElement("div");
+  box.id = "mxQGuide";
+  box.innerHTML = '<div class="mxQGuideCard mxPopPanel" style="display:block;top:auto;right:auto">' +
+    '<div class="mxQGuideTitle">新功能引導 · ' + escapeHtml(def.name) + '</div>' +
+    '<div class="mxQGuideStep">第 ' + (st.step + 1) + "/" + def.steps.length + " 步</div>" +
+    '<div class="mxQGuideText">' + escapeHtml(step[0]) + "</div>" +
+    '<div class="mxQGuideFoot"><button type="button" class="mxPopBtn" data-mxqg="skip">跳過</button>' +
+    (last
+      ? '<button type="button" class="mxPopBtn primary" data-mxqg="finish">我做完咗，檢查</button>'
+      : '<button type="button" class="mxPopBtn primary" data-mxqg="next">下一步</button>') +
+    "</div></div>";
+  document.body.appendChild(box);
+  if (step[1]) {
+    var target = document.querySelector(step[1]);
+    if (target) { target.classList.add("mxQHi"); target.scrollIntoView({ block: "center" }); }
+  }
+  box.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest("[data-mxqg]");
+    if (!btn) return;
+    var act = btn.getAttribute("data-mxqg");
+    if (act === "skip") {
+      st.state = "skipped"; mxQGuideActive = null; persist(); mxQRenderGuide();
+      showToast("引導已跳過，任務頁新功能隨時重做", 3200);
+    } else if (act === "next") {
+      st.step++; persist(); mxQRenderGuide();
+    } else if (act === "finish") {
+      if (def.done()) {
+        st.state = "done"; mxQGuideActive = null; persist(); mxQRenderGuide();
+        sfx("quest"); showToast("新功能引導完成：" + def.name, 4200);
+        pushChat("[新功能] 引導完成：" + def.name + "。");
+        if (typeof renderPanel === "function") renderPanel();
+      } else {
+        showToast("未真係用過一次喎：跟住最後一步做完先完成到", 4200);
+      }
+    }
+  });
+}
+function mxQCheckGuideUnlocks() {
+  if (!char || screen !== "game" || dead) return;
+  // 開緊對話／面板／商店／打造／自選／引導卡唔搶畫面，等閂咗先彈（seen 未標，唔會唔見）
+  if (typeof dlgOpen !== "undefined" && dlgOpen) return;
+  if (typeof panelOpen !== "undefined" && panelOpen) return;
+  if (typeof craftOpen !== "undefined" && craftOpen) return;
+  if (mxQGuideActive || document.getElementById("mxQPick")) return;
+  // 野外戰鬥唔彈：有怪激怒緊就等
+  if (typeof monsters !== "undefined" && monsters.some(function (m) { return !m.dead && m.aggro; })) return;
+  if (typeof isSafeHere === "function" && !isSafeHere()) return;
+  for (var i = 0; i < MXQ_GUIDES.length; i++) {
+    var def = MXQ_GUIDES[i];
+    if (MXQ_BETA && !def.beta) continue;
+    var st = mxQGuideState(def.id);
+    if (!st.seen && def.unlock() && !def.done()) {
+      st.seen = true; persist();
+      // IIFE 鎖 def：睇幾耐先撳都開返啱嗰條，唔會變最後一條組隊引導
+      (function (d) {
+        openDialogue("新功能解鎖 · " + d.name, d.desc + "\n\n逐步引導帶你真用一次，可跳過，任務頁新功能隨時重做。",
+          [{ label: "去試下", fn: function () { closeDialogue(); mxQStartGuide(d.id); } },
+           { label: "遲啲先", ghost: true, fn: closeDialogue }]);
+      })(def);
+      return;
+    }
+  }
+}
+// ---- 支線：難度＋新增6條＋三條送裝 ----
+var MXQ_SIDE_DIFF = { lz_flower: "易", ym_beacon: "中", zz_escort: "中", sl_spar: "中", kf_letter: "易",
+  ts_herb: "中", bm_bell: "易", ndh_tide: "中" };
+var MXQ_SIDE_GEAR = { hq_zan: "head_jadezan", zz_escort: "trinket_sachet", ndh_tide: "armor_bohai" };
+(function mxQSideAdd() {
+  if (typeof MX18_SIDE === "undefined") return;
+  MX18_SIDE.forEach(function (d) { if (!d.diff) d.diff = MXQ_SIDE_DIFF[d.id] || "中"; });
+  var add = [
+    { id: "ms_lamp", name: "月牙泉嘅蘆葦燈", zone: "mingsha", lv: 11, giver: "守泉人阿月", color: "#2e7d74", diff: "中",
+      intro: "月牙泉夜晚蘆葦燈唔亮，夜蝠就嚟。幫我去泉邊睇吓燈芯，再帶啲藥草嚟做燈油，好唔好？",
+      steps: [
+        { type: "investigate", zone: "mingsha", x: 1650, y: 845, label: "月牙泉畔", obj: "去月牙泉畔調查蘆葦燈", text: "燈芯俾蘆葦精啲孢子塞住，清理吓就得。阿月話藥草油可以防孢子。" },
+        { type: "collect", zone: "mingsha", npc: "守泉人阿月", mat: "herb", n: 3, obj: "帶藥草 ×3 俾阿月做燈油", guide: "藥草：各地藥圃採藥。", text: "阿月點起蘆葦燈，泉面金光閃閃：「今晚夜蝠唔敢嚟啦，多謝你。」" }],
+      reward: { silver: 1500, exp: 2200, skill: 30 } },
+    { id: "taer_crow", name: "大金瓦殿嘅寒鴉", zone: "taer", lv: 14, giver: "知客僧慧明", color: "#c97b2d", diff: "中",
+      intro: "大金瓦殿寒鴉成群，啄走供燈嘅酥油。施主幫忙去殿前睇吓，再帶啲強化石修返燈架。",
+      steps: [
+        { type: "investigate", zone: "taer", x: 1500, y: 800, label: "大金瓦殿前", obj: "去大金瓦殿前調查寒鴉", text: "寒鴉巢入面有發光嘅酥油燈芯，原來佢哋當寶物叼返巢。燈架亦俾啄鬆咗。" },
+        { type: "collect", zone: "taer", npc: "知客僧慧明", mat: "enh1", n: 2, obj: "帶初級強化石 ×2 俾慧明修燈架", guide: "初級強化石：商店有售，打怪交懸賞都跌。", text: "慧明修好燈架，合十道謝：「寒鴉有靈，唔傷佢哋，燈架加固就好。」" }],
+      reward: { silver: 2200, exp: 3400, skill: 40, mats: { luck_jade: 1 } } },
+    { id: "hq_zan", name: "玉娘嘅飛霜殿", zone: "huaqing", lv: 17, giver: "珍寶商玉娘", color: "#c9557a", diff: "中",
+      intro: "飛霜殿溫泉水位跌咗，我支玉簪又跌咗入泉眼。幫我去殿前睇吓水位，搵返玉簪——搵到就送俾你，襯你套華清裝。",
+      steps: [
+        { type: "investigate", zone: "huaqing", x: 1680, y: 1120, label: "飛霜殿前", obj: "去飛霜殿前調查溫泉水位同玉簪", text: "泉眼俾落葉塞住，水位先跌。清理落葉，玉簪喺泉底閃閃發光，完好無缺。" },
+        { type: "talk", zone: "huaqing", npc: "珍寶商玉娘", obj: "返去向玉娘交差", text: "玉娘接過玉簪，笑住插返你頭上：「送俾你啦，華清珍寶套頭飾，襯晒。溫泉水位都返返嚟，多謝你。」" }],
+      reward: { silver: 2600, exp: 4200, skill: 45 } },
+    { id: "hh_tide", name: "河神廟嘅潮汛牌", zone: "huanghe", lv: 24, giver: "渡口船家老黃", color: "#2e6e8a", diff: "難",
+      intro: "河神廟潮汛牌俾四鬼啲手下搬走咗，船家唔知潮汐好危險。廟喺東邊，潮汛牌喺廟後，你去查吓，再帶天蠶絲綁返塊牌？",
+      steps: [
+        { type: "investigate", zone: "huanghe", x: 1720, y: 470, label: "河神廟後", obj: "去河神廟後調查潮汛牌", text: "潮汛牌俾人綁喺廟柱後面，繩已經霉晒。要天蠶絲先綁得穩，潮汐刻度亦要重新校。" },
+        { type: "collect", zone: "huanghe", npc: "渡口船家老黃", mat: "silk_thread", n: 2, obj: "帶天蠶絲 ×2 俾老黃綁潮汛牌", guide: "天蠶絲：分解綠、藍裝得嚟。", text: "老黃綁好潮汛牌，拍拍你膊頭：「廟後都俾你搵到，有膽識！船家以後睇潮汐就靠呢塊牌啦。」" }],
+      reward: { silver: 6500, exp: 9000, skill: 110, mats: { enh2: 2 } } },
+    { id: "ql_map", name: "地宮門嘅機關圖", zone: "qinling", lv: 28, giver: "守陵人老秦", color: "#6e3822", diff: "中",
+      intro: "地宮門機關圖俾祭俑啲紙灰遮住，守陵人睇唔清邊度係陷阱。幫我去地宮門睇吓，再帶強化石加固警告牌。",
+      steps: [
+        { type: "investigate", zone: "qinling", x: 1780, y: 430, label: "地宮門外石碑", obj: "去地宮門調查機關圖", text: "機關圖刻喺石門邊，紙灰遮住一半。清理之後，陷阱位置一清二楚，警告牌就鬆咗。" },
+        { type: "collect", zone: "qinling", npc: "守陵人老秦", mat: "enh2", n: 2, obj: "帶中級強化石 ×2 俾老秦加固警告牌", guide: "中級強化石：商店有售，交懸賞都跌。", text: "老秦加固好警告牌：「以後入陵嘅人唔會誤踩機關啦，多謝你。」" }],
+      reward: { silver: 8000, exp: 13000, skill: 130, mats: { luck_jade: 2 } } },
+    { id: "lm_carp", name: "奉先寺嘅鯉紋", zone: "longmen", lv: 33, giver: "石窟守僧", color: "#8c2b21", diff: "中",
+      intro: "奉先寺石階鯉紋俾石猿磨花咗，香客成日跣腳。施主去寺前睇吓，再帶玉屑補返鯉紋防滑。",
+      steps: [
+        { type: "investigate", zone: "longmen", x: 1720, y: 420, label: "奉先寺石階", obj: "去奉先寺石階調查鯉紋", text: "鯉紋磨到平晒，石階又濕，難怪跣腳。玉屑粉溝石粉可以補返紋路。" },
+        { type: "collect", zone: "longmen", npc: "石窟守僧", mat: "jade_shard", n: 1, obj: "帶玉屑 ×1 俾守僧補鯉紋", guide: "玉屑：分解紫裝得嚟。", text: "守僧補好鯉紋，合十道謝：「鯉躍龍門，紋路返嚟，香客行得穩啦。」" }],
+      reward: { silver: 11000, exp: 20000, skill: 170, mats: { enh3: 1 } } }
+  ];
+  add.forEach(function (d) {
+    if (!MX18_SIDE.some(function (x) { return x.id === d.id; })) MX18_SIDE.push(d);
+  });
+  MX18_SIDE.sort(function (a, b) { return a.lv - b.lv; });
+})();
+function mxQGrantSideGear(def) {
+  var gearId = MXQ_SIDE_GEAR[def.id];
+  if (!gearId) return;
+  var q = mxQ();
+  if (char.gear.some(function (g) { return g.def === gearId; })) {
+    char.silver += GEAR_DEFS[gearId].sell;
+    pushChat("[支線] 你已經有《" + GEAR_DEFS[gearId].name + "》，折現 " + GEAR_DEFS[gearId].sell + " 文。");
+    return;
+  }
+  if (char.gear.length >= 30) {
+    if (q.sideGearPending.indexOf(gearId) < 0) q.sideGearPending.push(gearId);
+    pushChat("[支線] 背包滿咗，《" + GEAR_DEFS[gearId].name + "》暫存任務頁支線，清理背包後撳領取。");
+    showToast("背包滿，支線裝備暫存任務頁", 4200);
+    persist();
+    return;
+  }
+  char.gear.push(makeGear(gearId));
+  pushChat("[支線] 得到裝備《" + GEAR_DEFS[gearId].name + "》，入背包啦。");
+  showToast("支線裝備到手：《" + GEAR_DEFS[gearId].name + "》", 4600);
+  persist(); renderHud();
+}
+if (typeof mx18CompleteSide === "function") {
+  var mxQOrigCompleteSide = mx18CompleteSide;
+  mx18CompleteSide = function (def, choiceIdx) {
+    var wasDone = mx18SideDone(def.id);
+    var txt = mxQOrigCompleteSide(def, choiceIdx);
+    if (!wasDone) mxQGrantSideGear(def);
+    return txt;
+  };
+}
+if (typeof mx18SideCardHtml === "function") {
+  var mxQOrigSideCard = mx18SideCardHtml;
+  mx18SideCardHtml = function (def) {
+    var html = mxQOrigSideCard(def);
+    var gearId = MXQ_SIDE_GEAR[def.id];
+    var extra = '<div class="mxQSideMeta">' + mxChip("flag", "建議 Lv." + def.lv) +
+      mxChip("boss", "難度：" + (def.diff || "中")) +
+      (gearId ? mxChip("gem", "送裝備：《" + GEAR_DEFS[gearId].name + "》") : mxChip("coin", "獎勵：銀兩／經驗／技能點／材料")) +
+      "</div>";
+    return html.replace('<div class="mxBFoot">', extra + '<div class="mxBFoot">');
+  };
+}
+// ---- 六類任務頁 ----
+function mxQTabsHtml(cur) {
+  var tabs = [["newbie", "新手", "quest"], ["feature", "新功能", "bolt"], ["main", "主線", "flag"],
+    ["side", "支線", "party"], ["bounty", "懸賞", "bounty"], ["special", "特殊", "sun"]];
+  if (MXQ_BETA) tabs = tabs.filter(function (t) { return ["newbie", "feature", "main", "side", "bounty", "special"].indexOf(t[0]) >= 0; });
+  return mxPageHead("quest", "任務", "data-mxquesttab", tabs, cur,
+    mxChip("char", "Lv." + char.level));
+}
+function mxQNewbieHtml() {
+  var st = char.quest.stage;
+  var steps = ["搵里正周伯接任務", "蘭州郊打小呆呆 5 隻", "交任務領 300 文", "免費學武器第一招",
+    "搵演武使秦教頭", "沈掌櫃買第二招秘籍", "考演武學第二招", "向里正報喜", "睇懸賞榜", "打大呆呆 3 隻交任務畢業"];
+  var stageStep = [0, 1, 2, 3, 4, 5, 5, 7, 8, 9];
+  var cur = st >= 10 ? 10 : stageStep[Math.min(st, 9)];
+  var html = mxQTabsHtml("newbie");
+  html += '<div class="mx16Strip"><span class="k">新手</span><span>' +
+    (st >= 10 ? "新手畢業啦，主線第三章 Lv.6 開。" : "跟住做，畢業先開主線第三章（Lv.6）。而家：" + escapeHtml(questText())) + "</span></div>";
+  html += '<div class="mxBountyGrid" style="margin-top:calc(var(--u)*7px)">' + steps.map(function (name, i) {
+    var state = i < cur ? "已完成 ✓" : i === cur ? "進行中" : "未到";
+    return '<div class="mxBounty' + (i === cur ? " active" : "") + '"><div class="mxBTop">' +
+      '<span class="mxBIco" style="background:#7a5a34">' + mxIcon("quest") + '</span><div>' +
+      '<div class="mxBName">' + (i + 1) + ". " + escapeHtml(name) + '</div>' +
+      '<div class="mxBMeta">' + state + "</div></div></div></div>";
+  }).join("") + "</div>";
+  return html;
+}
+function mxQFeatureHtml() {
+  var html = mxQTabsHtml("feature");
+  html += '<div class="mx16Strip"><span class="k">新功能</span><span>解鎖先彈引導卡，逐步高亮帶你真用一次。可跳過，呢度隨時重做。</span></div>';
+  html += '<div class="mxBountyGrid" style="margin-top:calc(var(--u)*7px)">' +
+    MXQ_GUIDES.filter(function (def) { return !MXQ_BETA || def.beta; }).map(function (def) {
+      var status = mxQGuideStatus(def);
+      var label = status === "done" ? "已完成 ✓" : status === "locked" ? "Lv." + def.lv + "／條件未到解鎖"
+        : status === "skipped" ? "已跳過，可重做" : status === "doing" ? "引導進行中" : "可開始引導";
+      return '<div class="mxBounty' + (status === "ready" || status === "doing" ? " active" : "") + '">' +
+        '<div class="mxBTop"><span class="mxBIco" style="background:#31556e">' + mxIcon("bolt") + '</span><div>' +
+        '<div class="mxBName">' + escapeHtml(def.name) + '</div><div class="mxBMeta">' + label + "</div></div></div>" +
+        '<div class="mxBDesc">' + escapeHtml(def.desc) + "</div>" +
+        (status !== "locked"
+          ? '<div class="mxGuideLine"><button class="mxBtn primary" type="button" data-mxqguide="' + def.id + '">' +
+            (status === "done" ? "重做引導" : "開始引導") + "</button></div>" : "") +
+        "</div>";
+    }).join("") + "</div>";
+  return html;
+}
+function mxQMainCardsHtml() {
+  var q = mxQ();
+  var chapters = MXQ_BETA ? MXQ_CHAPTERS.slice(0, 1) : MXQ_CHAPTERS;
+  var html = '<div class="mx16Strip"><span class="k">主線章節</span><span>硬門檻：未夠級灰掉，刷怪／懸賞／演武／試煉塔／刷裝強化升夠自動開。每段尾獎分段派。</span></div>';
+  if (q.huaqing.pending && !q.huaqing.claimed)
+    html += '<div class="mx16Strip"><span class="k">華清套</span><span>自選三件未領。</span>' +
+      '<button class="mxBtn primary" type="button" data-mxqhqq="1">揀三件</button></div>';
+  if (q.sideGearPending.length)
+    html += '<div class="mx16Strip"><span class="k">支線裝備</span><span>暫存 ' + q.sideGearPending.length + ' 件（背包滿）。</span>' +
+      '<button class="mxBtn primary" type="button" data-mxqclaimgear="1">領取</button></div>';
+  html += '<div class="mxBountyGrid" style="margin-top:calc(var(--u)*7px)">' + chapters.map(function (c) {
+    var state = mxQChapterState(c.id);
+    var locked = state !== "done" && char.level < c.gate;
+    var label = state === "done" ? "已完成 ✓" : locked
+      ? "未開：建議 Lv." + c.gate + "（你 Lv." + char.level + "）"
+      : state === "now" ? "進行中 · 建議 Lv." + c.gate + "（你 Lv." + char.level + "）" : "未到 · 建議 Lv." + c.gate;
+    return '<div class="mxBounty' + (state === "now" && !locked ? " active" : "") + (locked ? " mxQLocked" : "") + '">' +
+      '<div class="mxBTop"><span class="mxBIco" style="background:#8c2b21">' + mxIcon("flag") + '</span><div>' +
+      '<div class="mxBName">' + escapeHtml(c.name) + '</div><div class="mxBMeta">' + label + "</div></div></div>" +
+      '<div class="mxBDesc">Boss ' + escapeHtml(c.boss) + " 建議 Lv." + c.bossLv + " 先打。</div>" +
+      (locked ? '<div class="mxGuideLine">' +
+        '<button class="mxBtn" type="button" data-mxqgo="bounty">去懸賞</button>' +
+        '<button class="mxBtn" type="button" data-mxqgo="special">演武／試煉塔</button>' +
+        '<button class="mxBtn" type="button" data-mxqgo="feature">刷裝強化（打造）</button></div>' : "") +
+      "</div>";
+  }).join("") + "</div>";
+  return html;
+}
+var mxQOrigQuestHtml = mxQuestHtml;
+mxQuestHtml = function () {
+  if (!char) return mxQOrigQuestHtml();
+  mxQ();
+  var tab = mxQuestTab;
+  if (tab === "newbie") return mxQNewbieHtml();
+  if (tab === "feature") return mxQFeatureHtml();
+  // 舊分頁映射入六類
+  var group = tab === "main" ? "main"
+    : (tab === "side" || tab === "story" || tab === "other") ? "side"
+    : tab === "bounty" ? "bounty"
+    : (tab === "daily" || tab === "exam" || tab === "special") ? "special" : "main";
+  if (tab === "special") mxQuestTab = "daily";
+  var html = mxQOrigQuestHtml();
+  mxQuestTab = tab;
+  var doc = mx27Parse(html);
+  var tabs = doc.querySelector(".mxPageHead .mxPageTabs");
+  if (tabs) {
+    var head = mxQTabsHtml(group);
+    var headDoc = mx27Parse(head);
+    var newTabs = headDoc.querySelector(".mxPageTabs");
+    if (newTabs) tabs.innerHTML = newTabs.innerHTML;
+  }
+  var out = doc.innerHTML;
+  if (group === "main") out += mxQMainCardsHtml();
+  return out;
+};
+// 追蹤器：未夠級主動建議刷怪（支線追蹤優先唔變）
+var mxQOrigQuestText = questText;
+questText = function () {
+  var t = mxQOrigQuestText();
+  if (t && t.indexOf("支線") === 0) return t;
+  var grind = mxQGrindText();
+  if (grind && (!t || /未開/.test(t))) return grind;
+  return t || grind;
+};
+// 陣法發動／組隊完成標記（引導真用一次判定）
+if (typeof mxFormFire === "function") {
+  var mxQOrigFormFire = mxFormFire;
+  mxFormFire = function () {
+    var r = mxQOrigFormFire.apply(this, arguments);
+    var q = mxQ(); if (q) { q.formFired = true; persist(); }
+    return r;
+  };
+}
+document.addEventListener("click", function (e) {
+  if (!char || !e.target.closest) return;
+  var g = e.target.closest("[data-mxqguide]");
+  if (g) { e.preventDefault(); setPanel(false); mxQStartGuide(g.getAttribute("data-mxqguide")); return; }
+  var go = e.target.closest("[data-mxqgo]");
+  if (go) { e.preventDefault(); mxQuestTab = go.getAttribute("data-mxqgo"); renderPanel(); return; }
+  if (e.target.closest("[data-mxqhqq]")) { e.preventDefault(); setPanel(false); mxQOpenHuaqing(); return; }
+  if (e.target.closest("[data-mxqclaimgear]")) {
+    e.preventDefault();
+    var q = mxQ();
+    while (q.sideGearPending.length && char.gear.length < 30) {
+      var gearId = q.sideGearPending.shift();
+      if (!char.gear.some(function (x) { return x.def === gearId; })) char.gear.push(makeGear(gearId));
+    }
+    persist(); renderHud(); renderPanel();
+    showToast(q.sideGearPending.length ? "背包仲係滿，剩 " + q.sideGearPending.length + " 件" : "支線裝備領齊", 3600);
+  }
+}, true);
+// 開紅擊退標記：惡名變化時記低做過
+setInterval(function () {
+  if (!char) return;
+  mxQ();
+  if ((char.pkKills || 0) > 0 || (char.m6 && char.m6.pkKills > 0)) char.mxQuest.pkDone = true;
+  var ts = (typeof window !== "undefined" && window.__mxTeamState) ? window.__mxTeamState() : null;
+  if (ts && ts.inTeam && ts.peers >= 1) char.mxQuest.teamDone = true;
+  mxQCheckGuideUnlocks();
+}, 4000);
+// 樣式：--u／tokens，零寫死 px 字體
+(function mxQStyle() {
+  var st = document.createElement("style");
+  st.textContent =
+    ".mxQLocked{opacity:.55;filter:grayscale(.6)}" +
+    ".mxQSideMeta{display:flex;gap:calc(var(--u)*5px);flex-wrap:wrap;margin-top:calc(var(--u)*6px)}" +
+    "#mxQPick{position:fixed;inset:0;z-index:90;background:rgba(20,14,8,.55);display:flex;align-items:center;justify-content:center;padding:calc(var(--u)*14px)}" +
+    ".mxQPickPanel{position:relative;display:block;top:auto;right:auto;width:min(calc(var(--u)*720px),94vw);max-height:92vh;overflow:auto;padding:calc(var(--u)*14px)}" +
+    ".mxQPickTitle{font-size:calc(var(--u)*18px);font-weight:900}" +
+    ".mxQPickSub{font-size:calc(var(--u)*12px);margin:calc(var(--u)*6px) 0 calc(var(--u)*10px)}" +
+    ".mxQPickGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(var(--u)*150px),1fr));gap:calc(var(--u)*8px)}" +
+    ".mxQPickCard{display:flex;flex-direction:column;gap:calc(var(--u)*4px);text-align:left;padding:calc(var(--u)*10px);border-radius:calc(var(--u)*10px);cursor:pointer;font-size:calc(var(--u)*12px)}" +
+    ".mxQPickCard.sel{outline:calc(var(--u)*3px) solid #b03a24}" +
+    ".mxQPickCard.owned{opacity:.5}" +
+    ".mxQPickName{font-size:calc(var(--u)*15px);font-weight:900}.mxQPickName i{color:#b03a24;font-style:normal;font-size:calc(var(--u)*11px)}" +
+    ".mxQPickMeta,.mxQPickCur{font-size:calc(var(--u)*11px);opacity:.8}" +
+    ".mxQPickFoot{display:flex;gap:calc(var(--u)*8px);justify-content:flex-end;margin-top:calc(var(--u)*12px)}" +
+    "#mxQGuide{position:fixed;left:50%;bottom:calc(var(--safeB,0px) + var(--u)*18px);transform:translateX(-50%);z-index:95;width:min(calc(var(--u)*430px),92vw)}" +
+    ".mxQGuideCard{position:relative;display:block;top:auto;right:auto;padding:calc(var(--u)*12px)}" +
+    ".mxQGuideTitle{font-size:calc(var(--u)*15px);font-weight:900}" +
+    ".mxQGuideStep{font-size:calc(var(--u)*11px);opacity:.75;margin:calc(var(--u)*3px) 0}" +
+    ".mxQGuideText{font-size:calc(var(--u)*13px)}" +
+    ".mxQGuideFoot{display:flex;gap:calc(var(--u)*8px);justify-content:flex-end;margin-top:calc(var(--u)*10px)}" +
+    ".mxQHi{outline:calc(var(--u)*3px) solid #b03a24!important;outline-offset:calc(var(--u)*2px)}";
+  document.head.appendChild(st);
+})();
+window.__mxQ = {
+  chapters: function () { return MXQ_CHAPTERS.map(function (c) { return { id: c.id, gate: c.gate, state: mxQChapterState(c.id), locked: mxQLocked(c.id) }; }); },
+  grind: mxQGrindText,
+  guides: function () { return MXQ_GUIDES.map(function (g) { return { id: g.id, status: mxQGuideStatus(g) }; }); },
+  sideCount: function () { return MX18_SIDE.length; },
+  state: function () { return char ? JSON.parse(JSON.stringify(mxQ())) : null; }
+};

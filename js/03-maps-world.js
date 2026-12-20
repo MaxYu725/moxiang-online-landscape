@@ -188,7 +188,7 @@ function killMonster(m) {
     if (char.quest.kills >= 3) {
       setStage(14); char.quest.kills = 0;
       sfx("quest");
-      showToast("新武器上手！去鳴沙山月牙泉搵阿月學內功", 3800);
+      showToast("玉門清路完成！去鳴沙山月牙泉搵阿月學內功", 3800);
     } else renderTracker();
   }
   if (char.quest.stage === 16 && (m.type === "snowape" || m.type === "puppet" || m.type === "crow")) {
@@ -311,6 +311,7 @@ function damagePlayer(raw, opts) {
   // 閃避：敏捷＋移速加成，上限 18%（演武／比武／試煉塔唔閃，靠操作）
   if (zone !== "arena" && !duelState) {
     var dodgeP = Math.min(0.18, 0.02 + char.stats.agi * 0.0006 + Math.max(0, d.speed - 1) * 0.06);
+    if (buffs.formFenghou > 0) dodgeP += 0.35; // fx3-126 風后陣技：5 秒閃避 +35%＋移速 +25%
     if (Math.random() < dodgeP) {
       addFloater(player.x, player.y - 104, "閃避", "#b8e6a8", 21);
       sfx("swing");
@@ -319,6 +320,9 @@ function damagePlayer(raw, opts) {
   }
   // batch3b-30 等級壓制：越級怪打玩家更痛（opts.lv 係攻擊者等級）
   if (opts.lv && zone !== "arena" && !duelState) raw = raw * mx30InMult(opts.lv);
+  // fx3-124 陣技減傷：四象 −25%、地載 −40%（疊乘）
+  if (buffs.formFour > 0) raw *= 0.75;
+  if (buffs.formDizai > 0) raw *= 0.6;
   var dmg = Math.max(1, raw - d.def * 0.6);
   var toShield = 0, toHp = dmg;
   if (char.shield > 0) {
@@ -336,10 +340,10 @@ function damagePlayer(raw, opts) {
   mxPlayerLeanT = opts.big ? 0.3 : 0.22;
   mxPlayerLeanAng = Math.atan2(player.y - fromY, player.x - fromX);
   mxFxImpact(player, opts.color || "#e5484d", !!opts.big);
-  var kb2 = opts.knock || 0;
+  var kb2 = buffs.formDizai > 0 ? 0 : (opts.knock || 0); // 地載霸體：唔擊退
   if (kb2 > 0) moveWithSlide(player, Math.cos(mxPlayerLeanAng) * kb2,
     Math.sin(mxPlayerLeanAng) * kb2, 12, zone);
-  if (sitting) { sitting = false; renderSkills(); showToast("被打斷打坐！"); }
+  if (sitting && !(buffs.formDizai > 0)) { sitting = false; renderSkills(); showToast("被打斷打坐！"); } // 地載霸體：唔打斷
   addFloater(player.x, player.y - 100, "-" + Math.round(dmg), "#ff8a7a", 21);
   sfx("hurt");
   if (settings.vibration && navigator.vibrate) navigator.vibrate(30);
@@ -470,10 +474,37 @@ else if (k === "q") usePotion();
 window.addEventListener("keyup", function (e) { keys.delete(e.key.toLowerCase()); });
 window.addEventListener("blur", function () { keys.clear(); });
 
-// ---------- floating joystick (M1, multi-touch via pointerId) ----------
+// ---------- 固定搖桿（fx3-120：左下角固定顯示，左手模式右下；位置可喺設定自訂） ----------
 function joyRadius() { return 58 * settings.joystickSize * clampUiScale(settings.uiScale); }
+function joyCenter() {
+  // 自訂位置（相對座標）優先；否則固定操作區正中
+  if (window.MX120_JOY && isFinite(window.MX120_JOY.x) && isFinite(window.MX120_JOY.y)) {
+    return { x: window.MX120_JOY.x * window.innerWidth,
+             y: window.MX120_JOY.y * window.innerHeight };
+  }
+  var r = els.joyZone.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
 function drawJoy() {
-  if (!joy) { els.joyBase.classList.add("hidden"); els.joyKnob.classList.add("hidden"); return; }
+  if (!joy) {
+    // 固定顯示：未推都見到搖桿底座＋掣喺正中（入咗 game 先畫，標題頁 #game 收起自然唔見）
+    if (typeof screen === "undefined" || screen !== "game") {
+      els.joyBase.classList.add("hidden"); els.joyKnob.classList.add("hidden"); return;
+    }
+    var c = joyCenter(), r0 = joyRadius();
+    var knob0 = 54 * settings.joystickSize * clampUiScale(settings.uiScale);
+    els.joyBase.classList.remove("hidden");
+    els.joyKnob.classList.remove("hidden");
+    els.joyBase.style.left = (c.x - r0) + "px";
+    els.joyBase.style.top = (c.y - r0) + "px";
+    els.joyBase.style.width = (r0 * 2) + "px";
+    els.joyBase.style.height = (r0 * 2) + "px";
+    els.joyKnob.style.left = (c.x - knob0 / 2) + "px";
+    els.joyKnob.style.top = (c.y - knob0 / 2) + "px";
+    els.joyKnob.style.width = knob0 + "px";
+    els.joyKnob.style.height = knob0 + "px";
+    return;
+  }
   var r = joyRadius();
   var knob = 54 * settings.joystickSize * clampUiScale(settings.uiScale);
   els.joyBase.classList.remove("hidden");
@@ -488,12 +519,19 @@ function drawJoy() {
   els.joyKnob.style.height = knob + "px";
 }
 function endJoy() { joy = null; drawJoy(); persist(); }
+window.addEventListener("resize", function () { drawJoy(); });
 els.joyZone.addEventListener("pointerdown", function (e) {
   if (joy || panelOpen || dlgOpen || dead) return;
   if (!settings.joyHintSeen) updateSettings({ joyHintSeen: true });
   e.preventDefault();
   try { els.joyZone.setPointerCapture(e.pointerId); } catch (err) {}
-  joy = { id: e.pointerId, baseX: e.clientX, baseY: e.clientY, dx: 0, dy: 0, mag: 0 };
+  var c = joyCenter(); // fx3-120 底座固定，唔跟手指落點漂移；推距由固定中心計
+  joy = { id: e.pointerId, baseX: c.x, baseY: c.y, dx: 0, dy: 0, mag: 0 };
+  var dx0 = e.clientX - c.x, dy0 = e.clientY - c.y, d0 = Math.hypot(dx0, dy0), r0 = joyRadius();
+  if (d0 > 0) {
+    var cl = Math.min(d0, r0);
+    joy.dx = dx0 / d0 * cl / r0; joy.dy = dy0 / d0 * cl / r0; joy.mag = cl / r0;
+  }
   drawJoy();
 });
 els.joyZone.addEventListener("pointermove", function (e) {
@@ -1015,7 +1053,7 @@ if (char.killQi > 0) char.killQi = Math.max(0, char.killQi - dt * 0.5);
       char.shield = Math.min(d.maxSh, char.shield + d.maxSh * 0.09 * dt);
       char.mp = Math.min(d.maxMp, char.mp + d.maxMp * 0.07 * dt);
       sitFxT -= dt;
-      if (sitFxT <= 0 && !saver) {
+      if (sitFxT <= 0 && !saver && !(typeof mxTestInteractSitMatOn === "function" && mxTestInteractSitMatOn())) { // fx3-169 測試打坐素材取代上升粒子
         sitFxT = 0.34;
         particles.push({ x: player.x + (Math.random() - 0.5) * 44, y: player.y - 6,
           vx: 0, vy: -34 - Math.random() * 22, life: 0, max: 0.9, kind: "burst", color: "#8fe388" });
@@ -1198,7 +1236,10 @@ m7Tick(dt);
             drawNameTag(ctx, npc.x, npc.y - 82 - (npc.fixed ? 0 : (npcIdx % 2) * 12), npc.def.name, npc.fixed ? "#f2d16b" : "#ffe9a8", true);
           }
           var mark = npcMark(npc);
-          if (mark) {
+          if (mark === "!" && typeof mxTestDrawQuestMark === "function" &&
+              mxTestDrawQuestMark(npc.x, npc.y, now / 1000, lzMarkDy(npc))) {
+            // fx3-169 測試空間任務感嘆號素材取代程式記號
+          } else if (mark) {
             var bounce = Math.sin(now / 260) * 4;
             ctx.fillStyle = "#f2d16b";
             ctx.strokeStyle = "#8a5a10"; ctx.lineWidth = 2;
@@ -1283,7 +1324,10 @@ m7Tick(dt);
             drawNameTag(ctx, npc.x, npc.y - 82, npc.def.name, "#f2d16b", true);
           }
           var mark = npcMark(npc);
-          if (mark) {
+          if (mark === "!" && typeof mxTestDrawQuestMark === "function" &&
+              mxTestDrawQuestMark(npc.x, npc.y, now / 1000, lzMarkDy(npc))) {
+            // fx3-169 測試空間任務感嘆號素材取代程式記號
+          } else if (mark) {
             var bounce = Math.sin(now / 260) * 4;
             ctx.fillStyle = "#f2d16b"; ctx.strokeStyle = "#8a5a10"; ctx.lineWidth = 2;
             ctx.beginPath(); ctx.arc(npc.x, npc.y - lzMarkDy(npc) + bounce, 11.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -1325,15 +1369,23 @@ m7Tick(dt);
 m7DrawAura(now / 1000);
       mxFx3DrawAura(now / 1000);
       if (sitting) {
-        ctx.fillStyle = "rgba(63,122,52,0.5)";
-        ctx.beginPath(); ctx.ellipse(player.x, player.y + 2, 34, 12, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.save();
-        ctx.translate(player.x, player.y);
-        ctx.scale(1, 0.8);
-        ctx.translate(-player.x, -player.y);
+        if (!(typeof mxTestInteractSitMatOn === "function" && mxTestInteractSitMatOn())) { // fx3-169 測試氣流環取代綠橢圓
+          ctx.fillStyle = "rgba(63,122,52,0.5)";
+          ctx.beginPath(); ctx.ellipse(player.x, player.y + 2, 34, 12, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        // fx3-170 測試空間盤腿圖已載入就唔壓縮（圖本身坐姿矮過企姿，
+        // 坐底錨對腳底）；未載入/關開關/正式玩法照舊企姿壓縮 0.8
+        var _pose = typeof mxTestMeditatePoseReady === "function" &&
+          mxTestMeditatePoseReady();
+        if (!_pose) {
+          ctx.save();
+          ctx.translate(player.x, player.y);
+          ctx.scale(1, 0.8);
+          ctx.translate(-player.x, -player.y);
+        }
         if (!drawPlayerSprite(player.x, player.y, player.facing, player.phase, false, false))
           drawCharacter(ctx, player.x, player.y, player.facing, player.phase, false, false, style);
-        ctx.restore();
+        if (!_pose) ctx.restore();
         drawNameTag(ctx, player.x, player.y - 74, char.name + " Lv." + char.level + " · 打坐", "#b8e6a8", true);
       } else {
         var _sprite = drawPlayerSprite(player.x, player.y, player.facing, player.phase, player.moving, player.running);
@@ -1531,13 +1583,71 @@ var m6mark = m6NpcMark(npc);
 // fx3-16 遊戲人物同步創角角色版本：玩家用六把武器人物圖（換袍色/髮色快取），
 // 行走浮動、左右翻轉、跑步前傾、打坐壓縮；圖未載入完先用舊繪製人物。
 var _heroSpriteCache = {};
-function heroSpriteFrom(key, src, robeHex, hairHex, noRecolor) {
+// fx3-130 人物變透明保底：真機出現全體人物只剩名牌（朋友機正常）。
+// 審計結論：人物身體全部經 heroSpriteFrom 換色快取 canvas；舊碼 onload
+// 之後無條件 ready=true，canvas 一旦空白（載入異常 naturalWidth=0、
+// Android WebView 記憶體壓力回收 canvas backing store、換色後全透明）
+// 就永久畫空白圖，永遠唔行 drawCharacter 後備。alpha 路徑（前景遮擋
+// _fade、受傷閃爍、聚氣圈）全部有 save/restore，唔會令身體全透明。
+// 保底：載入後驗證非空白、快取定期抽查空白即刪重載、期間行後備繪製、
+// 繪製前強制 globalAlpha=1，觸發時留診斷碼（console＋toast＋__mxDiag）。
+var _mxSpriteDiagAt = 0;
+function mxSpriteDiag(code, key) {
+  window.__mxDiag = { code: code, key: key, at: new Date().toISOString(),
+    version: window.BUILD_VERSION || "" };
+  if (window.console) console.warn("[mxDiag]", code, key);
+  var now = Date.now();
+  if (now - _mxSpriteDiagAt > 30000 && typeof showToast === "function" &&
+      typeof screen !== "undefined" && screen === "game") {
+    _mxSpriteDiagAt = now;
+    showToast("人物圖自動重載（" + code + "）", 2600);
+  }
+}
+function mxSpriteBlank(cv) {
+  if (!cv || cv.width < 2 || cv.height < 2) return true;
+  try {
+    var d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    for (var i = 3; i < d.length; i += 64) if (d[i] > 24) return false;
+    return true;
+  } catch (e) { return false; }
+}
+document.addEventListener("visibilitychange", function () {
+  if (document.hidden) return;
+  // 返前景即刻抽查全部人物快取，回收咗嘅空白 canvas 下一幀重載
+  for (var k in _heroSpriteCache) _heroSpriteCache[k].checkedAt = 0;
+});
+// hairY0/hairY1：髮色換色縱向帶（畫布高比例，預設頂 30%）；
+// fx3-170 盤腿圖頭頂喺畫布約 43% 先開始，傳 0.40–0.56 先換到髮色。
+// robeDelta：袍色藍判定門檻（預設 b>r+18）；盤腿圖袍係灰藍
+// （b-r 約 6–16），傳 6 先換到袍色，唔傳照舊唔影響行走/抬手圖。
+function heroSpriteFrom(key, src, robeHex, hairHex, noRecolor, hairY0, hairY1, robeDelta) {
   var hit = _heroSpriteCache[key];
-  if (hit) return hit.ready ? hit.cv : null;
-  var entry = { ready: false, cv: null };
+  if (hit) {
+    if (!hit.ready) {
+      if (hit.retryAt && Date.now() > hit.retryAt) delete _heroSpriteCache[key];
+      else return null;
+    } else {
+      if (Date.now() - (hit.checkedAt || 0) > 3000) {
+        hit.checkedAt = Date.now();
+        if (mxSpriteBlank(hit.cv)) {
+          delete _heroSpriteCache[key];
+          mxSpriteDiag("SPR-BLANK-CACHE", key);
+          return null;
+        }
+      }
+      return hit.cv;
+    }
+  }
+  var entry = { ready: false, cv: null, checkedAt: Date.now(), retryAt: 0 };
   _heroSpriteCache[key] = entry;
   var img = new Image();
+  entry.img = img; // fx3-159：測試空間預載取消時中止下載用
   img.onload = function () {
+    if (!img.naturalWidth || !img.naturalHeight) {
+      entry.retryAt = Date.now() + 1500;
+      mxSpriteDiag("SPR-LOAD0", key);
+      return;
+    }
     var cv = document.createElement("canvas");
     // fx3-18: 地圖人物只畫約96px高，縮細畫布先用，避免大圖食爆WebView GPU令地面唔重畫/拉長拖影
     cv.width = 130; cv.height = Math.round(130 * img.naturalHeight / img.naturalWidth);
@@ -1551,11 +1661,13 @@ function heroSpriteFrom(key, src, robeHex, hairHex, noRecolor) {
         var r = d[i], g = d[i + 1], b = d[i + 2];
         if (d[i + 3] < 20) continue;
         var y = (i / 4 / cv.width) | 0;
-        if (b > r + 18 && b >= g && b > 45) {
+        if (b > r + (robeDelta == null ? 18 : robeDelta) && b >= g && b > 45) {
           var k = Math.max(r, g, b) / 110;
           d[i] = Math.min(255, robe[0] * k); d[i + 1] = Math.min(255, robe[1] * k);
           d[i + 2] = Math.min(255, robe[2] * k);
-        } else if (y < cv.height * 0.30 && r < 95 && g < 90 && b < 95 &&
+        } else if (y >= cv.height * (hairY0 || 0) &&
+            y < cv.height * (hairY1 == null ? 0.30 : hairY1) &&
+            r < 95 && g < 90 && b < 95 &&
             Math.abs(r - g) < 28 && Math.abs(g - b) < 28) {
           var k2 = Math.max(r, g, b) / 60;
           d[i] = Math.min(255, hair[0] * k2 + 12); d[i + 1] = Math.min(255, hair[1] * k2 + 10);
@@ -1564,10 +1676,16 @@ function heroSpriteFrom(key, src, robeHex, hairHex, noRecolor) {
       }
       c2.putImageData(id, 0, 0);
     } catch (e) {}
-    entry.cv = cv; entry.ready = true;
+    if (mxSpriteBlank(cv)) { // fx3-130 空白唔准標 ready，隔陣重載
+      entry.retryAt = Date.now() + 1500;
+      mxSpriteDiag("SPR-BLANK-LOAD", key);
+      return;
+    }
+    entry.cv = cv; entry.ready = true; entry.checkedAt = Date.now();
   };
   img.onerror = function () { // fx3-42 載入失敗隔陣重試，唔好成個session頂舊樣
-    setTimeout(function () { if (_heroSpriteCache[key] === entry) delete _heroSpriteCache[key]; }, 4000);
+    entry.retryAt = Date.now() + 4000;
+    mxSpriteDiag("SPR-ERR", key);
   };
   img.src = src;
   return null;
@@ -1638,10 +1756,11 @@ function drawNpcSprite(x, y, facing, phase, moving, look, hgt) {
         null, null, true)
     : heroSpriteFrom("npcwalk|" + look.wt + "|" + k + "|" + look.robe + "|" + look.hair,
         set[k], look.robe, look.hair);
-  if (!cv) return false;
+  if (!cv || cv.width < 2 || cv.height < 2) return false;
   var h = hgt || 92, w = h * cv.width / cv.height;
   var bob = moving ? 0 : Math.sin(phase * 0.4) * 1.1;
   ctx.save();
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; // fx3-130 人物 alpha 保底
   ctx.fillStyle = "rgba(50,40,20,0.28)";
   ctx.beginPath(); ctx.ellipse(x, y + 3, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.drawImage(cv, x - w / 2, y - bob - h + 4, w, h);
@@ -1658,11 +1777,12 @@ function drawPlayerSprite(x, y, facing, phase, moving, running) {
   var cv = heroWalkSprite(facing, phase, moving);
   var fourDir = !!cv;
   if (!cv) cv = heroSprite();
-  if (!cv) return false;
+  if (!cv || cv.width < 2 || cv.height < 2) return false;
   var bob = fourDir ? (moving ? 0 : Math.sin(phase * 0.4) * 1.2)
     : moving ? Math.abs(Math.sin(phase)) * (running ? 5 : 3.5) : Math.sin(phase * 0.4) * 1.2;
   var h = 96, w = h * cv.width / cv.height;
   ctx.save();
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; // fx3-130 本人 alpha 永遠全可見
   ctx.fillStyle = "rgba(50,40,20,0.28)";
   ctx.beginPath(); ctx.ellipse(x, y + 3, 19, 6.5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.translate(x, y - bob);
@@ -2581,8 +2701,8 @@ var regenMult = (buffs.huichun > 0? 2.1: 1) + (buffs.wuhe > 0? 1.4: 0) +
 function buffBarHtml() {
   var pills = [];
   if (char && char.pkMode) pills.push('<span class="buffPill pk">開紅中</span>');
-  if (buffs.jinzhong > 0) pills.push('<span class="buffPill">金鐘 ' + Math.ceil(buffs.jinzhong) + 's</span>');
-  if (buffs.tuna > 0) pills.push('<span class="buffPill">吐納 ' + Math.ceil(buffs.tuna) + 's</span>');
+  if (buffs.jinzhong > 0) pills.push('<span class="buffPill" data-buff="jinzhong">金鐘 ' + Math.ceil(buffs.jinzhong) + 's</span>');
+  if (buffs.tuna > 0) pills.push('<span class="buffPill" data-buff="tuna">吐納 ' + Math.ceil(buffs.tuna) + 's</span>');
   return pills.join("") + m6BuffPills() + m7BuffPills();
 }
 // ---- 通用地圖繪製 ----
@@ -2886,10 +3006,12 @@ function craftGear() {
 function craftQuestText() {
   if (!char || !char.craftQuest) return "";
   var st = char.craftQuest.stage;
-  if (st === 1) return "第四章：強化任何裝備到 +3（而家最高 +" + char.craft.maxPlusEver + "）";
-  if (st === 2) return "第四章：組合鑲一粒石入裝備（失敗石會碎，裝備冇事）";
-  if (st === 3) return "第四章：分解一件唔用嘅裝備（白裝都得）";
-  if (st === 4) return "第四章：返蘭州城鐵匠鋪向鐵匠老魯交任務";
+  if (st === 1) return "新功能《打造》：強化任何裝備到 +3（而家最高 +" + char.craft.maxPlusEver + "）";
+  if (st === 2) return "新功能《打造》：組合鑲一粒石入裝備（失敗石會碎，裝備冇事）";
+  if (st === 3) return (typeof window !== "undefined" && window.MX_BETA)
+    ? "新功能《打造》：返蘭州城鐵匠鋪向鐵匠老魯交任務"
+    : "新功能《打造》：分解一件唔用嘅裝備（白裝都得）";
+  if (st === 4) return "新功能《打造》：返蘭州城鐵匠鋪向鐵匠老魯交任務";
   return "";
 }
 function anyFilledSocket() {
@@ -2900,16 +3022,25 @@ function checkCraftQuest() {
   var q = char.craftQuest, advanced = false;
   if (q.stage === 1 && char.craft.maxPlusEver >= 3) {
     q.stage = 2; q.base = char.craft.combineOk; advanced = true;
-      showToast("第四章：下一步組合鑲石", 3400);
+      showToast("新功能《打造》：下一步組合鑲石", 3400);
   }
   if (q.stage === 2 && (char.craft.combineOk > q.base || anyFilledSocket())) {
     // 接任務前分解過都計（同強化 +3、已鑲石一樣，唔使重做）
-    q.stage = 3; q.base = char.craft.decompTotal > 0 ? char.craft.decompTotal - 1 : 0; advanced = true;
-      showToast("第四章：下一步分解裝備", 3400);
+    // 內測冇分解：鑲石完成直接去交任務段，引導完得到
+    if (typeof window !== "undefined" && window.MX_BETA) {
+      q.stage = 4; advanced = true;
+      showToast("新功能《打造》：返鐵匠鋪交任務", 3400);
+    } else {
+      q.stage = 3; q.base = char.craft.decompTotal > 0 ? char.craft.decompTotal - 1 : 0; advanced = true;
+      showToast("新功能《打造》：下一步分解裝備", 3400);
+    }
+  }
+  if (q.stage === 3 && typeof window !== "undefined" && window.MX_BETA) {
+    q.stage = 4; advanced = true; // 舊內測存檔卡喺分解段都放行
   }
   if (q.stage === 3 && char.craft.decompTotal > q.base) {
     q.stage = 4; advanced = true;
-      showToast("第四章：返鐵匠鋪交任務", 3400);
+      showToast("新功能《打造》：返鐵匠鋪交任務", 3400);
   }
   if (advanced) { sfx("quest"); renderTracker(); }
 }
@@ -3564,11 +3695,11 @@ function acceptCraftQuest(name) {
   addMat("st_atk", 1);
   addMat("st_def", 1);
   sfx("quest");
-  pushChat("[任務] 第四章開始。老魯送咗初級強化石 ×3、逆根石 ×1、玄玉 ×1。");
+  pushChat("[新功能] 打造引導開始。老魯送咗初級強化石 ×3、逆根石 ×1、玄玉 ×1。");
   checkCraftQuest();
   persist(); renderTracker(); renderSkills();
   openDialogue(name,
-    "第四章，學打造。記住三句：組合會碎石、強化唔碎裝、成功率公開。呢度三粒初級強化石、一粒逆根石、一粒玄玉送你。" +
+    "新功能引導，學打造。記住三句：組合會碎石、強化唔碎裝、成功率公開。呢度三粒初級強化石、一粒逆根石、一粒玄玉送你。" +
     "第一步：強化任何一件裝備到 +3（著緊嗰件都得，失敗唔跌級）。之後鑲一粒石、分解一件裝備，返嚟交任務。",
     [{ label: "打開打造", fn: function () { openCraft("enhance"); } },
      { label: "遲啲先", ghost: true, fn: closeDialogue }]);
@@ -3581,7 +3712,7 @@ function finishCraftQuest(name) {
   addMat("luck_jade", 2);
   gainExp(9000);
   sfx("quest");
-  pushChat("[任務] 第四章完成！得到 8000 文、技能點 40、中級強化石 ×3、洗玉 ×2、經驗 9000。");
+  pushChat("[新功能] 打造引導完成！得到 8000 文、技能點 40、中級強化石 ×3、洗玉 ×2、經驗 9000。");
   persist(); renderHud(); renderTracker(); renderSkills();
   openDialogue(name,
     "好！強化、鑲石、分解都識晒。記住：氣運高先落手，連續失敗三次就洗玉或者唞吓；紫裝分解有玉屑，強化高段要用。" +
@@ -3611,16 +3742,38 @@ function companionGearName(member) {
 return member.lv >= 55? "渤海裝": member.lv >= 48? "泰山裝": member.lv >= 42? "開封裝"
 : member.lv >= 36? "龍門裝": member.lv >= 28? "秦陵裝": member.lv >= 20? "黃河裝": "江湖裝";
 }
-// batch3b-6：全部陣法改三人版（你 + 最多2位出戰隊友），加成補償人少咗
+// fx3-124 陣法大改第一期：唔再企陣位、冇被動加成，威力放晒落主動陣法技。
+// 全隊留喺隊長聚氣圈內約 8 秒儲滿，再全隊同步撳掣（3 秒窗口）發動。
 var FORMATION_DEFS = [
-  { id: "snake", name: "一字長蛇陣", icon: "蛇", desc: "三人一列，你企陣頭兩隊友跟尾 · 全隊攻擊 +20%", bonus: { atk: 0.2 } },
-  { id: "four", name: "四象陣", icon: "象", desc: "兩翼護法左右夾護 · 防禦 +22、護體上限 +22%", bonus: { def: 22, shield: 0.22 } },
-  { id: "bagua", name: "八卦陣", icon: "卦", desc: "三才定陰陽，隊友企你身後兩儀位 · 會心 +7%、內力回復加快", bonus: { crit: 0.07, mpRegen: 3.2 } },
-  { id: "yan", name: "雁行陣", icon: "雁", desc: "人字雁行，你係雁頭 · 移速 +16%、攻擊 +10%", bonus: { speed: 0.16, atk: 0.1 } }
+  { id: "snake", name: "一字長蛇陣", icon: "蛇", color: "#8fe388", ring: "snake", ringColor: "#2fbf9a",
+    desc: "陣技：全隊一線突進，穿透沿途敵人（全隊攻擊力合算 ×1.5）" },
+  { id: "four", name: "四象陣", icon: "象", color: "#7ac7f2", ring: "diamond", ringColor: "#e8b93d",
+    desc: "陣技：5 秒護體上限 +25%、受傷 −25%，即時回護體至六成" },
+  { id: "bagua", name: "八卦陣", icon: "卦", color: "#c9a8ff", ring: "octagon", ringColor: "#8fa8c8",
+    desc: "陣技：即時回復內力上限 30%，所有技能剩餘冷卻減 30%" },
+  { id: "yan", name: "雁行陣", icon: "雁", color: "#ffe08a", ring: "chevron", ringColor: "#4db8e8",
+    desc: "陣技：5 秒全隊移速 +25%、攻速 +20%" }
 ];
 function formationDef(id) {
   for (var i = 0; i < FORMATION_DEFS.length; i++) if (FORMATION_DEFS[i].id === id) return FORMATION_DEFS[i];
   return FORMATION_DEFS[0];
+}
+// fx3-125：聚氣圈形狀/顏色按陣法分（判定半徑 260 不變，形狀外接約等於判定圈）。
+// 陣卡小圖示同地上圈用同一形狀語言，玩家學得識對應。
+function mxFormRingSvg(f) {
+  var c = (f && f.ringColor) || "#e8b93d", sh = (f && f.ring) || "circle";
+  var inner = "";
+  if (sh === "snake") inner = '<ellipse cx="20" cy="12" rx="18" ry="7"/><path d="M4 12h32"/>';
+  else if (sh === "diamond") inner = '<polygon points="20,2 38,12 20,22 2,12"/>';
+  else if (sh === "octagon") inner = '<polygon points="12,3 28,3 37,8 37,16 28,21 12,21 3,16 3,8"/><circle cx="20" cy="12" r="3.5"/>';
+  else if (sh === "chevron") inner = '<polygon points="2,7 20,20 38,7 30,5 20,12 10,5"/>';
+  else if (sh === "star") inner = '<circle cx="20" cy="12" r="8"/><path d="M20 1v5M20 18v5M5 12h6M29 12h6M9 4l4 4M27 16l4 4M31 4l-4 4M13 16l-4 4"/>';
+  else if (sh === "square") inner = '<rect x="4" y="3" width="32" height="18"/>';
+  else if (sh === "spiral") inner = '<path d="M20 12m-3 0a3 3 0 1 1 3 3a6 6 0 1 1-6-6a9 9 0 1 1 9 9"/>';
+  else if (sh === "flame") inner = '<path d="M4 12q4-8 8 0q4-9 8-1q4-8 8 0q4-7 8 1q-2 8-8 8H12q-6 0-8-8z"/>';
+  else inner = '<circle cx="20" cy="12" r="9"/>';
+  return '<svg class="mxFormRingIco" viewBox="0 0 40 24" aria-hidden="true" fill="none" stroke="' +
+    c + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">' + inner + "</svg>";
 }
 var RIVAL_DEFS = [
   { name: "快刀阿九", weapon: "blade", lv: 18, robe: "#6e4a2f" },
@@ -3728,10 +3881,10 @@ function recruitCompanion(id) {
   sfx("quest");
   pushChat("[隊伍] " + def.name + "（" + WEAPON_TYPES[def.weapon].name + "）加入" +
     (goActive ? "出戰" : "後備") + "。出戰 " + (activeParty().length + 1) +
-    "/3 人（連你），企啱陣位先有陣法加成。" +
+    "/3 人（連你），全隊留喺聚氣圈內儲滿能量，一齊撳掣放陣法技。" +
     (goActive ? "" : "去隊伍頁「隊友」換佢上陣。"));
   showToast(def.name + (goActive ? "加入出戰！" : "加入後備（出戰已滿 3/3）"), 3400);
-  if (m.ch5 === 2) m6Ch5Advance(3, "隊友有啦。開隊伍面板揀陣法，企入陣位攞加成。");
+  if (m.ch5 === 2) m6Ch5Advance(3, "隊友有啦。開隊伍面板揀陣法，全隊入聚氣圈儲氣放陣法技。");
   persist(); renderHud(); renderTracker();
   if (panelOpen) renderPanel();
   return true;
@@ -3770,8 +3923,9 @@ m.formation = id;
   partyRuntime.formationCd = 8;
   sfx("gong");
   var def = formationDef(id);
-  showToast("變陣：" + def.name + "（" + def.desc + "，企入陣位先生效）", 3600);
-  pushChat("[陣法] 全隊變" + def.name + "：" + def.desc + "。隊友企入地上陣位圈先有加成。");
+  showToast("變陣：" + def.name + "（" + def.desc + "）", 3600);
+  pushChat("[陣法] 全隊變" + def.name + "：" + def.desc + "。全隊留喺隊長聚氣圈內約 8 秒儲滿，再一齊撳掣發動。");
+  if (typeof mxFormOnFormationChanged === "function") mxFormOnFormationChanged();
   persist();
   if (panelOpen) renderPanel();
 }
@@ -3780,7 +3934,7 @@ function setOrder(order) {
   var label = order === "attack" ? "攻擊" : order === "stay" ? "待命" : "跟隨";
   showToast("隊伍指令：" + label, 2400);
   var reply = { attack: "收到！我哋主動搵怪打，江湖人唔會亂掂。", stay: "收到，我哋喺度待命，唔走遠。",
-    follow: "收到，跟實你，企返陣位。" }[order] || "收到。";
+    follow: "收到，跟實你，入返聚氣圈。" }[order] || "收到。";
   var firstMate = activeParty().length ? companionDef(activeParty()[0].id) : null;
   pushChat("[隊伍] 指令改為「" + label + "」。" + (firstMate ? firstMate.name + "：「" + reply + "」" : ""));
   if (firstMate && partyRuntime.members[firstMate.id]) {
@@ -3793,29 +3947,21 @@ function setOrder(order) {
 function facingVec() {
   return { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[player.facing] || [0, -1];
 }
+// fx3-124：陣位取消。formationSlots 只保留做隊友跟隨錨點（唔再畫圈、唔計加成），
+// 形狀跟返各陣嘅隊形，跟隨時自然排隊；聚氣判定用隊長身邊半徑圈（05 狀態機）。
 function formationSlots() {
-  // batch3b-6 三人陣位：你係陣眼，兩位出戰隊友各企一個陣位（跟你面向轉）
   var m = m6(), fv = facingVec(), bx = -fv[0], by = -fv[1], px = -fv[1], py = fv[0];
-  // [前後, 左右]：正前後=身後距離，左右=橫向偏移
   var OFF = {
-    snake:    [[82, -16], [148, 16]],     // 一字長蛇：身後排成一列
-    four:     [[26, -118], [26, 118]],    // 四象：兩翼護法左右夾護
-    bagua:    [[76, -96], [76, 96]],      // 八卦：身後兩儀位
-    yan:      [[88, -94], [88, 94]],      // 雁行：人字兩翼
-    tiangang: [[-92, -74], [-92, 74]],    // 天罡：雙鋒在前
-    dizai:    [[14, -82], [14, 82]],      // 地載：貼身護駕
-    fenghou:  [[44, -138], [44, 138]],    // 風后：大雁展翅
-    huolin:   [[-98, 0], [98, 0]]         // 火麟：一前一後夾擊
+    snake:    [[82, -16], [148, 16]],
+    four:     [[26, -118], [26, 118]],
+    bagua:    [[76, -96], [76, 96]],
+    yan:      [[88, -94], [88, 94]],
+    tiangang: [[-92, -74], [-92, 74]],
+    dizai:    [[14, -82], [14, 82]],
+    fenghou:  [[44, -138], [44, 138]],
+    huolin:   [[-98, 0], [98, 0]]
   };
   var offs = OFF[m.formation] || OFF.snake;
-  // fx3-110 連線房：NPC 隊友收起，真人朋友企陣位（三人陣不變，兩個陣位俾朋友企）
-  if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED) {
-    return offs.slice(0, 2).map(function (o, i) {
-      return { id: "peer" + i,
-        x: player.x + bx * o[0] + px * o[1],
-        y: player.y + by * o[0] + py * o[1] };
-    });
-  }
   return activeParty().map(function (member, i) {
     var o = offs[i] || offs[offs.length - 1];
     return { id: member.id,
@@ -3823,52 +3969,15 @@ function formationSlots() {
       y: player.y + by * o[0] + py * o[1] };
   });
 }
+// fx3-124：舊企位狀態退役。active = 陣法能量儲滿/同步窗口中（俾舊呼叫點兼容），
+// bonus 永遠空（被動加成已取消）。真狀態機喺 05 mxFormState()。
 function formationStatus() {
-  // fx3-110 連線房陣法：朋友（真人）企入陣位圈計加成，規則同 NPC 隊友一樣
-  // （一位企啱半效、兩位企啱全效）；各人以自己面向計陣位。
-  if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED &&
-      typeof MX_ONLINE_PEERS === "function" && char && char.m6) {
-    var peers = MX_ONLINE_PEERS().filter(function (p) { return p.zone === zone && !p.dead; });
-    var alive = Math.min(2, peers.length);
-    if (!alive || zone === "arena") return { active: false, frac: 0, inPos: 0, alive: alive, bonus: {} };
-    var slots = formationSlots(), inPos = 0, used = {};
-    slots.forEach(function (slot) {
-      for (var i = 0; i < peers.length; i++) {
-        if (used[i]) continue;
-        if (Math.hypot(peers[i].x - slot.x, peers[i].y - slot.y) < 78) { used[i] = true; inPos++; break; }
-      }
-    });
-    var frac = inPos / alive, bonus = {};
-    var active = inPos >= 1;
-    if (active) {
-      var base = formationDef(char.m6.formation).bonus;
-      Object.keys(base).forEach(function (k) { bonus[k] = base[k] * frac; });
-    }
-    return { active: active, frac: frac, inPos: inPos, alive: alive, bonus: bonus };
-  }
-  if (!char || !char.m6 || !Array.isArray(char.m6.party) || !activeParty().length) {
-    return { active: false, frac: 0, inPos: 0, alive: 0, bonus: {} };
-  }
-  ensurePartyRuntime();
-  var slots = formationSlots(), inPos = 0, alive = 0;
-  activeParty().forEach(function (member) {
-    var rt = partyRuntime.members[member.id];
-    if (!rt || rt.hp <= 0) return;
-    alive++;
-    var slot = slots.filter(function (s) { return s.id === member.id; })[0];
-    if (slot && Math.hypot(rt.x - slot.x, rt.y - slot.y) < 78) inPos++;
-  });
-  // 三人版條件：一位隊友企啱位半效，兩位企啱全效（frac 按比例）
-  var frac = alive ? inPos / alive : 0;
-  var active = alive > 0 && inPos >= 1 && zone !== "arena";
-  var base = formationDef(char.m6.formation).bonus, bonus = {};
-  if (active) Object.keys(base).forEach(function (k) { bonus[k] = base[k] * frac; });
-  return { active: active, frac: frac, inPos: inPos, alive: alive, bonus: bonus };
+  var st = (typeof mxFormState === "function") ? mxFormState() : null;
+  if (!st) return { active: false, frac: 0, inPos: 0, alive: 0, bonus: {} };
+  return { active: st.phase === "ready" || st.phase === "window",
+    frac: st.energy / 100, inPos: st.inCount, alive: st.parts.length, bonus: {} };
 }
-function formationBonus(c) {
-  if (!c || c !== char || typeof partyRuntime === "undefined") return {};
-  return formationStatus().bonus;
-}
+function formationBonus(c) { return {}; } // fx3-124 被動加成取消
 function gainCompanionExp(n) {
   var m = m6();
   m.party.forEach(function (member) {
@@ -4103,31 +4212,37 @@ function m6Ch5Advance(stage, msg) {
 function m6QuestText() {
   if (!char || char.quest.stage < 20) return "";
   var m = m6(), k = m.ch5Kills;
-  if (m.ch5 === 0) return char.level >= 18 ? "第五章：去鄭州（華清池東邊／馬車）搵知府接任務" : "";
-  if (m.ch5 === 1) return "第五章：去鄭州府衙搵知府報到";
-  if (m.ch5 === 2) return "第五章：招募一位隊友（選單 → 隊伍，或招賢館小滿）";
-  if (m.ch5 === 3) return "第五章：揀陣法，帶隊友企入地上陣位攞加成";
-  if (m.ch5 === 4) return "第五章：去黃河渡口打倒水匪／鯉精 " + Math.min(k, 4) + "/4";
-  if (m.ch5 === 5) return "第五章：打倒黃河四鬼 " + Math.min(k, 4) + "/4（河神廟一帶）";
-  if (m.ch5 === 6) return "第五章：去秦陵打倒兵俑／祭俑 " + Math.min(k, 4) + "/4（小心機關）";
-  if (m.ch5 === 7) return "第五章：打倒頭目刑天（秦陵東邊）";
-  if (m.ch5 === 8) return "第五章：去龍門打倒石猿／刀客 " + Math.min(k, 4) + "/4";
-  if (m.ch5 === 9) return "第五章：打倒頭目矮人校尉（龍門東邊）";
-  if (m.ch5 === 10) return "第五章：去比武場贏一場比武（鄭州雷震／蘭州比武教頭）";
-  if (m.ch5 === 11) return "第五章：開紅（角色面板）喺野外擊退一名江湖人";
-  if (m.ch5 === 12) return "第五章：洗名到惡名低過 20（洗名丹／鄭州知府），再返府衙交任務";
-  if (m.ch5 === 13) return "第五章：返鄭州府衙向知府交任務";
+  if (m.ch5 === 0) return char.level >= 20 ? "主線第五章上《黃河四鬼》：去鄭州搵知府接任務（建議 Lv.20，Boss 四鬼建議 Lv.23）" : "主線第五章上《黃河四鬼》未開：要 Lv.20（你 Lv." + char.level + "），先刷怪／懸賞／演武／試煉塔／刷裝強化";
+  if (m.ch5 === 1) return "主線第五章上《黃河四鬼》：去鄭州府衙搵知府報到";
+  if (m.ch5 === 2) return "主線第五章上《黃河四鬼》：去黃河渡口打倒水匪／鯉精";
+  if (m.ch5 === 3) return "主線第五章上《黃河四鬼》：去黃河渡口打倒水匪／鯉精";
+  if (m.ch5 === 4) return "主線第五章上《黃河四鬼》：去黃河渡口打倒水匪／鯉精 " + Math.min(k, 4) + "/4";
+  if (m.ch5 === 5) return "主線第五章上《黃河四鬼》：打倒黃河四鬼 " + Math.min(k, 4) + "/4（建議 Lv.23）";
+  if (m.ch5 === 6) return (typeof mxQLocked === "function" && mxQLocked("5b")) ? "主線第五章中《秦陵刑天》未開：要 Lv.25（你 Lv." + char.level + "），先刷怪／懸賞／演武／試煉塔／刷裝強化" : "主線第五章中《秦陵刑天》：去秦陵打倒兵俑／祭俑 " + Math.min(k, 4) + "/4";
+  if (m.ch5 === 7) return "主線第五章中《秦陵刑天》：打倒頭目刑天（建議 Lv.29）";
+  if (m.ch5 === 8) return (typeof mxQLocked === "function" && mxQLocked("5c")) ? "主線第五章下《龍門校尉》未開：要 Lv.31（你 Lv." + char.level + "），先刷怪／懸賞／演武／試煉塔／刷裝強化" : "主線第五章下《龍門校尉》：去龍門打倒石猿／刀客 " + Math.min(k, 4) + "/4";
+  if (m.ch5 === 9) return "主線第五章下《龍門校尉》：打倒頭目矮人校尉（建議 Lv.35）";
+  if (m.ch5 === 10) return "主線第五章下《龍門校尉》：返鄭州府衙向知府交任務";
+  if (m.ch5 === 11) return "主線第五章下《龍門校尉》：返鄭州府衙向知府交任務";
+  if (m.ch5 === 12) return "主線第五章下《龍門校尉》：返鄭州府衙向知府交任務";
+  if (m.ch5 === 13) return "主線第五章下《龍門校尉》：返鄭州府衙向知府交任務";
   return "";
 }
 function m6QuestMark() {
   if (!char || char.quest.stage < 20) return null;
   var m = m6();
-  if (m.ch5 === 0 && char.level >= 18) return { zone: "zhengzhou", x: 420, y: 820 };
+  if (m.ch5 === 0 && char.level >= 20) return { zone: "zhengzhou", x: 420, y: 820 };
   if (m.ch5 === 1 || m.ch5 === 12 || m.ch5 === 13) return { zone: "zhengzhou", x: 420, y: 820 };
   if (m.ch5 === 2) return { zone: "zhengzhou", x: 1500, y: 820 };
   if (m.ch5 === 4 || m.ch5 === 5) return { zone: "huanghe", x: 1500, y: 850 };
-  if (m.ch5 === 6 || m.ch5 === 7) return { zone: "qinling", x: 1600, y: 850 };
-  if (m.ch5 === 8 || m.ch5 === 9) return { zone: "longmen", x: 1600, y: 900 };
+  if (m.ch5 === 6 || m.ch5 === 7) {
+    if (typeof mxQLocked === "function" && mxQLocked("5b")) return null; // 鎖住唔標記唔導航入高級區
+    return { zone: "qinling", x: 1600, y: 850 };
+  }
+  if (m.ch5 === 8 || m.ch5 === 9) {
+    if (typeof mxQLocked === "function" && mxQLocked("5c")) return null;
+    return { zone: "longmen", x: 1600, y: 900 };
+  }
   if (m.ch5 === 10) return { zone: "zhengzhou", x: 940, y: 820 };
   return null;
 }
@@ -4154,7 +4269,8 @@ function m6OnKill(mon) {
     4: ["riverbandit", "carp"], 5: ["ghost"], 6: ["qinshibing", "qincaster", "qinbat"],
     8: ["longmenape", "longmenbandit", "waterdragon"]
   };
-  if (stageTypes[m.ch5] && stageTypes[m.ch5].indexOf(mon.type) >= 0) {
+  if (stageTypes[m.ch5] && stageTypes[m.ch5].indexOf(mon.type) >= 0 &&
+      !(typeof mxQLocked === "function" && ((m.ch5 === 6 && mxQLocked("5b")) || (m.ch5 === 8 && mxQLocked("5c"))))) {
     m.ch5Kills++;
     var need = 4;
     if (m.ch5Kills >= need) {
@@ -4164,14 +4280,19 @@ function m6OnKill(mon) {
         6: "秦陵外圍清咗。地宮門前有刑天，帶齊隊友同藥。",
         8: "龍門外圍清咗。矮人校尉喺東邊，係一場硬仗。"
       }[m.ch5];
-      m6Ch5Advance(m.ch5 + 1, nextMsg);
+      var _nx = m.ch5 + 1;
+      m6Ch5Advance(_nx, nextMsg);
+      if (_nx === 6 && typeof mxQSubReward === "function") mxQSubReward("5a", 6000, 30, 5000, "第五章上《黃河四鬼》完成");
+      if (_nx === 6 && typeof mxQLockCheck === "function") mxQLockCheck("5b", 25, "第五章中《秦陵刑天》");
     } else renderTracker();
   }
   if (mon.type === "xingtian" && m.ch5 === 7) {
     m6Ch5Advance(8, "刑天倒下！去龍門，石猿刀客等緊你。");
+    if (typeof mxQSubReward === "function") mxQSubReward("5b", 9000, 45, 8000, "第五章中《秦陵刑天》完成");
+    if (typeof mxQLockCheck === "function") mxQLockCheck("5c", 31, "第五章下《龍門校尉》");
   }
   if (mon.type === "dwarf" && m.ch5 === 9) {
-    m6Ch5Advance(10, "矮人校尉敗咗！返鄭州比武場贏一場，證明實力。");
+    m6Ch5Advance(13, "矮人校尉敗咗！返鄭州府衙交任務。比武同開紅洗名去任務頁新功能引導學。");
   }
 }
 function m6OnArrive(z) {
@@ -4193,7 +4314,7 @@ function m6OnArrive(z) {
     pushChat("[江湖] 黃名入城，惡名 " + Math.floor(char.infamy) + "，喺安全區慢慢退，唔好再殺人。");
   }
   var m = m6();
-  if (m.ch5 === 0 && char.level >= 18 && z === "zhengzhou") {
+  if (m.ch5 === 0 && char.level >= 20 && z === "zhengzhou") {
     m6Ch5Advance(1, "到鄭州啦，去府衙搵知府。");
   }
   renderTracker();
@@ -4204,7 +4325,7 @@ function m6NpcMark(npc) {
   if (npc.role === "guide" && zone === "zhengzhou" && (m.ch5 === 1 || m.ch5 === 13)) return m.ch5 === 13 ? "?" : "!";
   if (npc.role === "party" && m.ch5 === 2) return "!";
   if (npc.role === "duel" && m.ch5 === 10) return "!";
-  if (npc.role === "quest" && char.quest.stage >= 20 && m.ch5 === 0 && char.level >= 18) return "!";
+  if (npc.role === "quest" && char.quest.stage >= 20 && m.ch5 === 0 && char.level >= 20) return "!";
   return null;
 }
 function m6Talk(npc) {
@@ -4212,17 +4333,17 @@ function m6Talk(npc) {
   if (npc.role === "duel") { openDuelDialogue(npc.def.name); return true; }
   if (npc.role === "party") {
     openDialogue(npc.def.name,
-      "江湖路遠，有隊友先行得遠。三人隊：你加兩位出戰隊友，其餘隊友做後備隨時換人；揀啱陣法，企入地上陣位圈先有加成。" +
+      "江湖路遠，有隊友先行得遠。三人隊：你加兩位出戰隊友，其餘隊友做後備隨時換人；揀啱陣法，全隊入聚氣圈儲氣，一齊撳掣放陣法技。" +
       "隊友會自己打怪、醫者會治療，倒下返安全區就復活。去隊伍面板招募啦。",
       [{ label: "開隊伍面板", fn: function () { closeDialogue(); setPanel(true, "party"); } },
        { label: "遲啲先", ghost: true, fn: closeDialogue }]);
     return true;
   }
-  if (npc.role === "quest" && char.quest.stage >= 20 && m.ch5 === 0 && char.level >= 18) {
+  if (npc.role === "quest" && char.quest.stage >= 20 && m.ch5 === 0 && char.level >= 20) {
     openDialogue("里正周伯",
-      "第五章啦。鄭州知府出咗招賢榜：黃河四鬼、秦陵刑天、龍門矮人校尉，一路打過去。" +
+      "主線第五章上《黃河四鬼》啦。鄭州知府出咗招賢榜，之後秦陵刑天、龍門矮人校尉分三段打，夠級先開下一段。" +
       "嗰邊興組隊同陣法，仲有比武排名。搭馬車去鄭州，或者由華清池東邊路口行過去。",
-      [{ label: "接第五章 · 去鄭州", fn: function () {
+      [{ label: "接第五章上 · 去鄭州", fn: function () {
           m6Ch5Advance(1, "去鄭州府衙搵知府報到。");
           closeDialogue();
         } },
@@ -4231,12 +4352,18 @@ function m6Talk(npc) {
   }
   if (npc.role === "guide" && zone === "zhengzhou") {
     var opts = [];
-    if (m.ch5 === 1) {
-      opts.push({ label: "接第五章任務", fn: function () {
-        if (m6().party.length >= 1) m6Ch5Advance(3, "你已經有隊友。揀陣法，企入陣位攞加成，再去黃河。");
-        else m6Ch5Advance(2, "先去招賢館或者隊伍面板招募一位隊友。");
+    if (m.ch5 === 1 && char.level < 20) {
+      opts.push({ label: "第五章上要 Lv.20 先開（你 Lv." + char.level + "）", fn: function () {
+        openDialogue("鄭州知府", "黃河四鬼唔係講笑，第五章上要 Lv.20 先接得。你而家 Lv." + char.level +
+          "，先刷怪、接懸賞、打演武同試煉塔、刷裝強化，夠級再嚟，任務等你。",
+          [{ label: "去升級", fn: closeDialogue }]);
+      } });
+    }
+    if (m.ch5 === 1 && char.level >= 20) {
+      opts.push({ label: "接第五章上《黃河四鬼》", fn: function () {
+        m6Ch5Advance(4, "去黃河渡口打水匪鯉精。招募隊友同陣法去任務頁新功能引導學，唔阻主線。");
         openDialogue("鄭州知府",
-          "黃河四鬼截船、秦陵刑天守墓、龍門矮人校尉佔山。一個人打唔晒，招隊友、排陣法先去。" +
+          "黃河四鬼截船，先清渡口水匪鯉精，再收拾四鬼。秦陵同龍門之後分段開，夠級先去。" +
           "比武場可以練手，野外開紅殺江湖人會加惡名，紅名官府追捕，記得洗名。",
           [{ label: "知道啦", fn: closeDialogue }]);
       } });
@@ -4244,11 +4371,14 @@ function m6Talk(npc) {
     if (m.ch5 === 13) {
       opts.push({ label: "交第五章 · 領獎勵", fn: function () {
         m6().ch5 = 14;
-        char.silver += 30000; char.skillPoints += 150;
+        // 未派細章一次過補足（舊存檔進行中收足舊全額；新玩家只剩尾段）
+        var rw = (typeof mxQChapterTurnIn === "function")
+          ? mxQChapterTurnIn(["5a", "5b", "5c"]) : { silver: 15000, skill: 75, exp: 15000 };
+        char.silver += rw.silver; char.skillPoints += rw.skill;
         addMat("enh3", 3); addMat("wash_name", 2);
-        gainExp(28000);
+        gainExp(rw.exp);
         sfx("quest");
-        pushChat("[任務] 第五章完成！得到 30000 文、技能點 150、高級強化石 ×3、洗名丹 ×2、經驗 28000。");
+        pushChat("[任務] 第五章完成！得到 " + rw.silver + " 文、技能點 " + rw.skill + "、高級強化石 ×3、洗名丹 ×2、經驗 " + rw.exp + "（三段尾獎總額同舊全額一樣）。");
         persist(); renderHud(); renderTracker();
         openDialogue("鄭州知府",
           "四鬼、刑天、矮人校尉都除咗，比武有排名，開紅識收刀洗名——你已經係一方人物。" +
@@ -4303,8 +4433,8 @@ function renderPartyPanel() {
   var m = m6(), fs = formationStatus();
   var html = '<div class="pTitle">隊伍 · 陣法</div>';
   html += '<div class="pointsBanner" style="text-align:left">出戰 ' + (activeParty().length + 1) + '/3 人隊 · ' +
-    formationDef(m.formation).name + (fs.active ? "生效中（" + fs.inPos + "/" + fs.alive + " 企啱位）" :
-      m.party.length ? "未生效（隊友企入地上陣位圈先有加成）" : "（招募隊友先排到陣）") + "</div>";
+    formationDef(m.formation).name + (fs.active ? "就緒，全隊撳掣發動" :
+      m.party.length ? "聚氣放陣技（全隊入聚氣圈儲滿一齊撳掣）" : "（招募隊友先聚到氣）") + "</div>";
   html += '<div class="pSec"><div class="pTitle">陣法（切換冷卻 8 秒）</div></div>';
   FORMATION_DEFS.forEach(function (f) {
     html += itemRow(f.icon, m.formation === f.id ? "#c0392b" : "#5a4630", f.name,
@@ -4319,10 +4449,10 @@ function renderPartyPanel() {
         String(m.order === o[0]) + '">' + o[1] + "</button>";
     }).join("") + "</div>";
   html += '<div style="color:var(--dim);font-size:calc(var(--u)*10.5px);line-height:1.55">' +
-    "跟隨：企陣位，怪埋身先還手。攻擊：主動打你嘅目標同附近怪。待命：企定唔郁（陣法多數唔生效）。" +
+    "跟隨：跟實你，怪埋身先還手。攻擊：主動打你嘅目標同附近怪。待命：企定唔郁（聚氣要入圈，待命會拖慢）。" +
     "醫者會治療全隊；隊友倒下返安全區復活。</div>";
   html += '<div class="pSec"><div class="pTitle">隊友</div></div>';
-  if (!m.party.length) html += '<div class="pSec" style="color:var(--dim);font-size:calc(var(--u)*10.5px);line-height:1.55">未有隊友。招募一位，兩個人先排到陣。</div>';
+  if (!m.party.length) html += '<div class="pSec" style="color:var(--dim);font-size:calc(var(--u)*10.5px);line-height:1.55">未有隊友。招募一位，有隊友先聚到氣放陣法技。</div>';
   ensurePartyRuntime();
   m.party.forEach(function (member) {
     var def = companionDef(member.id), rt = partyRuntime.members[member.id];
@@ -4396,19 +4526,19 @@ function m6BuffPills() {
   var pills = [];
   if (!char) return "";
   if (duelState) pills.push('<span class="buffPill pk">比武 ' + duelState.wins + "：" + duelState.losses + "</span>");
-  if (char.m6 && char.m6.party && activeParty().length) {
-    var fs = formationStatus();
-    pills.push('<span class="buffPill">' + formationDef(char.m6.formation).name +
-      (fs.active ? "生效" : "未企啱位") + "</span>");
-  }
+  // fx3-125：聚氣狀態搬晒去右下圓形陣法掣，左邊唔再出重複 pill
+  if (buffs.formFour > 0) pills.push('<span class="buffPill" data-formbuff="four">四象護體 ' + Math.ceil(buffs.formFour) + "s</span>");
+  if (buffs.formDizai > 0) pills.push('<span class="buffPill" data-formbuff="dizai">地載霸體 ' + Math.ceil(buffs.formDizai) + "s</span>");
+  if (buffs.formYan > 0) pills.push('<span class="buffPill" data-formbuff="yan">雁行疾風 ' + Math.ceil(buffs.formYan) + "s</span>");
+  if (buffs.formFenghou > 0) pills.push('<span class="buffPill" data-formbuff="fenghou">風后閃避 ' + Math.ceil(buffs.formFenghou) + "s</span>");
   if (settings.autoNav || settings.autoBattle) {
     pills.push('<span class="buffPill">自動' + (settings.autoNav && settings.autoBattle ? "導航+戰鬥" :
       settings.autoNav ? "導航" : "戰鬥") + "</span>");
   }
   if (char.infamy >= 60) pills.push('<span class="buffPill pk">紅名 ' + Math.floor(char.infamy) + "</span>");
   else if (char.infamy >= 20) pills.push('<span class="buffPill">黃名 ' + Math.floor(char.infamy) + "</span>");
-  if (buffs.huichun > 0) pills.push('<span class="buffPill">回春 ' + Math.ceil(buffs.huichun) + "s</span>");
-  if (buffs.houtuo > 0) pills.push('<span class="buffPill">厚土 ' + Math.ceil(buffs.houtuo) + "s</span>");
+  if (buffs.huichun > 0) pills.push('<span class="buffPill" data-buff="huichun">回春 ' + Math.ceil(buffs.huichun) + "s</span>");
+  if (buffs.houtuo > 0) pills.push('<span class="buffPill" data-buff="houtuo">厚土 ' + Math.ceil(buffs.houtuo) + "s</span>");
   return pills.join("");
 }
 
@@ -5086,13 +5216,10 @@ function companionTick(dt) {
   if (typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED) return;
   ensurePartyRuntime();
   var m = m6(), slots = formationSlots();
-  var fs = formationStatus();
-  if (m.ch5 === 3 && fs.active) {
-    m6Ch5Advance(4, "陣法生效！去黃河渡口打水匪鯉精，隊友會幫手。");
-  }
-  if (fs.active && fs.bonus.mpRegen) {
-    var d0 = derived(char);
-    char.mp = Math.min(d0.maxMp, char.mp + fs.bonus.mpRegen * dt);
+  // fx3-124：ch5 陣法步改為「開始聚氣」即推進（唔再等企位生效）
+  var formSt = (typeof mxFormState === "function") ? mxFormState() : null;
+  if (m.ch5 === 3 && formSt && (formSt.energy > 0 || formSt.phase === "ready" || formSt.phase === "window")) {
+    m6Ch5Advance(4, "陣法聚氣成功！去黃河渡口打水匪鯉精，儲滿一齊撳掣放陣法技。");
   }
   m.party.forEach(function (member) {
     var def = companionDef(member.id), rt = partyRuntime.members[member.id];
@@ -5109,10 +5236,15 @@ function companionTick(dt) {
     }
     if (isSafeHere()) rt.hp = Math.min(maxHp, rt.hp + maxHp * 0.08 * dt);
     // 怪打隊友（簡化：埋身嘅激怒怪持續扣血）
+    if (rt.formGuardT > 0) rt.formGuardT -= dt;
+    if (rt.formYanT > 0) rt.formYanT -= dt;
+    if (rt.formFenghouT > 0) rt.formFenghouT -= dt;
     monsters.forEach(function (mon) {
       if (mon.dead || !mon.aggro) return;
       if (Math.hypot(mon.x - rt.x, mon.y - rt.y) < 95) {
-        rt.hp -= mon.atk * 0.3 * dt * (mon.boss ? (def.role === "tank" ? 0.4 : 0.6) : 1);
+        // fx3-124 四象/地載陣技：隊友受傷跟住減（formGuard = 0.75 / 0.6）
+        rt.hp -= mon.atk * 0.3 * dt * (mon.boss ? (def.role === "tank" ? 0.4 : 0.6) : 1) *
+          (rt.formGuardT > 0 ? (rt.formGuard || 1) : 1);
       }
     });
     if (rt.hp <= 0) {
@@ -5142,13 +5274,18 @@ function companionTick(dt) {
           if (healWorst === "player") {
             var heal = dd.maxHp * (healBoss ? 0.125 : 0.14); // fx3-89 單點測試：Boss 戰治療 18%→12.5%（冷卻 2.8s 不變）
             char.hp = Math.min(dd.maxHp, char.hp + heal);
-            mxFxReleaseAt(player.x, player.y - 34, "shield", def.robe, 0, 64, null, null, false, false);
+            // fx3-150 醫者治療素材版（回春訣），未載入行程式盾形
+            if (!(typeof mxMatCompanionFx === "function" &&
+                mxMatCompanionFx(def, rt, player, 0, true)))
+              mxFxReleaseAt(player.x, player.y - 34, "shield", def.robe, 0, 64, null, null, false, false);
             addFloater(player.x, player.y - 108, def.name + "治療 +" + Math.round(heal), "#8fe388", 19);
           } else {
             var wrt = partyRuntime.members[healWorst.id];
             if (!wrt || wrt.hp <= 0) return;
             wrt.hp = Math.min(companionMaxHp(healWorst), wrt.hp + companionMaxHp(healWorst) * 0.22);
-            mxFxReleaseAt(wrt.x, wrt.y - 34, "shield", def.robe, 0, 64, null, null, false, false);
+            if (!(typeof mxMatCompanionFx === "function" &&
+                mxMatCompanionFx(def, rt, wrt, 0, true)))
+              mxFxReleaseAt(wrt.x, wrt.y - 34, "shield", def.robe, 0, 64, null, null, false, false);
             addFloater(wrt.x, wrt.y - 96, "治療", "#8fe388", 18);
           }
           sfx("quest");
@@ -5165,7 +5302,7 @@ function companionTick(dt) {
         foe = pickAutoTargetFrom(rt.x, rt.y, 760, 560,
           { filter: function (mon) { return !isSafeHere(zone, mon.x, mon.y); } });
       } else {
-        // 跟隨：優先企陣位，怪好埋身先還手（任務目標優先，其次最近）
+        // 跟隨：跟實玩家，怪好埋身先還手（任務目標優先，其次最近）
         foe = pickAutoTarget(210, 210,
           { filter: function (mon) { return mon.aggro; } });
       }
@@ -5174,6 +5311,10 @@ function companionTick(dt) {
     var slot = slots.filter(function (s) { return s.id === member.id; })[0];
     var destX = slot ? slot.x : player.x - 80, destY = slot ? slot.y : player.y + 50;
     var chasing = false;
+    // fx3-124：陣法就緒/同步窗口期間，圈外 NPC 主動向隊長靠攏（保證跟撳有效）
+    var formGather = formSt && (formSt.phase === "ready" || formSt.phase === "window") &&
+      Math.hypot(rt.x - player.x, rt.y - player.y) > 190;
+    if (formGather) { foe = null; destX = player.x; destY = player.y + 30; }
     var ranged = def.weapon === "bow" || def.weapon === "dart" || def.role === "heal";
     if (foe) {
       var fd = Math.hypot(foe.x - rt.x, foe.y - rt.y);
@@ -5183,9 +5324,9 @@ function companionTick(dt) {
         rt.facing = Math.abs(foe.x - rt.x) >= Math.abs(foe.y - rt.y)
           ? (foe.x < rt.x ? "left" : "right") : (foe.y < rt.y ? "up" : "down");
         if (rt.atkCd <= 0 && def.role !== "heal") {
-          rt.atkCd = mxMateBasicInterval(); // batch3b-26 隊友節奏同步拉長
+          rt.atkCd = mxMateBasicInterval() * (rt.formYanT > 0 ? 0.83 : 1); // 雁行陣技攻速 +20%
           rt.phase += 2;
-          var raw = companionAtk(member) * (0.9 + Math.random() * 0.2) * (fs.active ? 1.15 : 1) * (foe.boss ? 1.15 : 1);
+          var raw = companionAtk(member) * (0.9 + Math.random() * 0.2) * (foe.boss ? 1.15 : 1); // fx3-124 移除企位 +15%
           var mateFoe = foe, mateRaw = raw;
           rt.mxAtkN = (rt.mxAtkN || 0) + 1;
           var isSkill = rt.mxAtkN % 4 === 0; // 每四下一下招式：前搖＋代表色，傷害同普攻一樣唔加數值
@@ -5194,8 +5335,13 @@ function companionTick(dt) {
           var mateStrike = function () {
             if (rt.hp <= 0 || mateFoe.dead || dead) return;
             var ang2 = Math.atan2(mateFoe.y - rt.y, mateFoe.x - rt.x);
-            mxFxReleaseAt(rt.x, rt.y - 34, mateForm, def.robe, ang2,
-              ranged ? 150 : 104, mateFoe.x, mateFoe.y - 36, isSkill && !ranged, false);
+            // fx3-150 隊友招式素材版（按武器代表招）；普攻照舊程式形
+            var mateMat = isSkill &&
+              typeof mxMatCompanionFx === "function" &&
+              mxMatCompanionFx(def, rt, mateFoe, ang2, false);
+            if (!mateMat)
+              mxFxReleaseAt(rt.x, rt.y - 34, mateForm, def.robe, ang2,
+                ranged ? 150 : 104, mateFoe.x, mateFoe.y - 36, isSkill && !ranged, false);
             if (isSkill) addFloater(rt.x, rt.y - 112, def.name + "招式", def.robe === "#e8e0c8" ? "#2e7d74" : def.robe, 18);
             sfx("swing");
             if (ranged) {
@@ -5241,7 +5387,7 @@ function companionTick(dt) {
     var dx = destX - rt.x, dy = destY - rt.y, dist = Math.hypot(dx, dy);
     if (dist > 950) { rt.x = player.x - 80; rt.y = player.y + 50; lzPullOutOfRiver(rt); return; }
     if (dist > (chasing ? (ranged ? 240 : 68) : 16)) {
-      var speed = Math.min(430, 240 + dist * 0.55);
+      var speed = Math.min(formGather ? 680 : 430, 240 + dist * 0.55) * ((rt.formYanT > 0 || rt.formFenghouT > 0) ? 1.25 : 1);
       var csteer = lzBridgeSteer(rt.x, rt.y, destX, destY);
       var cvx = csteer ? csteer.x - rt.x : dx, cvy = csteer ? csteer.y - rt.y : dy;
       var cvd = Math.hypot(cvx, cvy) || 1;
@@ -5427,31 +5573,106 @@ function m6Tick(dt) {
     }
   }
 }
+var MX_FORM_RADIUS = 260; // fx3-124 聚氣圈半徑（世界單位）；客人判定寬容 +40 見 05
 function m6Drawables(drawables, time, saver) {
   if (!char) return;
-  // 陣位圈
-  if (zone !== "arena" && char.m6 && char.m6.party &&
-      (char.m6.party.length || (typeof MX_ONLINE_ROOM_STARTED !== "undefined" && MX_ONLINE_ROOM_STARTED)) &&
-      !isSafeHere()) {
-    var fs = formationStatus();
-    formationSlots().forEach(function (slot) {
+  // fx3-124 聚氣圈：以隊長為中心（單機=自己，房間=房主），邊界全隊見到。
+  // fx3-126：縱軸比例 0.78，畫面邊界貼近正圓判定（舊 0.45 太扁，上下 180px 似圈外）。
+  if (zone !== "arena" && typeof mxFormState === "function") {
+    var fst = mxFormState();
+    if (fst.parts.length >= 2 && fst.phase !== "blocked" && fst.leader) {
+      var lx = fst.leader.x, ly = fst.leader.y;
+      var ready = fst.phase === "ready" || fst.phase === "window";
+      var allIn = fst.inCount >= fst.parts.length;
+      // fx3-125：形狀/顏色按陣法分，判定半徑不變；有人圈外就轉橙色警示
+      var fdef = formationDef(fst.fid);
+      var ringCol = fdef.ringColor || "#e8b93d";
+      var pulse = ready ? 0.75 + Math.sin(time * 6) * 0.25 : 0.85;
       drawables.push({
-        baseY: slot.y - 6,
+        baseY: ly - 400,
         draw: function () {
-          ctx.strokeStyle = fs.active ? "rgba(143,227,136,0.9)" : "rgba(242,209,107,0.75)";
-          ctx.lineWidth = 3;
-          ctx.setLineDash([8, 6]);
+          var R = MX_FORM_RADIUS, ry = R * 0.78, sh = fdef.ring || "circle"; // fx3-126 縱比拉高貼近判定圈
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.globalAlpha = pulse;
+          ctx.strokeStyle = allIn || ready ? ringCol : "#ff965a";
+          ctx.lineWidth = ready ? 4.5 : 3.5;
+          ctx.setLineDash([14, 9]);
           ctx.beginPath();
-          ctx.ellipse(slot.x, slot.y, 40, 17, 0, 0, Math.PI * 2);
+          if (sh === "diamond") {
+            ctx.moveTo(R, 0); ctx.lineTo(0, ry); ctx.lineTo(-R, 0); ctx.lineTo(0, -ry);
+            ctx.closePath();
+          } else if (sh === "square") {
+            ctx.rect(-R * 0.94, -ry * 0.94, R * 1.88, ry * 1.88);
+          } else if (sh === "octagon") {
+            for (var i = 0; i < 8; i++) {
+              var a = Math.PI / 8 + i * Math.PI / 4;
+              var px = Math.cos(a) * R, py = Math.sin(a) * ry;
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+          } else if (sh === "chevron") {
+            ctx.moveTo(-R, -ry * 0.35); ctx.lineTo(0, ry); ctx.lineTo(R, -ry * 0.35);
+            ctx.lineTo(R * 0.55, -ry * 0.8); ctx.lineTo(0, -ry * 0.05);
+            ctx.lineTo(-R * 0.55, -ry * 0.8); ctx.closePath();
+          } else if (sh === "flame") {
+            for (var j = 0; j <= 48; j++) {
+              var fa = j / 48 * Math.PI * 2;
+              var fr = 1 + Math.sin(fa * 12) * 0.055;
+              var fx2 = Math.cos(fa) * R * fr, fy2 = Math.sin(fa) * ry * fr;
+              if (j === 0) ctx.moveTo(fx2, fy2); else ctx.lineTo(fx2, fy2);
+            }
+            ctx.closePath();
+          } else {
+            ctx.ellipse(0, 0, R, ry, 0, 0, Math.PI * 2);
+          }
           ctx.stroke();
           ctx.setLineDash([]);
-          ctx.fillStyle = fs.active ? "rgba(143,227,136,0.16)" : "rgba(242,209,107,0.12)";
-          ctx.beginPath();
-          ctx.ellipse(slot.x, slot.y, 40, 17, 0, 0, Math.PI * 2);
+          ctx.globalAlpha = ready ? 0.13 : 0.07;
+          ctx.fillStyle = ringCol;
           ctx.fill();
+          ctx.globalAlpha = pulse;
+          // 陣意內紋（唔影響判定）：蛇一字線／天罡星芒／風后旋弧／八卦中心
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          if (sh === "snake") {
+            ctx.moveTo(-R * 0.92, 0); ctx.lineTo(R * 0.92, 0);
+            ctx.moveTo(-R * 0.55, -ry * 0.4); ctx.lineTo(-R * 0.38, 0);
+            ctx.lineTo(-R * 0.55, ry * 0.4);
+            ctx.moveTo(R * 0.38, -ry * 0.4); ctx.lineTo(R * 0.55, 0);
+            ctx.lineTo(R * 0.38, ry * 0.4);
+          } else if (sh === "star") {
+            for (var k = 0; k < 8; k++) {
+              var sa = k * Math.PI / 4;
+              ctx.moveTo(Math.cos(sa) * R * 0.78, Math.sin(sa) * ry * 0.78);
+              ctx.lineTo(Math.cos(sa) * R * 1.02, Math.sin(sa) * ry * 1.02);
+            }
+          } else if (sh === "spiral") {
+            for (var m = 0; m < 3; m++) {
+              var a0 = m * Math.PI * 2 / 3 + time * 0.7;
+              ctx.moveTo(Math.cos(a0) * R * 0.35, Math.sin(a0) * ry * 0.35);
+              ctx.quadraticCurveTo(Math.cos(a0 + 0.9) * R * 0.85,
+                Math.sin(a0 + 0.9) * ry * 0.85,
+                Math.cos(a0 + 1.7) * R * 0.95, Math.sin(a0 + 1.7) * ry * 0.95);
+            }
+          } else if (sh === "octagon") {
+            ctx.ellipse(0, 0, R * 0.2, ry * 0.2, 0, 0, Math.PI * 2);
+          }
+          ctx.stroke();
+          // 能量弧：跟聚氣進度掃（白金色，同陣色分得開）
+          if (fst.energy > 0 && !ready) {
+            ctx.globalAlpha = 0.95;
+            ctx.strokeStyle = "#fff3c4";
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, R, ry, 0,
+              -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, fst.energy / 100));
+            ctx.stroke();
+          }
+          ctx.restore();
         }
       });
-    });
+    }
   }
   // 隊友（fx3-110 連線房收起，唔畫）
   if (zone !== "arena" && char.m6 && char.m6.party &&

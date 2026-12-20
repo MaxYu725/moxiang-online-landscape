@@ -3066,15 +3066,75 @@ border:1.5px solid #8a6a42;background:transparent;color:var(--paper);font-weight
   body.fs #mxCombo{top:calc(var(--safeT) + var(--u)*72px)}
   #mxCombo.hot{border-color:#ff9a3d;color:#ffd94a}
   body.panel-open #mxCombo,body.dialogue-open #mxCombo{display:none!important}
-  #mxLifeBtn,#mxComboBtn{position:absolute;bottom:calc(var(--safeB) + var(--u)*162px);left:50%;
+  #mxLifeBtn{position:absolute;bottom:calc(var(--safeB) + var(--u)*162px);left:50%;
     transform:translateX(-50%);z-index:31;padding:calc(var(--u)*9px) calc(var(--u)*18px);
     border-radius:999px;cursor:pointer;color:#fff7e0;border:1.5px solid #d9a441;
     font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*15px);
     box-shadow:0 4px 14px rgba(0,0,0,.45);background:linear-gradient(180deg,#2e7d74,#1f5a52)}
-  #mxComboBtn{background:linear-gradient(180deg,#b03a2e,#7a2418);bottom:calc(var(--safeB) + var(--u)*206px)}
-  #mxComboBtn.ready{border-color:#ffd94a;box-shadow:0 0 16px rgba(242,209,107,.75)}
+  /* fx3-125 陣法技掣：右下技能簇圓形掣（單字「陣」＋下方陣名，
+     同正常技能同一設計；圖示美術之後換 .mxFormGlyph 內容） */
+  #mxFormSkillBtn{--formPct:0;--formCol:#e8b93d;z-index:31;overflow:visible;
+    background:radial-gradient(circle at 35% 30%,rgba(250,243,222,.97),rgba(233,220,188,.95));
+    color:#2b2118;border:2px solid rgba(43,33,24,.85)}
+  #mxFormSkillBtn .mxFormRing{position:absolute;inset:calc(var(--u)*-4px);border-radius:50%;
+    pointer-events:none;
+    background:conic-gradient(var(--formCol) calc(var(--formPct)*1%),
+      rgba(43,33,24,.18) 0);
+    -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - var(--u)*4px),#000 calc(100% - var(--u)*3px));
+    mask:radial-gradient(farthest-side,transparent calc(100% - var(--u)*4px),#000 calc(100% - var(--u)*3px))}
+  #mxFormSkillBtn .mxFormGlyph{font-family:var(--calli);font-size:calc(var(--u)*19px);
+    line-height:1.05;color:#54432c}
+  #mxFormSkillBtn .mxFormName{font-size:calc(var(--u)*8.5px);color:#6f5a3c;
+    font-family:var(--kai);font-weight:700;line-height:1.1;white-space:nowrap}
+  #mxFormSkillBtn .mxFormBadge{position:absolute;top:calc(var(--u)*-5px);right:calc(var(--u)*-7px);
+    background:#2b2118;color:#e8c877;border:1.5px solid #a07c2c;border-radius:999px;
+    font-size:calc(var(--u)*8.5px);line-height:1;padding:calc(var(--u)*1.5px) calc(var(--u)*4px);
+    font-family:system-ui,sans-serif;font-weight:800;pointer-events:none}
+  #mxFormSkillBtn .mxFormDots{position:absolute;left:50%;bottom:calc(var(--u)*-7px);
+    transform:translateX(-50%);display:flex;gap:calc(var(--u)*3px);pointer-events:none}
+  #mxFormSkillBtn .mxFormDots i{width:calc(var(--u)*7px);height:calc(var(--u)*7px);
+    border-radius:50%;border:1.5px solid rgba(43,33,24,.8);background:#cbbd97}
+  #mxFormSkillBtn .mxFormDots i.in{background:#f2d16b}
+  #mxFormSkillBtn .mxFormDots i.out{background:#ff965a}
+  #mxFormSkillBtn .mxFormDots i.on{background:#5fae4e;border-color:#2e5a24}
+  #mxFormSkillBtn .mxFormDots i.me{box-shadow:0 0 0 1.5px #fff7e0}
+  #mxFormSkillBtn.charging .mxFormGlyph,#mxFormSkillBtn.waiting .mxFormGlyph{opacity:.75}
+  #mxFormSkillBtn.waiting{filter:saturate(.55) brightness(.96)}
+  #mxFormSkillBtn.blocked{filter:grayscale(.65) brightness(.92);opacity:.78}
+  #mxFormSkillBtn.ready{border-color:#ffd94a;
+    background:radial-gradient(circle at 35% 30%,#d64541,#8c2418);color:#f7ecd2;
+    box-shadow:0 0 18px rgba(242,209,107,.9);animation:mxFormPulse .7s ease-in-out infinite alternate}
+  #mxFormSkillBtn.ready .mxFormGlyph{color:#fff7e0}
+  #mxFormSkillBtn.ready .mxFormName{color:#f0d9a8}
+  #mxFormSkillBtn.window{background:radial-gradient(circle at 35% 30%,#e04a35,#93291a)}
+  #mxFormSkillBtn.window.tapped{filter:brightness(1.12)}
+  #mxFormSkillBtn.window.tapped .mxFormBadge{background:#2e5a24;color:#d8ffc8;border-color:#8fe388}
+  #mxFormSkillBtn.failed{background:radial-gradient(circle at 35% 30%,#a0522d,#6e3418);
+    border-color:#ff8a7a;color:#f7ecd2}
+  #mxFormSkillBtn.failed .mxFormGlyph,#mxFormSkillBtn.failed .mxFormName{color:#f7ecd2}
+  #mxFormSkillBtn.fired{border-color:#8fe388;box-shadow:0 0 20px rgba(143,227,136,.95)}
+  @keyframes mxFormPulse{from{box-shadow:0 0 10px rgba(242,209,107,.55)}to{box-shadow:0 0 24px rgba(242,209,107,1)}}
+  .mxFormCard .glyph .mxFormRingIco{width:calc(var(--u)*34px);height:calc(var(--u)*20px);
+    display:block;margin:0 auto}
+  /* fx3-124 陣法分頁狀態面板（取代陣位圖） */
+  .mxFormStatus{border-radius:calc(var(--u)*12px);border:1.5px solid rgba(217,164,65,.4);
+    background:linear-gradient(180deg,rgba(46,125,116,.16),rgba(43,33,24,.35));
+    padding:calc(var(--u)*10px);display:flex;flex-direction:column;gap:calc(var(--u)*6px);min-height:0;overflow-y:auto}
+  .mxFormStatus .mxFName2{font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*16px);color:var(--gold2)}
+  .mxFormEnergy{flex:0 0 auto;position:relative;height:calc(var(--u)*18px);border-radius:999px;overflow:hidden;
+    background:rgba(246,236,210,.14);border:1.5px solid rgba(217,164,65,.5)}
+  .mxFormEnergy i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#2e7d74,#8fe388);
+    transition:width .3s}
+  .mxFormEnergy span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:calc(var(--u)*10px);font-weight:900;color:#fff7e0;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+  .mxFormParts{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:calc(var(--u)*4px)}
+  .mxFormPart{font-size:calc(var(--u)*10px);font-weight:800;border-radius:999px;
+    padding:calc(var(--u)*2px) calc(var(--u)*8px);border:1.5px solid rgba(217,164,65,.45);color:var(--paper)}
+  .mxFormPart.in{background:rgba(46,125,116,.4)}
+  .mxFormPart.out{background:rgba(176,58,46,.35)}
+  .mxFormPart.tapped{background:rgba(122,199,79,.5);border-color:#8fe388}
   body.dialogue-open #mxLifeBtn,body.panel-open #mxLifeBtn,body.chat-open #mxLifeBtn,
-  body.dialogue-open #mxComboBtn,body.panel-open #mxComboBtn,body.chat-open #mxComboBtn{display:none!important}
+  body.dialogue-open #mxFormSkillBtn,body.panel-open #mxFormSkillBtn,body.chat-open #mxFormSkillBtn{display:none!important}
   #mxLifeGame{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
     background:rgba(20,14,8,.55)}
   #mxLifeGame .card{width:min(calc(var(--u)*460px),88vw)}
@@ -4214,3 +4274,841 @@ body.panel-open #toast{opacity:0!important;pointer-events:none!important}
 #topRightRow{display:flex;gap:calc(var(--u)*6px);align-items:flex-start}
 #mxOnlineSlot{display:flex;justify-content:flex-end}
 #mxOnlineBtn{white-space:nowrap}
+
+/* fx3-117 聊天 ticker＋底部輸入列：收起窄 bar 一行省略，唔遮搖桿/技能/追蹤 */
+#chatWrap{width:min(calc(var(--u)*340px),40vw)}
+#chatBtn{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  min-height:calc(var(--u)*34px);height:calc(var(--u)*34px);line-height:calc(var(--u)*24px);
+  font-size:calc(var(--u)*12.5px);padding:calc(var(--u)*4px) calc(var(--u)*10px)}
+#mxChatComposer{margin-bottom:calc(var(--u)*5px);border-radius:calc(var(--u)*10px);
+  border:1.5px solid rgba(122,100,64,.9);background:rgba(243,234,208,.96);color:#2b2118;
+  padding:calc(var(--u)*6px) calc(var(--u)*8px)}
+#mxChatComposer.hidden{display:none}
+.mxChatQuick{display:flex;gap:calc(var(--u)*4px);flex-wrap:wrap;margin-bottom:calc(var(--u)*6px)}
+.mxChatQuick button{cursor:pointer;border:1.5px solid #7a6440;background:rgba(43,33,24,.06);color:#2b2118;
+  border-radius:999px;padding:calc(var(--u)*3px) calc(var(--u)*9px);font-size:calc(var(--u)*11.5px);
+  font-weight:700;touch-action:manipulation;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mxChatQuick button.mxCustomQuick{border-color:#2e7d74;color:#1d5a52}
+.mxChatEdit{display:flex;gap:calc(var(--u)*4px);margin-bottom:calc(var(--u)*6px)}
+.mxChatEdit.hidden{display:none}
+.mxChatEdit input{flex:1;min-width:0;box-sizing:border-box;padding:calc(var(--u)*6px);
+  border-radius:calc(var(--u)*8px);border:1px solid #7a6440;background:#fff8e6;color:#2b2118;font-size:16px}
+.mxChatEdit button,.mxChatSend{cursor:pointer;border:none;border-radius:999px;background:#2e7d74;color:#fff;
+  font-weight:900;padding:calc(var(--u)*6px) calc(var(--u)*12px);touch-action:manipulation;white-space:nowrap}
+.mxChatRow{display:flex;gap:calc(var(--u)*5px);align-items:center}
+.mxChanBtn{cursor:pointer;border-radius:999px;border:1.5px solid #7a6440;touch-action:manipulation;
+  font-weight:900;font-size:calc(var(--u)*12px);padding:calc(var(--u)*7px) calc(var(--u)*10px);white-space:nowrap}
+.mxChanBtn.chan-world{background:#dceef7;color:#1d4e63;border-color:#4a7d94}
+.mxChanBtn.chan-room{background:#dcf2e2;color:#1d5a34;border-color:#3f7d55}
+.mxChanBtn.chan-off{opacity:.55}
+.mxChatRow input{flex:1;min-width:0;box-sizing:border-box;padding:calc(var(--u)*7px) calc(var(--u)*9px);
+  border-radius:calc(var(--u)*9px);border:1px solid #7a6440;background:#fff8e6;color:#2b2118;font-size:16px}
+.mxChatCount{font-size:calc(var(--u)*10px);opacity:.65;min-width:calc(var(--u)*34px);text-align:right}
+
+/* fx3-118 聊天介面重做：標題列（標題＋類別圖例＋收起掣）固定、記錄區固定高度可捲、
+   快捷語一行橫捲、輸入列貼底；展開總高約 300u，橫屏唔遮搖桿/技能/追蹤/HUD */
+#chatWrap{width:min(calc(var(--u)*340px),40vw)}
+#chatBox{padding:calc(var(--u)*6px) calc(var(--u)*9px);margin-bottom:calc(var(--u)*5px)}
+.mxChatHead{display:flex;align-items:center;gap:calc(var(--u)*8px);
+  padding-bottom:calc(var(--u)*5px);margin-bottom:calc(var(--u)*5px);
+  border-bottom:1px solid rgba(122,100,64,.45)}
+.mxChatTitle{font-family:var(--serif);font-weight:900;letter-spacing:calc(var(--u)*2px);
+  font-size:calc(var(--u)*13px);white-space:nowrap}
+.mxChatLegend{flex:1;min-width:0;display:flex;gap:calc(var(--u)*7px);overflow:hidden;
+  font-size:calc(var(--u)*10px);font-weight:800;white-space:nowrap}
+.mxChatClose{flex:none;cursor:pointer;touch-action:manipulation;white-space:nowrap;
+  min-height:calc(var(--u)*34px);padding:0 calc(var(--u)*12px);border-radius:999px;
+  border:1.5px solid #7a6440;background:rgba(43,33,24,.08);color:#2b2118;
+  font-size:calc(var(--u)*12px);font-weight:900}
+.mxChatLog{max-height:min(30dvh,calc(var(--u)*118px));overflow-y:auto;
+  overscroll-behavior:contain;scrollbar-color:#7a6440 transparent;
+  font-size:calc(var(--u)*12.5px);line-height:1.5}
+.mxChatLine{word-break:break-word;padding:calc(var(--u)*1px) 0}
+.mxChatTag{font-weight:900;white-space:nowrap}
+#mxChatComposer{padding:calc(var(--u)*6px) calc(var(--u)*8px)}
+.mxChatQuick{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior-x:contain;scrollbar-width:none;padding-bottom:calc(var(--u)*2px)}
+.mxChatQuick::-webkit-scrollbar{display:none}
+.mxChatQuick button{flex:none;min-height:calc(var(--u)*30px)}
+.mxChatEdit input{min-height:calc(var(--u)*34px)}
+.mxChatRow input{min-height:calc(var(--u)*38px)}
+.mxChanBtn{min-height:calc(var(--u)*38px)}
+.mxChatSend{min-height:calc(var(--u)*38px)}
+/* fx3-118 HUD 在線人數摺疊：簡單顯示時唔好太闊，展開先出完整字樣 */
+#mxOnlineBtn{min-width:calc(var(--u)*52px);text-align:center}
+
+/* ================= fx3-129 新介面尺寸系統性修正 =================
+   根因：fx3-127 組隊彈窗/橫幅/線上掣用 JS inline style 寫死 px，
+   冇跟 --u 縮放（uiScale 75%）同 fx3-92 設計 token，掣同字普遍大一截。
+   之後新介面一律用下面共用 class（.mxPopPanel/.mxPopBtn/.mxPopRow/
+   .mxBannerPill），尺寸只准 calc(var(--u)*Npx) 或 token，唔准 inline
+   寫死 px 字體/padding，唔准單掣全寬巨藥丸（fx3-92 來源掣規則）。
+   基準：標題 15u／正文 12u／次要 11u／掣高 38u（--mx-btn2-h）字 13u／
+   chip 26–30u／間距 --mx-gap(8u)／卡 padding --mx-pad(9/11u)。 */
+.mxPopPanel{position:fixed;z-index:94;display:none;
+  top:calc(var(--safeT,8px) + var(--u)*58px);right:var(--safeR,10px);
+  width:min(calc(var(--u)*262px),86vw);
+  max-height:calc(100dvh - var(--safeT,8px) - var(--u)*78px);
+  overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+  -webkit-overflow-scrolling:touch;box-sizing:border-box;
+  background:rgba(243,234,208,.97);color:#2b2118;
+  border:1.5px solid rgba(122,100,64,.9);border-radius:calc(var(--u)*12px);
+  padding:calc(var(--u)*10px) calc(var(--u)*12px);
+  box-shadow:0 10px 34px rgba(0,0,0,.45);
+  font-size:calc(var(--u)*12px);line-height:1.45}
+.mxPopHead{display:flex;align-items:center;justify-content:space-between;
+  gap:var(--mx-gap);margin-bottom:calc(var(--u)*4px)}
+.mxPopTitle{font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*15px);letter-spacing:calc(var(--u)*2px)}
+.mxPopClose{flex:none;width:calc(var(--u)*30px);height:calc(var(--u)*30px);
+  border-radius:50%;border:1.5px solid rgba(122,100,64,.8);
+  background:rgba(43,33,24,.06);color:#54432c;font-weight:900;
+  font-size:calc(var(--u)*12px);touch-action:manipulation;cursor:pointer}
+.mxPopStatus{font-size:calc(var(--u)*11.5px);line-height:1.4;color:#8a5a10;
+  margin:0 0 var(--mx-gap)}
+.mxPopMeta{font-size:calc(var(--u)*11.5px);opacity:.9;margin-bottom:calc(var(--u)*6px)}
+.mxPopSecTitle{font-size:calc(var(--u)*11.5px);font-weight:900;
+  letter-spacing:calc(var(--u)*1px);opacity:.9;margin-bottom:calc(var(--u)*4px)}
+.mxPopEmpty,.mxPopDesc{font-size:calc(var(--u)*11.5px);opacity:.8;line-height:1.45}
+.mxPopDesc{margin:calc(var(--u)*6px) 0 var(--mx-gap)}
+.mxPopList{display:flex;flex-direction:column;gap:calc(var(--u)*5px);
+  margin-bottom:var(--mx-gap)}
+.mxPopRow{display:flex;align-items:center;gap:var(--mx-gap);
+  padding:calc(var(--u)*5px) calc(var(--u)*8px);
+  border-radius:var(--mx-radius);background:rgba(255,248,230,.65);
+  border:1px solid rgba(122,100,64,.45)}
+.mxPopRow.me{background:rgba(63,158,77,.14);border-color:rgba(63,158,77,.55)}
+.mxPopRow.plain{background:none;border:none;padding:calc(var(--u)*4px) calc(var(--u)*2px)}
+.mxPopName{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;font-weight:800;font-size:calc(var(--u)*12.5px)}
+.mxPopRole{font-size:calc(var(--u)*11px);color:#8a5a10;font-weight:800;flex:none}
+.mxPopRole.away{color:#b03a24}
+.mxOnlineDot{display:inline-block;width:calc(var(--u)*7px);height:calc(var(--u)*7px);
+  border-radius:50%;background:#4ade80;margin-right:calc(var(--u)*5px)}
+.mxInviteCard{background:rgba(201,162,39,.16);
+  border:1px solid rgba(168,122,18,.65);border-radius:calc(var(--u)*10px);
+  padding:var(--mx-pad);margin-bottom:var(--mx-gap)}
+.mxInviteHead{display:flex;align-items:baseline;gap:var(--mx-gap);
+  font-weight:900;font-size:calc(var(--u)*12.5px)}
+.mxInviteHead .who{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.mxInviteSecs{font-size:calc(var(--u)*11px);opacity:.8;flex:none}
+.mxPopWarn{font-size:calc(var(--u)*11px);color:#b03a24;margin-top:calc(var(--u)*2px)}
+.mxPopBtnRow{display:flex;gap:var(--mx-gap);margin-top:var(--mx-gap)}
+.mxPopBtn{min-height:var(--mx-btn2-h);padding:0 calc(var(--u)*14px);
+  border-radius:999px;border:1.5px solid rgba(122,100,64,.8);
+  background:rgba(43,33,24,.06);color:#2b2118;font-weight:900;
+  font-size:calc(var(--u)*13px);touch-action:manipulation;cursor:pointer;
+  white-space:nowrap}
+.mxPopBtn.primary{background:#2e7d74;border-color:#2e7d74;color:#fff}
+.mxPopBtn.danger{background:rgba(176,58,36,.1);border-color:rgba(176,58,36,.6);
+  color:#93291a}
+.mxPopBtnRow .mxPopBtn{flex:1}
+.mxPopBtnSolo{display:flex;justify-content:flex-end;margin-top:var(--mx-gap)}
+.mxInviteStateBtn{flex:none;min-height:calc(var(--u)*30px);
+  padding:0 calc(var(--u)*12px);border-radius:999px;border:none;
+  background:#5b7a99;color:#fff;font-weight:900;
+  font-size:calc(var(--u)*11.5px);touch-action:manipulation;cursor:pointer;
+  white-space:nowrap}
+.mxInviteStateBtn.st-pending{background:#c9a227}
+.mxInviteStateBtn.st-accepted{background:#3f9e4d}
+.mxInviteStateBtn.st-declined{background:#8a5a52}
+.mxInviteStateBtn:disabled{opacity:.85;cursor:default}
+.mxKickBtn{flex:none;min-height:calc(var(--u)*28px);
+  padding:0 calc(var(--u)*10px);border-radius:999px;
+  border:1px solid rgba(176,58,36,.6);background:rgba(176,58,36,.08);
+  color:#93291a;font-weight:900;font-size:calc(var(--u)*11px);
+  touch-action:manipulation;cursor:pointer;white-space:nowrap}
+/* 邀請橫幅：跟主線任務 pill 同一語言（米紙/墨字/金邊），寬跟內容 */
+.mxBannerPill{position:fixed;z-index:96;display:none;
+  top:calc(var(--safeT,8px) + var(--u)*72px);left:50%;
+  transform:translateX(-50%);width:auto;
+  max-width:min(76vw,calc(var(--u)*340px));
+  padding:calc(var(--u)*6px) calc(var(--u)*14px) calc(var(--u)*8px);
+  border-radius:999px;border:1.5px solid rgba(168,122,18,.9);
+  background:rgba(243,234,208,.96);color:#2b2118;font-weight:900;
+  font-size:calc(var(--u)*12.5px);line-height:1.35;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;text-align:center;
+  touch-action:manipulation;cursor:pointer;
+  box-shadow:0 6px 20px rgba(0,0,0,.35)}
+body.panel-open .mxBannerPill{top:calc(var(--safeT,8px) + var(--u)*6px)}
+.mxBannerPill .mxBannerBar{position:absolute;left:0;bottom:0;
+  height:calc(var(--u)*2.5px);background:#b03a24;width:100%}
+/* 線上人數掣：跟 HUD pill 同級尺寸，展開方向由 JS 按擺位錨定 */
+#mxOnlineBtn{padding:calc(var(--u)*5px) calc(var(--u)*11px);
+  min-height:calc(var(--u)*30px);border-radius:999px;
+  border:1.5px solid rgba(122,100,64,.8);background:rgba(43,33,24,.85);
+  color:#f0d9a8;font-weight:900;font-size:calc(var(--u)*12px);
+  touch-action:manipulation;cursor:pointer;white-space:nowrap}
+#mxOnlineBtn .mxOnlineDot{width:calc(var(--u)*8px);height:calc(var(--u)*8px);
+  margin-right:calc(var(--u)*5px);vertical-align:calc(var(--u)*1px)}
+/* 更新橫幅同更新詳情關閉掣一併跟 token（fx3-129 審計） */
+.mxUpdateBanner{position:fixed;left:50%;transform:translateX(-50%);z-index:200;
+  bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + var(--u)*12px);
+  display:flex;align-items:center;gap:var(--mx-gap);max-width:92vw;
+  padding:calc(var(--u)*7px) calc(var(--u)*12px);
+  background:rgba(243,234,208,.97);color:#2b2118;
+  border:1.5px solid rgba(122,100,64,.9);border-radius:999px;
+  font-size:calc(var(--u)*12.5px);box-shadow:0 6px 24px rgba(0,0,0,.45)}
+.mxUpdateBanner .mxPopBtn{min-height:calc(var(--u)*32px);
+  font-size:calc(var(--u)*12px);padding:0 calc(var(--u)*12px)}
+.mxUpdateBanner .mxPopBtn.primary{background:#b03a24;border-color:#b03a24}
+.mxNotesClose{position:absolute;top:calc(var(--u)*8px);right:calc(var(--u)*10px);
+  width:calc(var(--u)*38px);height:calc(var(--u)*38px);border-radius:50%;
+  font-size:calc(var(--u)*15px)}
+.mxQuickDark{padding:calc(var(--u)*3px) calc(var(--u)*9px);border-radius:999px;
+  border:1px solid rgba(217,164,65,.5);background:rgba(20,14,8,.55);
+  color:#f0d9a8;font-weight:700;font-size:calc(var(--u)*11.5px);
+  touch-action:pan-x;flex:none;max-width:100%;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.mxPopBtnSolo.start{justify-content:flex-start;margin-top:0}
+
+/* ================= fx3-130 組隊彈窗再收細＋招式陣法圖示 =================
+   組隊彈窗跟狀態 HUD/任務 pill 睇齊：闊 230u、標題 14u、正文 11.5u、
+   次要 11u、掣高 34u 字 12.5u、間距收緊；高度跟內容唔撐滿。 */
+.mxPopPanel{width:min(calc(var(--u)*230px),84vw);
+  top:calc(var(--safeT,8px) + var(--u)*52px);
+  max-height:calc(100dvh - var(--safeT,8px) - var(--u)*64px);
+  padding:calc(var(--u)*8px) calc(var(--u)*10px);
+  font-size:calc(var(--u)*11.5px);line-height:1.4}
+.mxPopTitle{font-size:calc(var(--u)*14px)}
+.mxPopClose{width:calc(var(--u)*26px);height:calc(var(--u)*26px);
+  font-size:calc(var(--u)*11px)}
+.mxPopStatus,.mxPopMeta,.mxPopSecTitle,.mxPopEmpty,.mxPopDesc{
+  font-size:calc(var(--u)*11px)}
+.mxPopName{font-size:calc(var(--u)*12px)}
+.mxInviteHead{font-size:calc(var(--u)*12px)}
+.mxInviteCard{padding:calc(var(--u)*7px) calc(var(--u)*9px);
+  margin-bottom:calc(var(--u)*6px)}
+.mxPopBtn{min-height:calc(var(--u)*34px);padding:0 calc(var(--u)*12px);
+  font-size:calc(var(--u)*12.5px)}
+.mxPopBtnRow{gap:calc(var(--u)*6px);margin-top:calc(var(--u)*6px)}
+.mxPopRow{padding:calc(var(--u)*4px) calc(var(--u)*7px)}
+.mxPopList{gap:calc(var(--u)*4px);margin-bottom:calc(var(--u)*6px)}
+.mxInviteStateBtn{min-height:calc(var(--u)*27px);
+  padding:0 calc(var(--u)*10px);font-size:calc(var(--u)*11px)}
+.mxKickBtn{min-height:calc(var(--u)*25px);font-size:calc(var(--u)*10.5px)}
+
+/* 圖示通用：img 蓋住單字後備，載入失敗移除 img 露返單字，唔空白 */
+.mxArtIco{position:relative;display:inline-flex;align-items:center;
+  justify-content:center;line-height:0;flex:none}
+.mxArtIco img{position:absolute;inset:0;width:100%;height:100%;
+  object-fit:contain;pointer-events:none}
+.mxArtFallback{line-height:1}
+/* 右下技能/陣法圓掣細圖 */
+.skillBtn .main .mxBtnArt{width:calc(var(--u)*32px);height:calc(var(--u)*32px)}
+#mxFormSkillBtn .mxFormGlyph .mxBtnArt{width:calc(var(--u)*34px);
+  height:calc(var(--u)*34px)}
+/* 招式卡/行細圖 */
+.mxSKIco .mxCardArt{width:100%;height:100%}
+.itemIcon .mxRowArt{width:100%;height:100%}
+/* 陣法卡細圖 */
+.mxFormCard .glyph .mxFormCardArt{width:calc(var(--u)*40px);
+  height:calc(var(--u)*40px)}
+.mxFormCard.sel{border:2px solid var(--gold2);
+  background:rgba(122,44,30,.35)}
+.mxFormCard{cursor:pointer}
+.mxFormCard:disabled{opacity:1;cursor:pointer}
+/* 陣法詳情：左圖右文各佔一半，文字可捲 */
+.mxFormDetail{display:grid;grid-template-columns:1fr 1fr;
+  gap:calc(var(--u)*8px);align-items:stretch;min-height:0;
+  border:1.5px solid rgba(122,100,64,.55);border-radius:calc(var(--u)*12px);
+  background:rgba(255,248,230,.55);padding:calc(var(--u)*8px);
+  box-sizing:border-box}
+.mxFormDetailArt{display:flex;align-items:center;justify-content:center;
+  min-width:0}
+.mxFormDetailArt .mxFormArt{width:100%;height:100%;
+  max-height:calc(var(--u)*210px);aspect-ratio:1}
+.mxFormDetailArt .mxArtFallback{font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*40px);color:var(--gold2)}
+.mxFormDetailTx{min-width:0;overflow-y:auto;touch-action:pan-y;
+  display:flex;flex-direction:column;gap:calc(var(--u)*5px)}
+.mxFormDetailName{font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*16px);letter-spacing:calc(var(--u)*1px)}
+.mxFormDetailMeta{font-size:calc(var(--u)*11px);color:#8a5a10;font-weight:800}
+.mxFormDetailDesc{font-size:calc(var(--u)*12px);line-height:1.5}
+.mxFormDetailNote{font-size:calc(var(--u)*11px);line-height:1.45;opacity:.85}
+.mxFormUseBtn{align-self:flex-start;margin-top:auto;
+  min-height:var(--mx-btn2-h);font-size:calc(var(--u)*13px)}
+/* 招式詳情：左圖右文各佔一半（同陣法詳情一致） */
+.mxSkillDetailSplit{display:grid;grid-template-columns:1fr 1fr;
+  gap:calc(var(--u)*8px);align-items:start}
+.mxSkillDetailArt{display:flex;align-items:center;justify-content:center;
+  min-width:0}
+.mxSkillDetailArt .mxSkillArt{width:100%;aspect-ratio:1;
+  max-height:calc(var(--u)*210px)}
+.mxSkillDetailArt .mxArtFallback{font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*40px);color:var(--gold2)}
+.mxSkillDetailTx{min-width:0;overflow-y:auto;touch-action:pan-y;
+  max-height:calc(var(--u)*230px)}
+@media (max-width:760px){
+  .mxFormDetail,.mxSkillDetailSplit{grid-template-columns:1fr 1fr;
+    gap:calc(var(--u)*6px)}
+  .mxFormDetailArt .mxFormArt,.mxSkillDetailArt .mxSkillArt{
+    max-height:calc(var(--u)*150px)}
+}
+
+/* ===== fx3-131：圖載入後去後備字／招式頁重排／技能掣圖佔滿 ===== */
+/* 1. 圖成功載入即隱藏底層單字，唔再透字；失敗移除 img 先露字 */
+.mxArtIco.mxArtLoaded .mxArtFallback{visibility:hidden}
+/* 4. 右下技能掣：圖示佔滿成個圓，唔顯示招名/層數文字（層數細角標） */
+.skBtn.mxArtBtn{overflow:hidden}
+.skBtn.mxArtBtn .main{position:absolute;inset:0;display:flex;
+  align-items:center;justify-content:center}
+.skBtn.mxArtBtn .main .mxBtnArt{width:100%;height:100%}
+.skBtn.mxArtBtn .main .mxBtnArt img{object-fit:cover;border-radius:50%}
+.skBtn.mxArtBtn .main .mxArtFallback{font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*19px);color:#54432c}
+.skBtn.mxArtBtn .sub{display:none}
+.skBtn.mxArtBtn .cd{z-index:2}
+.skBtn.mxArtBtn .lockBadge{top:calc(var(--u)*2px);right:calc(var(--u)*2px);z-index:3}
+.skBtn .layerBadge{position:absolute;left:calc(var(--u)*2px);bottom:calc(var(--u)*2px);
+  z-index:3;background:rgba(43,33,24,.85);color:#f0d9a8;
+  border:1.5px solid rgba(160,124,44,.9);border-radius:999px;
+  font-size:calc(var(--u)*8.5px);line-height:1;
+  padding:calc(var(--u)*1.5px) calc(var(--u)*4px);
+  font-family:system-ui,sans-serif;font-weight:800;pointer-events:none}
+/* 陣法掣同一處理：圖佔滿圓，唔顯示陣名；環/%/同步點照舊 */
+#mxFormSkillBtn .mxFormGlyph{position:absolute;inset:0;border-radius:50%;
+  overflow:hidden;display:flex;align-items:center;justify-content:center}
+#mxFormSkillBtn .mxFormGlyph .mxBtnArt{width:100%;height:100%}
+#mxFormSkillBtn .mxFormGlyph .mxBtnArt img{object-fit:cover;border-radius:50%}
+#mxFormSkillBtn .mxFormGlyph .mxArtFallback{font-family:var(--calli);
+  font-size:calc(var(--u)*22px);color:#54432c}
+#mxFormSkillBtn .mxFormBadge,#mxFormSkillBtn .mxFormDots{z-index:3}
+#mxFormSkillBtn .mxFormRing{z-index:2}
+/* 3. 招式頁：照陣法頁骨架，左詳情 44%／右列表獨立捲 */
+#tabContent.mxSplitHost{display:flex;flex-direction:column}
+.mxSkillStrip2{flex:none;display:flex;align-items:center;flex-wrap:wrap;
+  gap:calc(var(--u)*6px);font-size:calc(var(--u)*12px);line-height:1.45;
+  border:1.5px solid rgba(122,100,64,.45);border-radius:calc(var(--u)*10px);
+  background:rgba(255,248,230,.45);
+  padding:calc(var(--u)*5px) calc(var(--u)*10px);margin-bottom:var(--mx-gap)}
+.mxSkillStrip2 .mxBar{flex:1 1 calc(var(--u)*90px);height:calc(var(--u)*7px)}
+.mxSkillStrip2 .mxNote{font-size:calc(var(--u)*11px)}
+.mxSkillHelp{flex:1 1 100%;font-size:calc(var(--u)*11px);line-height:1.5}
+.mxSkillHelp summary{cursor:pointer;font-weight:800;color:#8a5a10;
+  font-size:calc(var(--u)*11.5px)}
+.mxSkillWrap2{flex:1;min-height:0;display:grid;
+  grid-template-columns:44% 1fr;gap:calc(var(--u)*10px);align-items:stretch}
+.mxSkillDetailCol2{min-width:0;min-height:0;display:flex}
+.mxSkillDetailCol2 .mxSkillDetail2{flex:1;min-height:0;width:100%}
+.mxSkillDetail2 .mxFormDetailArt .mxFormArt{width:100%;height:100%;
+  max-height:none;aspect-ratio:1}
+.mxSkillGlyphArt{width:100%;aspect-ratio:1;max-height:100%;
+  border-radius:calc(var(--u)*14px);display:flex;align-items:center;
+  justify-content:center;font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*56px);color:#fff7e0;
+  border:1.5px solid rgba(122,100,64,.55)}
+.mxSkillStats2{margin-top:calc(var(--u)*2px)}
+.mxSkillDetail2 .mxBagStat{flex:1 1 calc(var(--u)*62px);
+  padding:calc(var(--u)*4px) calc(var(--u)*8px)}
+.mxSkillDetail2 .mxBagStat .k{font-size:calc(var(--u)*11px)}
+.mxSkillDetail2 .mxBagStat b{font-size:calc(var(--u)*14px);white-space:nowrap}
+.mxSkillDetail2 .kvRow{font-size:calc(var(--u)*12px);line-height:1.5}
+.mxSkillDetailFoot{margin-top:auto;display:flex;flex-direction:column;
+  gap:calc(var(--u)*5px);align-items:flex-start}
+.mxSkillDetailFoot .mxBar{width:100%;height:calc(var(--u)*7px)}
+.mxSkillDetailFoot .mxSecT{font-size:calc(var(--u)*12px);margin:0}
+.mxSkillCardList{min-width:0;min-height:0;overflow-y:auto;touch-action:pan-y;
+  overscroll-behavior:contain;padding-right:calc(var(--u)*4px);
+  scrollbar-width:thin;scrollbar-color:#8a6a42 transparent}
+.mxSkillCardList::-webkit-scrollbar{width:calc(var(--u)*5px)}
+.mxSkillCardList::-webkit-scrollbar-thumb{background:#8a6a42;border-radius:999px}
+.mxSkillCardGrid{display:grid;grid-template-columns:1fr 1fr;
+  gap:var(--mx-gap);align-content:start}
+.mxSkillCardGrid .mxSkillCard{display:flex;flex-direction:column;
+  gap:calc(var(--u)*6px);padding:var(--mx-pad);cursor:pointer;
+  border-radius:calc(var(--u)*11px);min-width:0}
+.mxSkillCardGrid .mxSkillCard .mxSKTop{display:flex;align-items:center;
+  gap:calc(var(--u)*7px);min-width:0}
+.mxSkillCardGrid .mxSkillCard .mxSKIco{width:calc(var(--u)*40px);
+  height:calc(var(--u)*40px);border-radius:calc(var(--u)*10px);flex:none;
+  display:flex;align-items:center;justify-content:center;position:relative;
+  font-family:var(--serif);font-weight:900;font-size:calc(var(--u)*17px);
+  color:#fff7e0;overflow:hidden}
+.mxSkillCardGrid .mxSkillCard .mxSKTx{min-width:0}
+.mxSkillCardGrid .mxSkillCard .mxSKName{font-weight:900;
+  font-size:calc(var(--u)*14px);line-height:1.3;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mxSkillCardGrid .mxSkillCard .mxPips{font-size:calc(var(--u)*11px);
+  letter-spacing:calc(var(--u)*2px);color:#8a5a10}
+.mxSkillCardGrid .mxSkillCard .mxSKChips{display:flex;flex-wrap:wrap;
+  gap:calc(var(--u)*4px);margin-top:auto}
+.mxSkillCardGrid .mxSkillCard .mxChip{font-size:calc(var(--u)*11px);
+  min-height:calc(var(--u)*26px);padding:0 calc(var(--u)*8px);
+  display:inline-flex;align-items:center}
+.mxTrueStrip{flex:none;margin-bottom:var(--mx-gap)}
+@media (max-width:760px){
+  .mxSkillWrap2{grid-template-columns:44% 1fr;gap:calc(var(--u)*7px)}
+  .mxSkillCardGrid{gap:calc(var(--u)*6px)}
+  .mxSkillCardGrid .mxSkillCard .mxSKIco{width:calc(var(--u)*34px);
+    height:calc(var(--u)*34px)}
+  .mxSkillCardGrid .mxSkillCard .mxSKName{font-size:calc(var(--u)*12.5px)}
+  .mxSkillGlyphArt{font-size:calc(var(--u)*40px)}
+}
+#tabContent.mxSplitHost > .mxSrcBtn{flex:none;margin-top:var(--mx-gap);
+  align-self:flex-end}
+.mxSkillCardGrid .mxGuideLine{font-size:calc(var(--u)*11px);line-height:1.45}
+
+/* ===== fx3-132：角標圈外／圖填滿／詳情字體高度／武器行／卡收緊 ===== */
+/* 1. 層數/藥數量角標：圈外右下，掣本身唔再 overflow 裁走 */
+.skBtn.mxArtBtn{overflow:visible}
+.skBtn.mxArtBtn .main{border-radius:50%;overflow:hidden}
+.skBtn .layerBadge{left:auto;right:calc(var(--u)*-5px);bottom:calc(var(--u)*-4px);
+  z-index:5;font-size:calc(var(--u)*9.5px);
+  padding:calc(var(--u)*2px) calc(var(--u)*5px)}
+/* 6. 技能/陣法掣圖示真正填滿圓面（放大裁走圖邊留白，唔拉伸） */
+.skBtn.mxArtBtn .main .mxBtnArt img{transform:scale(1.55)}
+#mxFormSkillBtn .mxFormGlyph .mxBtnArt img{transform:scale(1.55)}
+/* 3+4. 武器分頁行：掣收窄，普攻描述右方同一行細字 */
+.mxWeaponRow{display:flex;align-items:center;gap:calc(var(--u)*8px);
+  flex-wrap:nowrap;position:relative;flex:none;margin-bottom:var(--mx-gap)}
+.mxWeaponTabs{flex:none;flex-wrap:nowrap}
+.mxWeaponTabs .mxSubTab{padding:0 calc(var(--u)*9px);
+  min-height:calc(var(--u)*34px);font-size:calc(var(--u)*12.5px);
+  white-space:nowrap}
+.mxBasicAtk{flex:1;min-width:0;font-size:calc(var(--u)*11px);line-height:1.35;
+  color:#5a4630}
+.mxBasicAtk b{color:#2b2118}
+.mxSkillHelpInline{flex:none;position:relative;font-size:calc(var(--u)*11px)}
+.mxSkillHelpInline summary{cursor:pointer;font-weight:800;color:#8a5a10;
+  font-size:calc(var(--u)*11px);white-space:nowrap;list-style:none}
+.mxSkillHelpInline .mxSkillHelpBody{display:none}
+.mxSkillHelpInline[open] .mxSkillHelpBody{display:block;position:absolute;
+  right:0;top:calc(100% + var(--u)*4px);z-index:20;width:calc(var(--u)*330px);
+  max-width:80vw;background:#f7ecd2;border:1.5px solid rgba(122,100,64,.6);
+  border-radius:calc(var(--u)*10px);padding:calc(var(--u)*8px) calc(var(--u)*10px);
+  font-size:calc(var(--u)*11px);line-height:1.5;color:#2b2118;
+  box-shadow:0 calc(var(--u)*8px) calc(var(--u)*22px) rgba(0,0,0,.35)}
+.mxSkillStripSlim{padding:calc(var(--u)*4px) calc(var(--u)*10px);
+  font-size:calc(var(--u)*11.5px)}
+/* 5+6. 詳情：字體落 token、圖完整入框、文字欄捲＋掣固定框底 */
+.mxFormDetail{height:100%;overflow:hidden}
+.mxFormDetailArt{min-height:0;overflow:hidden}
+.mxFormDetailArt .mxFormArt{width:100%;height:100%;max-height:100%;
+  aspect-ratio:auto}
+.mxSkillDetail2 .mxFormDetailArt .mxFormArt{max-height:100%}
+.mxFormDetailArt .mxArtIco img{object-fit:contain}
+.mxFormDetailTx{overflow:hidden;min-height:0}
+.mxDetailScroll{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;
+  display:flex;flex-direction:column;gap:calc(var(--u)*5px);
+  scrollbar-width:thin;scrollbar-color:#8a6a42 transparent}
+.mxFormDetailName{font-size:calc(var(--u)*15px)}
+.mxFormDetailDesc{font-size:calc(var(--u)*12px);line-height:1.45}
+.mxFormDetailMeta,.mxFormDetailNote{font-size:calc(var(--u)*11px)}
+.mxSkillDetail2 .mxBagStats{gap:calc(var(--u)*5px);margin-top:0}
+.mxSkillDetail2 .mxBagStat{flex:1 1 calc(var(--u)*56px);
+  padding:calc(var(--u)*3px) calc(var(--u)*7px)}
+.mxSkillDetail2 .mxBagStat .k{font-size:calc(var(--u)*11px)}
+.mxSkillDetail2 .mxBagStat b{font-size:calc(var(--u)*12.5px);white-space:nowrap}
+.mxFormDetail .mxKvRows{margin-top:0;gap:calc(var(--u)*2px)}
+.mxFormDetail .mxKvRow{font-size:calc(var(--u)*11.5px);line-height:1.4;
+  padding:calc(var(--u)*3px) calc(var(--u)*2px)}
+.mxFormDetail .mxKvRow .k{min-width:calc(var(--u)*34px)}
+.mxFormDetail .mxKvRow .v{color:#2b2118;overflow-wrap:anywhere}
+.mxSkillDetailFoot{flex:none;margin-top:calc(var(--u)*4px)}
+.mxSkillDetailFoot .mxSecT{font-size:calc(var(--u)*11.5px)}
+.mxFormUseBtn{min-height:var(--mx-btn2-h);font-size:calc(var(--u)*13px);
+  margin-top:calc(var(--u)*4px)}
+.mxDetailScroll .mxSrcBtn{align-self:flex-start;max-width:100%;
+  font-size:calc(var(--u)*11px);min-height:calc(var(--u)*28px);
+  padding:0 calc(var(--u)*10px);white-space:normal;text-align:left}
+/* 6. 卡列表收緊：至少兩行完整顯示，捲動提示照舊 */
+.mxSkillCardGrid{gap:calc(var(--u)*6px)}
+.mxSkillCardGrid .mxSkillCard{gap:calc(var(--u)*4px);
+  padding:calc(var(--u)*7px) calc(var(--u)*9px)}
+.mxSkillCardGrid .mxSkillCard .mxSKIco{width:calc(var(--u)*36px);
+  height:calc(var(--u)*36px)}
+.mxSkillCardGrid .mxSkillCard .mxSKName{font-size:calc(var(--u)*13px)}
+.mxSkillCardGrid .mxSkillCard .mxChip{font-size:calc(var(--u)*10.5px);
+  min-height:calc(var(--u)*24px);padding:0 calc(var(--u)*7px)}
+.mxSkillCardGrid .mxGuideLine{font-size:calc(var(--u)*10.5px)}
+@media (max-width:760px){
+  .mxWeaponTabs .mxSubTab{padding:0 calc(var(--u)*7px);
+    font-size:calc(var(--u)*12px)}
+  .mxBasicAtk{font-size:calc(var(--u)*10.5px)}
+}
+.mxDetailScroll .mxSrcBtn{width:auto!important;margin-left:0;
+  min-height:calc(var(--u)*28px)!important}
+.mxFormDetailArt .mxSkillGlyphArt{height:100%;width:auto;max-width:100%;
+  aspect-ratio:1}
+
+/* ===== fx3-133：詳情右欄重排／熟練圖下／掣收細／未學隱藏數值 ===== */
+/* 1. 右欄俾多少少位，間距收緊，主要內容唔使捲睇晒（窄屏先捲） */
+.mxSkillDetail2{grid-template-columns:44% 56%;gap:var(--mx-gap);
+  padding:calc(var(--u)*8px)}
+.mxFormDetailTx{gap:calc(var(--u)*4px)}
+.mxDetailScroll{gap:calc(var(--u)*4px)}
+.mxFormDetailName{font-size:calc(var(--u)*15px);line-height:1.25}
+.mxFormDetailMeta{font-size:calc(var(--u)*11px);line-height:1.35}
+.mxFormDetailDesc{font-size:calc(var(--u)*12px);line-height:1.4}
+.mxFormDetailNote{font-size:calc(var(--u)*11px);line-height:1.4}
+/* 數值 chips 固定 2×2，唔折行唔擠 */
+.mxSkillDetail2 .mxSkillStats2{display:grid;grid-template-columns:1fr 1fr;
+  gap:calc(var(--u)*5px);margin-top:0}
+.mxSkillDetail2 .mxBagStat{display:flex;align-items:center;
+  justify-content:space-between;gap:calc(var(--u)*6px);min-width:0;
+  padding:calc(var(--u)*3px) calc(var(--u)*8px);white-space:nowrap}
+.mxSkillDetail2 .mxBagStat .k{font-size:calc(var(--u)*11px);flex:none}
+.mxSkillDetail2 .mxBagStat b{font-size:calc(var(--u)*12.5px);white-space:nowrap}
+/* 層數/來源各一行收緊 */
+.mxFormDetail .mxKvRows{gap:calc(var(--u)*3px)}
+.mxFormDetail .mxKvRow{font-size:calc(var(--u)*11.5px);line-height:1.35;
+  padding:calc(var(--u)*3px) calc(var(--u)*6px)}
+.mxFormDetail .mxKvRow .k{min-width:calc(var(--u)*52px);flex:none}
+.mxFormDetail .mxKvRow .v{min-width:0}
+/* 2. 熟練度喺圖示下方 */
+.mxFormDetailArt{flex-direction:column;gap:calc(var(--u)*6px);min-height:0}
+.mxDetailArtWrap{flex:1;min-height:0;width:100%;display:flex;
+  align-items:center;justify-content:center;overflow:hidden}
+.mxDetailArtWrap .mxFormArt{width:100%;height:100%;max-height:100%}
+.mxArtProf{flex:none;width:100%;display:flex;flex-direction:column;
+  gap:calc(var(--u)*3px)}
+.mxArtProfTx{display:flex;align-items:center;justify-content:center;
+  gap:calc(var(--u)*4px);font-size:calc(var(--u)*11.5px);font-weight:800;
+  color:#8a5a10;white-space:nowrap}
+.mxArtProf .mxBar{width:100%;height:calc(var(--u)*7px)}
+/* 3. 上格/選用此陣掣：token 高、闊跟內容、固定框底，唔撐滿右欄 */
+.mxFormDetail .mxFormUseBtn{flex:none;align-self:flex-start;width:auto;
+  height:var(--mx-btn2-h);min-height:var(--mx-btn2-h);
+  padding:0 calc(var(--u)*16px);font-size:calc(var(--u)*13px);
+  margin-top:calc(var(--u)*4px);white-space:nowrap}
+.mxSkillDetailFoot{align-items:flex-start}
+.mxSkillDetailFoot .mxNote{font-size:calc(var(--u)*11px);line-height:1.4}
+@media (max-width:760px){
+  .mxSkillDetail2{grid-template-columns:42% 58%;gap:calc(var(--u)*6px)}
+  .mxFormDetail .mxKvRow .k{min-width:calc(var(--u)*44px)}
+}
+
+/* ===== fx3-134：刪重複 meta 行／上格選用掣搬名右邊再收細／未學卡唔出下一步 ===== */
+/* 招名/陣名＋掣同一行，掣靠右、名可縮唔裁，冇掣唔留空位 */
+.mxDetailNameRow{display:flex;align-items:center;gap:calc(var(--u)*8px);
+  min-width:0}
+.mxDetailNameRow .mxFormDetailName{flex:1;min-width:0}
+.mxDetailNameRow .mxHeadBtn{flex:none;margin-left:auto}
+/* 上格/選用此陣（連同詳情底其他功能掣）再收細：31u 高、12u 字、
+   padding 收窄，明顯細過 fx3-133 嘅 38u/13u/16u */
+.mxFormDetail .mxFormUseBtn{height:calc(var(--u)*31px);
+  min-height:calc(var(--u)*31px);padding:0 calc(var(--u)*10px);
+  font-size:calc(var(--u)*12px);margin-top:0}
+.mxFormDetail .mxHeadBtn{margin-top:0}
+/* 刪行搬掣後右欄自然上移收緊，唔留大空白 */
+.mxDetailScroll{gap:calc(var(--u)*4px)}
+
+/* ===== fx3-135：武器行下間距收窄／詳情名加大／點學金字連結 ===== */
+/* 1. 武器分頁行同下面框架之間：原本 subHead 下 padding＋武器行
+   margin＋tabContent 上 padding 三層疊加，收走兩層，只留 --mx-gap */
+#panelSubHead:has(.mxWeaponRow){padding-bottom:0}
+.mxWeaponRow{margin-bottom:0;padding-bottom:0}
+#panelBody:has(> #panelSubHead .mxWeaponRow) > #tabContent.mxSplitHost{
+  padding-top:var(--mx-gap)}
+/* 2. 詳情招名/陣名加大到標題級，長名省略唔擠走右邊掣 */
+.mxFormDetailName{font-size:calc(var(--u)*18px);line-height:1.2;
+  letter-spacing:calc(var(--u)*1.5px)}
+.mxDetailNameRow .mxFormDetailName{white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+/* 3. 未學點學提示：同「技能格點分頁／點學新招？」同風格嘅
+   金色細字連結，唔再係灰底行＋紅框 pill 兩段 */
+.mxDetailScroll .mxSrcBtn.mxSrcLink{display:inline-block;width:auto!important;
+  min-height:0!important;margin:0;padding:calc(var(--u)*2px) 0;
+  background:none;border:none;border-radius:0;box-shadow:none;
+  color:#8a5a10;font-weight:800;font-size:calc(var(--u)*11px);
+  line-height:1.4;white-space:nowrap;text-align:left;cursor:pointer}
+
+/* ===== fx3-136：獨立測試空間（頂欄 FPS／離開常駐＋登記制控制面板）=====
+   跟新 UI 規則：標題 15u／正文 12u／次要 11u／掣高 38u 字 13u／
+   chip 28u／間距 --mx-gap／卡 padding --mx-pad，米紙面板墨字朱紅金邊，
+   用共用 .mxPopPanel/.mxPopBtn；零寫死 px 字體，掣唔全寬巨藥丸。 */
+.mxTestBar{position:fixed;z-index:95;top:var(--safeT);
+  left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:var(--mx-gap);
+  max-width:92vw;padding:calc(var(--u)*5px) calc(var(--u)*10px);
+  border-radius:999px;border:1.5px solid rgba(168,122,18,.9);
+  background:rgba(243,234,208,.96);color:#2b2118;
+  box-shadow:0 6px 20px rgba(0,0,0,.35);
+  font-size:calc(var(--u)*12px);white-space:nowrap}
+.mxTestBarTitle{font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*13px);letter-spacing:calc(var(--u)*2px);
+  color:#8c2b21}
+.mxTestFps{font-size:calc(var(--u)*11px);font-weight:800;color:#54432c;
+  min-width:calc(var(--u)*52px);text-align:center}
+.mxTestChip{flex:none;min-height:calc(var(--u)*28px);
+  padding:0 calc(var(--u)*11px);border-radius:999px;
+  border:1.5px solid rgba(122,100,64,.8);
+  background:rgba(43,33,24,.06);color:#2b2118;font-weight:900;
+  font-size:calc(var(--u)*12px);touch-action:manipulation;cursor:pointer;
+  white-space:nowrap}
+.mxTestChip.on{background:#b03a24;border-color:#b03a24;color:#fff7e0}
+.mxTestPdStatus{font-size:calc(var(--u)*11px);font-weight:800;
+  color:#54432c;white-space:nowrap}
+.mxTestPdStatus:empty{display:none}
+.mxTestExitBtn{border-color:rgba(176,58,36,.75);color:#93291a;
+  background:rgba(176,58,36,.1)}
+/* fx3-158：面板捲唔郁根治。根因一：全域 touchmove 白名單漏咗
+   #mxTestPanel，手指拖被 preventDefault 取消原生捲動（02-data 已補，
+   連 .mxPopPanel 共用彈窗一齊放行）。根因二：成塊面板一齊捲，
+   標題／分頁跟住走。改 flex 固定標題＋分頁列，內容區獨立捲
+   （同 #panelBody 同一做法）；面板本身 overflow:hidden 唔再捲。
+   面板入面掣俾返 pan-y（全域 button touch-action:none，撳住掣拖
+   要捲得到，tap 照舊）；滑桿 pan-y＝直拖捲面板、橫拖調值，
+   唔同捲動打架。 */
+.mxTestPanel{display:flex;flex-direction:column;overflow:hidden;
+  width:min(calc(var(--u)*308px),88vw);
+  top:calc(var(--safeT) + var(--u)*46px);
+  max-height:calc(100dvh - var(--safeT) - var(--u)*58px);
+  padding:var(--mx-pad);
+  font-size:calc(var(--u)*12px);line-height:1.45}
+.mxTestPanel .mxPopHead{flex:none}
+.mxTestPanel .mxPopTitle{font-size:calc(var(--u)*15px)}
+.mxTestPanel .mxPopBtn{min-height:var(--mx-btn2-h);
+  font-size:calc(var(--u)*13px)}
+.mxTestPanel button{touch-action:pan-y}
+.mxTestTabs{flex:none;margin-bottom:var(--mx-gap)}
+/* fx3-158：分頁 chip 收緊到 26u／字 11u（chip 基準 26–30u 內），
+   七個分頁 75%／110% 窄屏都兩行排完，固定區唔食晒內容高度 */
+.mxTestTabs .mxTestChip{min-height:calc(var(--u)*26px);
+  padding:0 calc(var(--u)*8px);font-size:calc(var(--u)*11px)}
+.mxTestPanelBody{flex:1;min-height:0;overflow-y:auto;
+  touch-action:pan-y;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+  scrollbar-color:#8a6a42 transparent;
+  padding-right:calc(var(--u)*2px)}
+.mxTestPanelBody::-webkit-scrollbar{width:calc(var(--u)*5px)}
+.mxTestPanelBody::-webkit-scrollbar-thumb{background:#8a6a42;
+  border-radius:999px}
+.mxTestChipRow{display:flex;flex-wrap:wrap;gap:calc(var(--u)*6px)}
+.mxTestItem{padding:var(--mx-pad);margin-bottom:var(--mx-gap);
+  border-radius:var(--mx-radius);
+  background:rgba(255,248,230,.65);
+  border:1px solid rgba(122,100,64,.45)}
+.mxTestItemTitle{font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*13px);letter-spacing:calc(var(--u)*1px);
+  margin-bottom:calc(var(--u)*4px)}
+.mxTestCtl{margin-top:var(--mx-gap)}
+.mxTestCtlHead{display:flex;align-items:center;gap:var(--mx-gap)}
+.mxTestCtlLab{flex:1;min-width:0;font-weight:800;
+  font-size:calc(var(--u)*12px)}
+.mxTestCtlVal{flex:none;font-weight:900;color:#8c2b21;
+  font-size:calc(var(--u)*12px)}
+.mxTestCtlDesc{font-size:calc(var(--u)*11px);line-height:1.45;
+  color:#54432c;margin-top:calc(var(--u)*3px)}
+.mxTestRange{width:100%;height:calc(var(--u)*28px);
+  margin:calc(var(--u)*2px) 0 0;touch-action:pan-y;cursor:pointer}
+.mxTestActBtn{flex:none;padding:0 calc(var(--u)*14px)}
+
+/* fx3-141：測試空間內收起主線任務條，連擊膠囊上移去任務條原位
+   （測試頂欄之下），唔疊木人樁血條；離場 body class 移除即還原。
+   fx3-145：844×390＋110% 目標血條底緣輕掂木樁頭頂標籤，膠囊
+   同血條一齊再上移 3u，兩者間距不變，唔影響其他尺寸同自訂位 */
+body.mxTestActive #tracker{display:none!important}
+body.mxTestActive #mxCombo{top:calc(var(--safeT) + var(--u)*45px)}
+body.fs.mxTestActive #mxCombo{top:calc(var(--safeT) + var(--u)*37px)}
+
+/* fx3-143：介面大小 110%（844×390）測試空間三處重疊微調，
+   全部只喺 body.mxTestActive 生效，測試外佈局零影響；跟 --u，
+   零寫死 px 字體。自訂 HUD 位置有 inline !important left/top，
+   呢度嘅規則贏唔到，照舊尊重用戶拖過嘅位。
+   1. 測試控制條收起標題字、中心右移去 57%：左邊讓開狀態框＋
+      導航／打怪掣，右邊唔入小地圖／菜單行（110% 同 75% 都清）。
+   2. 目標血條落到連擊膠囊下面一層，唔再壓住頂欄同角色上半身。
+   3. 陣法掣喺測試內降低少少，避開右上「江湖在線」膠囊；
+      同技能簇其他掣距離仍然夠，唔會疊。 */
+body.mxTestActive .mxTestBarTitle{display:none}
+body.mxTestActive #targetFrame{top:calc(var(--safeT) + var(--u)*75px)}
+body.fs.mxTestActive #targetFrame{top:calc(var(--safeT) + var(--u)*67px)}
+
+/* fx3-164：測試空間介面優化。正式 HUD 無關元素只喺
+   body.mxTestActive 隱藏（display:none 連觸控一齊冇，唔留透明層），
+   離場 class 移除即原樣還原，HUD 編輯器自訂位置唔受影響。
+   隱藏：導航/打怪、聊天框、聊天輸入成條、右上社交/選單/小地圖/
+   在線人數、右下技能簇（普攻/技能/藥/坐/分頁/神技）、陣法掣、
+   交談掣、全屏掣、狀態框經驗銀兩行。保留搖桿、連擊膠囊、
+   Boss 血條、buff 倒數、生命/護體/內力三條。 */
+body.mxTestActive #mxAutoBtns,
+body.mxTestActive #chatBox,
+body.mxTestActive #chatWrap,
+body.mxTestActive #topRight,
+body.mxTestActive #cluster,
+body.mxTestActive #mxFormSkillBtn,
+body.mxTestActive #talkBtn,
+body.mxTestActive #fsBtn,
+body.mxTestActive #expRow{display:none!important}
+/* fx3-164：FPS/控制面板/離開 chrome 移右上角（右上 HUD 已隱藏，
+   空位俾佢），貼安全區；連擊膠囊/目標血條喺中間，唔相撞。 */
+body.mxTestActive .mxTestBar{left:auto;right:var(--safeR);
+  transform:none;max-width:calc(100vw - var(--safeL) - var(--safeR))}
+/* 控制面板跟右上錨定展開（.mxPopPanel 本來 right 錨定，
+   .mxTestPanel 明確 display:flex 蓋過預設 none，hidden 先收起） */
+body.mxTestActive .mxTestPanel{right:var(--safeR);left:auto;
+  top:calc(var(--safeT) + var(--u)*44px)}
+/* fx3-164：下方置中分類列＋展開技能格。跟 --u/token：
+   分類 chip 高 32u 字 13u、格掣圖示 34u 招名 11u、間距 --mx-gap；
+   近置中（54%）避左下搖桿，左手模式搖桿喺右下就改 46%
+   避開；max-width 扣安全區，窄屏橫捲唔凸邊。
+   展開格喺分類列上方，米紙面板金邊，同控制面板同一語言。 */
+.mxTestDock{position:fixed;z-index:94;left:54%;
+  transform:translateX(-50%);bottom:var(--safeB);
+  display:flex;flex-direction:column;align-items:center;
+  gap:var(--mx-gap);max-width:calc(100vw - var(--safeL) - var(--safeR));
+  pointer-events:none}
+body.left-hand .mxTestDock{left:46%}
+.mxTestDock.hidden{display:none}
+.mxTestDockBar{pointer-events:auto;display:flex;align-items:center;
+  justify-content:safe center;gap:calc(var(--u)*6px);
+  max-width:100%;overflow-x:auto;scrollbar-width:none;
+  padding:calc(var(--u)*5px) calc(var(--u)*8px);
+  border-radius:999px;border:1.5px solid rgba(168,122,18,.9);
+  background:rgba(243,234,208,.96);color:#2b2118;
+  box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.mxTestDockBar::-webkit-scrollbar{display:none}
+.mxTestDockCat{flex:none;min-height:calc(var(--u)*32px);
+  padding:0 calc(var(--u)*9px);border-radius:999px;
+  border:1.5px solid rgba(122,100,64,.8);
+  background:rgba(43,33,24,.06);color:#2b2118;font-weight:900;
+  font-family:var(--serif);font-size:calc(var(--u)*13px);
+  letter-spacing:calc(var(--u)*1px);
+  touch-action:manipulation;cursor:pointer;white-space:nowrap}
+.mxTestDockCat.on{background:#b03a24;border-color:#b03a24;color:#fff7e0}
+.mxTestDockGrid{pointer-events:auto;display:flex;flex-wrap:wrap;
+  justify-content:center;gap:var(--mx-gap);
+  width:min(calc(var(--u)*560px),92vw);
+  max-height:calc(100dvh - var(--safeT) - var(--u)*130px);
+  overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;
+  padding:var(--mx-pad);border-radius:var(--mx-radius);
+  border:1.5px solid rgba(168,122,18,.9);
+  background:rgba(243,234,208,.97);color:#2b2118;
+  box-shadow:0 10px 34px rgba(0,0,0,.45)}
+.mxTestDockGrid.hidden{display:none}
+.mxTestDockItem{flex:none;width:calc(var(--u)*64px);
+  min-height:calc(var(--u)*58px);padding:calc(var(--u)*4px) calc(var(--u)*2px);
+  border-radius:var(--mx-radius);
+  border:1.5px solid rgba(122,100,64,.55);
+  background:rgba(255,248,230,.75);color:#2b2118;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:calc(var(--u)*3px);
+  touch-action:manipulation}
+.mxTestDockItem:active{filter:brightness(1.12)}
+.mxTestDockIco{position:relative;flex:none;
+  width:calc(var(--u)*34px);height:calc(var(--u)*34px);
+  border-radius:50%;overflow:hidden;display:flex;
+  align-items:center;justify-content:center;
+  border:1.5px solid rgba(168,122,18,.85);
+  background:rgba(43,33,24,.85);color:#f7ecd2;
+  font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*14px)}
+.mxTestDockIco img{position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;display:block}
+.mxTestDockName{font-size:calc(var(--u)*11px);font-weight:900;
+  line-height:1.25;text-align:center;white-space:normal;
+  overflow-wrap:anywhere}
+
+/* fx3-146：持續效果 HUD（測試空間）——技能細圖示＋倒數圈＋秒數，
+   跟 --u/token，零寫死 px 字體。就快完（≤3 秒）閃兩下。
+   fx3-147：直排五招喺 844×390＋110% 會撞搖桿兼凸底，改左邊
+   狀態框／聊天框下方橫排換行（3＋2 兩行封頂），chip 收緊；
+   實際 top 由 JS 量度錨點下緣再鉗喺搖桿上方（尊重自訂 HUD 位），
+   呢度 top 只係 JS 未量度前嘅預設。新顯示開啟時舊文字 buff
+   膠囊（data-buff 五招）收起，唔同新倒數重疊；幫會／自動等
+   其他膠囊照舊，關閉新顯示即還原舊列。 */
+body.mxTestBuffDisplay #buffBar .buffPill[data-buff]{display:none!important}
+/* fx3-148：持續陣新顯示（地面環＋HUD 倒數）開住嗰陣收起舊文字
+   膠囊，逐陣關素材／離場即還原；正式玩法冇呢啲 body class。 */
+body.mxTestFormBuff-four #buffBar .buffPill[data-formbuff="four"],
+body.mxTestFormBuff-dizai #buffBar .buffPill[data-formbuff="dizai"],
+body.mxTestFormBuff-yan #buffBar .buffPill[data-formbuff="yan"],
+body.mxTestFormBuff-fenghou #buffBar .buffPill[data-formbuff="fenghou"]{display:none!important}
+.mxTestBuffHud{position:fixed;z-index:94;left:var(--safeL);
+  top:calc(var(--safeT) + var(--u)*118px);
+  display:flex;flex-direction:row;flex-wrap:wrap;
+  gap:calc(var(--u)*4px);
+  max-width:min(calc(var(--u)*198px),52vw);
+  max-height:calc(var(--u)*68px);
+  pointer-events:none}
+.mxTestBuffHud.hidden{display:none}
+.mxTestBuffChip{display:flex;align-items:center;gap:calc(var(--u)*4px);
+  padding:calc(var(--u)*2px) calc(var(--u)*7px) calc(var(--u)*2px)
+    calc(var(--u)*2px);
+  border-radius:999px;border:1.5px solid rgba(168,122,18,.85);
+  background:rgba(243,234,208,.92);color:#2b2118;
+  box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.mxTestBuffRing{flex:none;width:calc(var(--u)*24px);
+  height:calc(var(--u)*24px);border-radius:50%;
+  display:flex;align-items:center;justify-content:center}
+.mxTestBuffRing img{width:calc(var(--u)*19px);
+  height:calc(var(--u)*19px);border-radius:50%;object-fit:cover;
+  display:block}
+.mxTestBuffGlyph{font-size:calc(var(--u)*12px);font-weight:900;
+  line-height:1}
+.mxTestBuffSec{font-size:calc(var(--u)*11px);font-weight:900;
+  min-width:calc(var(--u)*22px)}
+.mxTestBuffChip.mxTestBuffFlash{
+  animation:mxTestBuffFlash .45s ease-in-out 2}
+@keyframes mxTestBuffFlash{
+  0%,100%{opacity:1}50%{opacity:.35}}
+
+/* fx3-159：入測試空間預載進度畫面。跟切區轉場同一語言：深底、
+   測試空間大字（轉場區名 40u）、江湖載入中；進度條＋百分比＋
+   已載/總數＋載緊邊類。字跟基準：正文 12u／次要 11u／掣高
+   --mx-btn2-h(38u) 字 13u／間距 --mx-gap，零寫死 px 字體；
+   掣用共用 .mxPopBtn（深底改米紙底先睇得清），唔全寬巨藥丸。 */
+.mxTestPreload{position:fixed;inset:0;z-index:98;
+  display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:calc(var(--u)*10px);
+  padding:var(--safeT) var(--safeR) var(--safeB) var(--safeL);
+  background:radial-gradient(120% 90% at 50% 30%,#2e2113 0%,#171208 62%);
+  color:#f7ecd2;text-align:center;touch-action:none}
+.mxTestPreload.hidden{display:none}
+.mxTestPreTitle{font-family:var(--serif);font-weight:900;
+  font-size:calc(var(--u)*40px);letter-spacing:calc(var(--u)*12px);
+  text-indent:calc(var(--u)*12px);line-height:1.15;
+  text-shadow:0 2px 14px rgba(0,0,0,.65)}
+.mxTestPreSub{font-size:calc(var(--u)*12px);font-weight:900;
+  letter-spacing:calc(var(--u)*4px);text-indent:calc(var(--u)*4px);
+  color:#f0d9a8;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+.mxTestPreBar{width:min(calc(var(--u)*420px),72vw);
+  height:calc(var(--u)*10px);border-radius:999px;
+  border:1.5px solid rgba(217,164,65,.75);
+  background:rgba(243,234,208,.14);overflow:hidden;
+  margin-top:calc(var(--u)*6px)}
+.mxTestPreFill{height:100%;width:0;border-radius:999px;
+  background:linear-gradient(90deg,#b03a24,#d9a441);
+  transition:width .18s ease}
+.mxTestPreMeta{display:flex;gap:calc(var(--u)*14px);
+  align-items:baseline;justify-content:center;
+  font-size:calc(var(--u)*12px);font-weight:800;color:#f7ecd2}
+.mxTestPreMeta #mxTestPreCount{font-size:calc(var(--u)*11px);
+  color:#c9b48a;min-width:calc(var(--u)*86px);text-align:left}
+.mxTestPreFail{width:min(calc(var(--u)*420px),84vw);
+  padding:var(--mx-pad);border-radius:var(--mx-radius);
+  border:1.5px solid rgba(217,164,65,.8);
+  background:rgba(243,234,208,.97);color:#2b2118}
+.mxTestPreFail.hidden{display:none}
+.mxTestPreFailText{font-size:calc(var(--u)*12px);line-height:1.5;
+  text-align:left;overflow-wrap:anywhere}
+.mxTestPreload .mxPopBtn{min-height:var(--mx-btn2-h);
+  padding:0 calc(var(--u)*16px);
+  font-size:calc(var(--u)*13px);
+  background:rgba(243,234,208,.96);color:#2b2118}
+.mxTestPreload .mxPopBtn.primary{background:#2e7d74;
+  border-color:#2e7d74;color:#fff}
+.mxTestPreload .mxPopBtn.danger{background:rgba(176,58,36,.12);
+  border-color:rgba(176,58,36,.65);color:#93291a}
+.mxTestPreCancel{margin-top:calc(var(--u)*4px)}
+/* fx3-168 衝突審查：假死亡視窗＋陣法掣脈動（--u/token） */
+.mxTestAuditDeathWin{position:fixed;left:50%;top:50%;
+  transform:translate(-50%,-50%);z-index:90;
+  width:min(calc(var(--u)*300px),80vw);padding:var(--mx-pad);
+  border-radius:var(--mx-radius);text-align:center;
+  border:1.5px solid rgba(140,43,33,.85);
+  background:rgba(243,234,208,.97);color:#2b2118;
+  box-shadow:0 calc(var(--u)*6px) calc(var(--u)*18px) rgba(43,33,24,.45)}
+.mxTestAuditDeathWin .mxPopTitle{font-size:calc(var(--u)*15px)}
+.mxTestAuditDeathWin .mxPopBtn{min-height:var(--mx-btn-h);
+  margin-top:calc(var(--u)*8px);padding:0 calc(var(--u)*18px);
+  font-size:calc(var(--u)*13px)}
+@keyframes mxTestFormPulseAnim{
+  0%,100%{box-shadow:0 0 0 0 rgba(46,196,182,.0)}
+  50%{box-shadow:0 0 0 calc(var(--u)*5px) rgba(46,196,182,.75)}}
+.mxTestFormPulse{animation:mxTestFormPulseAnim .6s ease-in-out 4;
+  border-radius:var(--mx-radius)}

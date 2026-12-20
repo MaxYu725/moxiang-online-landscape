@@ -72,7 +72,7 @@ return "《" + skillDef(id).name + "》";}).join("／") + "）";}).join("、");
 function wuheEligible() { return wuheMissingText() === "";}
 function m7Ch6Eligible() {
 return!!char && char.quest.stage >= 20 && m7().ch6 === 0 &&
-(m6().ch5 >= 14 || char.level >= 30);
+(m6().ch5 >= 14 && char.level >= 34);
 }
 function m7Ch6Advance(stage, msg) {
 var m = m7();
@@ -86,25 +86,25 @@ function m7QuestText() {
 if (!char || char.quest.stage < 20) return "";
 var m = m7(), k = m.ch6Kills;
 if (m.ch6 === 0) return m7Ch6Eligible()
-? "第六章：黑姬現世，去蘭州里正／鄭州知府／開封府尹接任務": "";
-if (m.ch6 === 1) return "第六章：去莫高窟（龍門東邊／馬車）搵守窟人莫老";
-if (m.ch6 === 2) return "第六章：喺莫高窟打倒沙妖／飛天／傀儡 " + Math.min(k, 5) + "/5";
-if (m.ch6 === 3) return "第六章：打倒頭目黑姬使者，攞黑姬令（莫高窟東邊）";
-if (m.ch6 === 4) return "第六章：去少林山道搵方丈玄慈，問真招同黑姬";
-if (m.ch6 === 5) return "第六章：喺少林山道打倒木人／銅人／猛虎 " + Math.min(k, 5) + "/5";
-if (m.ch6 === 6) return "第六章：打倒頭目達摩影（達摩洞前）";
-if (m.ch6 === 7) return "第六章：去開封府向府尹報到";
+? "主線第六章一《莫高黑姬令》：去蘭州里正／鄭州知府／開封府尹接任務（建議 Lv.34，Boss 黑姬使者建議 Lv.37）": (char.quest.stage >= 20 && m6().ch5 >= 14 && m.ch6 === 0 ? "主線第六章一《莫高黑姬令》未開：要 Lv.34（你 Lv." + char.level + "），先刷怪／懸賞／演武／試煉塔／刷裝強化" : "");
+if (m.ch6 === 1) return "主線第六章一《莫高黑姬令》：去莫高窟（龍門東邊／馬車）搵守窟人莫老";
+if (m.ch6 === 2) return "主線第六章一《莫高黑姬令》：喺莫高窟打倒沙妖／飛天／傀儡 " + Math.min(k, 5) + "/5";
+if (m.ch6 === 3) return "主線第六章一《莫高黑姬令》：打倒頭目黑姬使者攞黑姬令（建議 Lv.37）";
+if (m.ch6 === 4) return (typeof mxQLocked === "function" && mxQLocked("6b")) ? "主線第六章二《少林達摩影·化境》未開：要 Lv.38（你 Lv." + char.level + "），先刷怪／懸賞／演武／試煉塔" : "主線第六章二《少林達摩影·化境》：去少林搵方丈玄慈";
+if (m.ch6 === 5) return "主線第六章二《少林達摩影·化境》：喺少林打倒木人／銅人／猛虎 " + Math.min(k, 5) + "/5";
+if (m.ch6 === 6) return "主線第六章二《少林達摩影·化境》：打倒頭目達摩影（建議 Lv.41）";
+if (m.ch6 === 7) return "主線第六章二《少林達摩影·化境》：去開封府向府尹報到，之後化境儀式";
 if (m.ch6 === 8) return char.level >= 40
-? "第六章：Lv.40 到啦，去開封化境台搵天機子行儀式（不可逆，諗清楚）"
-: "第六章：練到 Lv.40 先行儀式（而家 Lv." + char.level +
+? "主線第六章二結尾：Lv.40 到啦，去開封化境台搵天機子行儀式（不可逆，諗清楚）"
+: "主線第六章二結尾：練到 Lv.40 先行儀式（而家 Lv." + char.level +
 "；少林、開封城外、懸賞、試煉塔都練得）";
-if (m.ch6 === 9) return "第六章：去泰山打倒石猿／雲海鷹／祭司 " + Math.min(k, 5) + "/5";
-if (m.ch6 === 10) return "第六章：打倒頭目泰山君（封禪台）";
-if (m.ch6 === 11) return "第六章：去白馬寺打倒傀儡／鐘樓蝠／花妖 " + Math.min(k, 5) + "/5";
-if (m.ch6 === 12) return "第六章：打倒頭目白馬神駒（齊雲塔下）";
-if (m.ch6 === 13) return "第六章：去南戴河打倒海潮蟹／海盜／蚌精 " + Math.min(k, 6) + "/6";
-if (m.ch6 === 14) return "第六章：南戴河東邊，黑姬真身現身，決一死戰";
-if (m.ch6 === 15) return "第六章：返開封府向府尹交任務";
+if (m.ch6 === 9) return (typeof mxQLocked === "function" && mxQLocked("6c")) ? "主線第六章三《泰山君》未開：要 Lv.44（你 Lv." + char.level + "），化境後修煉：刷怪／懸賞／演武／試煉塔" : "主線第六章三《泰山君》：去泰山打倒石猿／雲海鷹／祭司 " + Math.min(k, 5) + "/5";
+if (m.ch6 === 10) return "主線第六章三《泰山君》：打倒頭目泰山君（建議 Lv.47）";
+if (m.ch6 === 11) return (typeof mxQLocked === "function" && mxQLocked("6d")) ? "主線第六章四《白馬神駒》未開：要 Lv.48（你 Lv." + char.level + "），先刷怪／懸賞／演武／試煉塔" : "主線第六章四《白馬神駒》：去白馬寺打倒傀儡／鐘樓蝠／花妖 " + Math.min(k, 5) + "/5";
+if (m.ch6 === 12) return "主線第六章四《白馬神駒》：打倒頭目白馬神駒（建議 Lv.51）";
+if (m.ch6 === 13) return (typeof mxQLocked === "function" && mxQLocked("6e")) ? "主線第六章五《南戴河黑姬真身》未開：要 Lv.52（你 Lv." + char.level + "），先刷怪／懸賞／演武／試煉塔" : "主線第六章五《南戴河黑姬真身》：去南戴河打倒海潮蟹／海盜／蚌精 " + Math.min(k, 6) + "/6";
+if (m.ch6 === 14) return "主線第六章五《南戴河黑姬真身》：黑姬真身現身，決一死戰（建議 Lv.57）";
+if (m.ch6 === 15) return "主線第六章五《南戴河黑姬真身》：返開封府向府尹交任務";
 return "";
 }
 function m7QuestMark() {
@@ -113,13 +113,25 @@ var m = m7();
 if (m.ch6 === 0 && m7Ch6Eligible()) return { zone: "kaifeng", x: 420, y: 820};
 if (m.ch6 === 1) return { zone: "mogao", x: 400, y: 860};
 if (m.ch6 === 2 || m.ch6 === 3) return { zone: "mogao", x: 1600, y: 900};
-if (m.ch6 === 4) return { zone: "shaolin", x: 400, y: 860};
+if (m.ch6 === 4) {
+if (typeof mxQLocked === "function" && mxQLocked("6b")) return null; // 鎖住唔標記唔導航入高級區
+return { zone: "shaolin", x: 400, y: 860};
+}
 if (m.ch6 === 5 || m.ch6 === 6) return { zone: "shaolin", x: 1600, y: 900};
 if (m.ch6 === 7 || m.ch6 === 15) return { zone: "kaifeng", x: 420, y: 820};
 if (m.ch6 === 8) return { zone: "kaifeng", x: 880, y: 820};
-if (m.ch6 === 9 || m.ch6 === 10) return { zone: "taishan", x: 1600, y: 900};
-if (m.ch6 === 11 || m.ch6 === 12) return { zone: "baima", x: 1600, y: 900};
-if (m.ch6 === 13 || m.ch6 === 14) return { zone: "nandaihe", x: 1700, y: 950};
+if (m.ch6 === 9 || m.ch6 === 10) {
+if (typeof mxQLocked === "function" && mxQLocked("6c")) return null;
+return { zone: "taishan", x: 1600, y: 900 };
+}
+if (m.ch6 === 11 || m.ch6 === 12) {
+if (typeof mxQLocked === "function" && mxQLocked("6d")) return null;
+return { zone: "baima", x: 1600, y: 900 };
+}
+if (m.ch6 === 13 || m.ch6 === 14) {
+if (typeof mxQLocked === "function" && mxQLocked("6e")) return null;
+return { zone: "nandaihe", x: 1700, y: 950 };
+}
 return null;
 }
 function m7NpcMark(npc) {
@@ -130,7 +142,7 @@ if (m.ch6 === 8 &&!m.faction) return char.level >= 40? "!": "?";
 return null;
 }
 if (npc.role === "guide" && zone === "mogao" && m.ch6 === 1) return "!";
-if (npc.role === "guide" && zone === "shaolin" && m.ch6 === 4) return "!";
+if (npc.role === "guide" && zone === "shaolin" && m.ch6 === 4) return char.level >= 38? "!": null;
 if (npc.role === "guide" && zone === "kaifeng" && (m.ch6 === 7 || m.ch6 === 15)) return m.ch6 === 15? "?": "!";
 if (npc.role === "quest" && m7Ch6Eligible()) return "!";
 if (npc.role === "guide" && zone === "zhengzhou" && m7Ch6Eligible()) return "!";
@@ -169,6 +181,12 @@ m.ch6 === 3? "黑姬使者喺九層樓下，頭目級，帶藥帶隊友。打贏
 return true;
 }
 if (npc.role === "guide" && zone === "shaolin") {
+if (m.ch6 === 4 && char.level < 38) {
+openDialogue("少林方丈玄慈",
+"黑姬令老衲知。第六章二《少林達摩影·化境》要 Lv.38 先開（你而家 Lv." + char.level + "），山道木人銅人猛虎唔係而家應付得嚟。先刷怪、懸賞、演武、試煉塔升到 38 再嚟，任務等你。",
+[{ label: "去升級", fn: closeDialogue}]);
+return true;
+}
 if (m.ch6 === 4) {
 var wt = currentWeaponType(char);
 var tdef = skillDef(TRUE_SKILL_OF[wt]);
@@ -211,11 +229,14 @@ openDialogue("開封府尹",
 if (m.ch6 === 15) {
 opts.push({ label: "交第六章 · 領獎勵", fn: function () {
 m7().ch6 = 16;
-char.silver += 150000; char.skillPoints += 1200;
+// 未派細章一次過補足（舊存檔進行中收足舊全額；新玩家只剩尾段）
+var rw6 = (typeof mxQChapterTurnIn === "function")
+? mxQChapterTurnIn(["6a", "6b", "6c", "6d", "6e"]) : { silver: 40000, skill: 250, exp: 32000 };
+char.silver += rw6.silver; char.skillPoints += rw6.skill;
 addMat("enh3", 6); addMat("st_elem2", 1); addMat("luck_jade", 3);
-gainExp(120000);
+gainExp(rw6.exp);
 sfx("level");
-pushChat("[任務] 第六章完成！得到 150000 文、技能點 1200、高級強化石 ×6、五行寶玉 ×1、洗玉 ×3、經驗 120000。");
+pushChat("[任務] 第六章完成！得到 " + rw6.silver + " 文、技能點 " + rw6.skill + "、高級強化石 ×6、五行寶玉 ×1、洗玉 ×3、經驗 " + rw6.exp + "（五段尾獎總額同舊全額一樣）。");
 hudCache = ""; persist(); renderHud(); renderTracker();
 openDialogue("開封府尹",
 "黑姬真身退咗，江湖太平返一陣。你係" + (factionDef()? factionDef().name: "江湖") +
@@ -363,7 +384,7 @@ pushChat("[系統] 你而家係" + f.name + "之身：" + f.passiveText +
 "。神技《" + f.godName + "》喺技能區左上「神」格（鍵盤 G），冷卻 90 秒。");
 showToast(f.title + char.name + " · 神技《" + f.godName + "》開通", 5200);
 if (m.ch6 === 8) {
-m7Ch6Advance(9, "儀式完成，你係" + f.name + "之身。去泰山，黑姬喺封禪台留咗嘢。");
+m7Ch6Advance(9, "儀式完成，你係" + f.name + "之身。去泰山，黑姬喺封禪台留咗嘢。"); if (typeof mxQSubReward === "function") mxQSubReward("6b", 25000, 250, 20000, "第六章二《少林達摩影·化境》完成"); if (typeof mxQLockCheck === "function") mxQLockCheck("6c", 44, "第六章三《泰山君》");
 }
 hudCache = ""; persist(); renderAll();
 return true;
@@ -732,6 +753,8 @@ function spawnWorldBoss() {
   return true;
 }
 // ---- 幫會外殼：創幫、旗色、成員、每日任務、幫會加成 ----
+// fx3-121：創幫草稿（幫名＋旗色）記喺記憶體，面板 re-render 唔會清走打緊嘅幫名
+var mxGuildDraft = { name: "", color: "" };
 function guildColorDef(id) {
   for (var i = 0; i < GUILD_COLORS.length; i++) if (GUILD_COLORS[i].id === id) return GUILD_COLORS[i];
   return GUILD_COLORS[0];
@@ -740,10 +763,11 @@ function createGuild(name, colorId) {
   var m = m7();
   if (m.guild) { showToast("你已經有幫會「" + m.guild.name + "」", 3200); return false; }
   if (char.level < 30) { showToast("創幫要 Lv.30，而家 Lv." + char.level, 3200); return false; }
-  if (char.silver < 10000) { showToast("創幫要 10000 文，你得 " + char.silver + " 文", 3200); return false; }
+  if (char.silver < 10000) { showToast("銀兩唔夠：創幫要 10000 文，你得 " + char.silver + " 文，仲差 " + (10000 - char.silver) + " 文", 3800); return false; }
   name = String(name || "").trim().slice(0, 8);
   if (!name) { showToast("幫名唔可以空白", 3000); return false; }
   char.silver -= 10000;
+  mxGuildDraft = { name: "", color: "" };
   m.guild = { name: name, color: guildColorDef(colorId).id, level: 1, exp: 0, contrib: 0,
     taskDate: todayStr(), taskCount: 0, taskClaimed: false };
   sfx("level");
@@ -786,7 +810,7 @@ function openGuildDialogue() {
     openDialogue("幫會總管",
       "創幫要 Lv.30 同 10000 文。幫名自訂、旗色自揀，八位成員跟你，幫會升級有攻擊、防禦、移速加成，" +
       "每日野外打怪 10 隻有獎。去隊伍面板創幫啦。",
-      [{ label: "開隊伍面板創幫", fn: function () { closeDialogue(); setPanel(true, "party"); } },
+      [{ label: "去隊伍頁「幫會」創幫", fn: function () { closeDialogue(); mxPartyTab = "guild"; setPanel(true, "party"); } },
        { label: "遲啲先", ghost: true, fn: closeDialogue }]);
     return;
   }
@@ -806,7 +830,7 @@ function openGuildDialogue() {
         showToast("捐獻完成，貢獻 " + g.contrib, 3200);
         openGuildDialogue();
       } },
-     { label: "開隊伍面板", fn: function () { closeDialogue(); setPanel(true, "party"); } },
+     { label: "去隊伍頁「幫會」", fn: function () { closeDialogue(); mxPartyTab = "guild"; setPanel(true, "party"); } },
      { label: "告辭", ghost: true, fn: closeDialogue }]);
 }
 // ---- 擊殺／到達／每幀 ----
@@ -865,7 +889,8 @@ function m7OnKill(mon) {
     13: ["haichaoxie", "yugang", "zhenzhu"]
   };
   var needs = { 2: 5, 5: 5, 9: 5, 11: 5, 13: 6 };
-  if (stageTypes[m.ch6] && stageTypes[m.ch6].indexOf(mon.type) >= 0) {
+  if (stageTypes[m.ch6] && stageTypes[m.ch6].indexOf(mon.type) >= 0 &&
+      !(typeof mxQLocked === "function" && ((m.ch6 === 9 && mxQLocked("6c")) || (m.ch6 === 11 && mxQLocked("6d")) || (m.ch6 === 13 && mxQLocked("6e"))))) {
     m.ch6Kills++;
     if (m.ch6Kills >= needs[m.ch6]) {
       var next = { 2: [3, "莫高外圍清咗。黑姬使者喺九層樓下，打贏攞黑姬令。"],
@@ -880,15 +905,21 @@ function m7OnKill(mon) {
     addMat("heiji_token", 1);
     pushChat("[任務] 攞到黑姬令。令牌刻住「化境／極魔」。");
     m7Ch6Advance(4, "黑姬使者敗咗，黑姬令到手。去少林搵方丈玄慈，問真招同儀式。");
+    if (typeof mxQSubReward === "function") mxQSubReward("6a", 20000, 200, 15000, "第六章一《莫高黑姬令》完成");
+    if (typeof mxQLockCheck === "function") mxQLockCheck("6b", 38, "第六章二《少林達摩影·化境》");
   }
   if (mon.type === "damoying" && m.ch6 === 6) {
     m7Ch6Advance(7, "達摩影散咗。去開封府向府尹報到，化境台等緊你。");
   }
   if (mon.type === "taishanjun" && m.ch6 === 10) {
     m7Ch6Advance(11, "泰山君倒下。去白馬寺，神駒同佛光花妖等緊你。");
+    if (typeof mxQSubReward === "function") mxQSubReward("6c", 30000, 250, 25000, "第六章三《泰山君》完成");
+    if (typeof mxQLockCheck === "function") mxQLockCheck("6d", 48, "第六章四《白馬神駒》");
   }
   if (mon.type === "baimashenju" && m.ch6 === 12) {
     m7Ch6Advance(13, "白馬神駒服咗。去南戴河，黑姬喺海邊等你。");
+    if (typeof mxQSubReward === "function") mxQSubReward("6d", 35000, 250, 28000, "第六章四《白馬神駒》完成");
+    if (typeof mxQLockCheck === "function") mxQLockCheck("6e", 52, "第六章五《南戴河黑姬真身》");
   }
   if (mon.type === "heijizhenshen" && m.ch6 === 14) {
     m7Ch6Advance(15, "黑姬真身退咗！返開封府向府尹交任務。");
@@ -993,11 +1024,9 @@ function m7Drawables(drawables, time, saver) {
 function m7BuffPills() {
   var pills = [];
   if (!char) return "";
-  var f = factionDef(), m = m7();
-  if (f) pills.push('<span class="buffPill">' + f.name + " · 神技" +
-    ((skillCd.god || 0) > 0 ? " " + Math.ceil(skillCd.god) + "s" : "就緒") + "</span>");
-  if (m.lightOn) pills.push('<span class="buffPill">輕功 ' + m.lightTier + " 級</span>");
-  if (buffs.wuhe > 0) pills.push('<span class="buffPill">五合 ' + Math.ceil(buffs.wuhe) + "s</span>");
+  var m = m7();
+  // fx3-119：唔再顯示「境界 · 神技就緒」同「輕功 N 級」呢一排資訊（功能照舊，神技格／招式頁睇到）
+  if (buffs.wuhe > 0) pills.push('<span class="buffPill" data-buff="wuhe">五合 ' + Math.ceil(buffs.wuhe) + "s</span>");
   if (towerState) pills.push('<span class="buffPill pk">試煉塔 ' + towerState.floor + "/20 層</span>");
   if (m.guild) pills.push('<span class="buffPill">' + escapeHtml(m.guild.name) + " " + m.guild.level + " 級</span>");
   return pills.join("");
@@ -1049,7 +1078,7 @@ function m7SkillsPanelHtml() {
       : '<button class="useBtn" type="button" data-truemanual="' + wt + '"' +
         (char.level >= 30 && m.ch6 >= 5 && fifth && char.silver >= 12000 ? "" : " disabled") +
         ">買真傳 12000</button>";
-    html += itemRow(def.icon, def.color, "真・" + def.name + "（" + WEAPON_TYPES[wt].name + "）",
+    html += itemRow(mxIconImg("skill", def.id, "small", "mxRowArt", def.icon), def.color, "真・" + def.name + "（" + WEAPON_TYPES[wt].name + "）",
       learned ? "真招已學成，第五招同一格放得出" :
       manual ? "有真傳殘頁，換" + WEAPON_TYPES[wt].name + "去蘭州秦教頭考真招（5000 文）" :
       !fifth ? "先學識第五招《" + def.name + "》" :
@@ -1074,7 +1103,7 @@ function m7SkillsPanelHtml() {
     (m.lightOn ? "關閉" : "開啟") + "</button>");
   html += '<div class="pSec"><div class="pTitle">五合內功</div></div>';
   var wuheSt = skillState("wuhe");
-  html += itemRow("合", "#c9a441", "五合歸元",
+  html += itemRow(mxIconImg("skill", "wuhe", "small", "mxRowArt", "合"), "#c9a441", "五合歸元",
     wuheSt.layer > 0 ? "已學 " + wuheSt.layer + " 層：25 秒攻擊 +22%、五行剋一切，技能頁四／上格放。" :
     wuheSt.manual ? "0 層，去蘭州秦教頭考演武（8000 文）。" :
     wuheEligible() ? "五線齊啦，去少林／開封／泰山／白馬寺／南戴河商店買書（20000 文，Lv.35+）。" :
@@ -1085,23 +1114,33 @@ function m7GuildPanelHtml() {
   var m = m7(), g = m.guild, html = "";
   html += '<div class="pSec"><div class="pTitle">幫會</div></div>';
   if (!g) {
+    // fx3-121：條件逐項講明差幾多；創幫掣唔再無聲灰色，撳落去會講明邊樣未夠
+    var lvOk = char.level >= 30, silverOk = char.silver >= 10000;
+    var condText = lvOk && silverOk
+      ? "條件齊晒（Lv." + char.level + " · " + char.silver + " 文）：填幫名、揀旗色，撳「創幫」扣 10000 文即刻成立。"
+      : "未創得：" + (!lvOk ? "要 Lv.30，你而家 Lv." + char.level + "，仲差 " + (30 - char.level) + " 級" : "等級夠（Lv." + char.level + "）") +
+        "；" + (!silverOk ? "銀兩要 10000 文，你得 " + char.silver + " 文，仲差 " + (10000 - char.silver) + " 文" : "銀兩夠（" + char.silver + " 文）") + "。";
     html += '<div style="color:var(--dim);font-size:calc(var(--u)*10.5px);line-height:1.55">' +
       "Lv.30 + 10000 文創幫：自訂幫名、旗色，八位成員，幫會升級全隊加成，每日野外打怪 10 隻有獎。</div>";
-    html += '<input id="guildNameInput" type="text" maxlength="8" placeholder="幫名（最多 8 字）" ' +
+    html += '<div class="mxNote" style="margin:calc(var(--u)*5px) 0">' + condText + "</div>";
+    html += '<input id="guildNameInput" type="text" maxlength="8" placeholder="幫名（最多 8 字）" value="' +
+      escapeHtml(mxGuildDraft.name || "") + '" ' +
       'style="width:100%;box-sizing:border-box;border-radius:999px;border:1.5px solid var(--gold);' +
-      'background:rgba(246,236,210,.12);color:#fff7e0;padding:calc(var(--u)*7px) calc(var(--u)*12px);' +
+      'background:rgba(255,252,240,.7);color:#2b2118;padding:calc(var(--u)*7px) calc(var(--u)*12px);' +
       'font-size:calc(var(--u)*12px);margin:calc(var(--u)*6px) 0" aria-label="幫名" />';
     html += '<div class="filterRow">' + GUILD_COLORS.map(function (c, i) {
+      var sel = mxGuildDraft.color ? mxGuildDraft.color === c.id : i === 0;
       return '<button class="filterBtn" type="button" data-guildcolor="' + c.id +
-        '" aria-pressed="' + String(i === 0) + '" style="background:' + c.color + ';color:#fff7e0">' +
+        '" aria-pressed="' + String(sel) + '" style="background:' + c.color + ';color:#fff7e0">' +
         c.name + "</button>";
     }).join("") + "</div>";
     html += itemRow("幫", "#8c2b21", "創立幫會",
       "Lv.30+ · 10000 文 · 而家 Lv." + char.level + "、" + char.silver + " 文",
-      '<button class="useBtn" type="button" data-createguild="1"' +
-      (char.level >= 30 && char.silver >= 10000 ? "" : " disabled") + ">創幫</button>");
+      '<button class="useBtn" type="button" data-createguild="1">創幫</button>');
     return html;
   }
+  html += '<div class="mxNote" style="margin:calc(var(--u)*5px) 0">你已經有幫會「' +
+    escapeHtml(g.name) + "」· " + g.level + " 級，唔使再創幫；日常鏈、商店同旗幟喺下面。</div>";
   if (g.taskDate !== todayStr()) { g.taskDate = todayStr(); g.taskCount = 0; g.taskClaimed = false; }
   html += '<div class="kvRow"><span class="k">幫名 / 旗色</span><span class="v">' +
     escapeHtml(g.name) + " · " + guildColorDef(g.color).name + "</span></div>";
@@ -1118,11 +1157,16 @@ function m7GuildPanelHtml() {
   return html;
 }
 // ---- 擴充：陣法／隊友／比武對手／江湖人／世界頻道 ----
+// fx3-124：進階陣同樣改主動陣技（解鎖等級照舊）
 FORMATION_DEFS.push(
-  { id: "tiangang", name: "天罡陣", icon: "罡", lvReq: 35, desc: "Lv.35 · 雙鋒在前你壓陣 · 全隊攻擊 +28%、會心 +5%", bonus: { atk: 0.28, crit: 0.05 } },
-  { id: "dizai", name: "地載陣", icon: "載", lvReq: 38, desc: "Lv.38 · 兩隊友貼身護駕 · 防禦 +40、護體上限 +32%", bonus: { def: 40, shield: 0.32 } },
-  { id: "fenghou", name: "風后陣", icon: "風", lvReq: 42, desc: "Lv.42 · 大雁展翅兩翼拉開 · 移速 +22%、攻擊 +14%", bonus: { speed: 0.22, atk: 0.14 } },
-  { id: "huolin", name: "火麟陣", icon: "麟", lvReq: 45, desc: "Lv.45 · 一前一後火麟夾擊 · 攻擊 +22%、五行攻擊 +12%", bonus: { atk: 0.22, elem: 0.12 } }
+  { id: "tiangang", name: "天罡陣", icon: "罡", lvReq: 35, color: "#ffd94a", ring: "star", ringColor: "#c94fd8",
+    desc: "Lv.35 · 陣技：半徑 300 大範圍爆發（全隊攻擊力合算 ×2.2）" },
+  { id: "dizai", name: "地載陣", icon: "載", color: "#d8b36a", lvReq: 38, ring: "square", ringColor: "#c98a2d",
+    desc: "Lv.38 · 陣技：4 秒強護體（上限 +50%，回護體至六成）、受傷 −40%、霸體唔擊退唔打斷" },
+  { id: "fenghou", name: "風后陣", icon: "風", lvReq: 42, color: "#a8e6d8", ring: "spiral", ringColor: "#2ec8b8",
+    desc: "Lv.42 · 陣技：全隊瞬移聚攏隊長身邊，清緩速，5 秒閃避 +35%、移速 +25%" },
+  { id: "huolin", name: "火麟陣", icon: "麟", lvReq: 45, color: "#ff7a3a", ring: "flame", ringColor: "#ff6a2a",
+    desc: "Lv.45 · 陣技：半徑 280 火焰爆發（全隊攻擊力合算 ×1.5）＋燃燒 4 秒" }
 );
 COMPANION_DEFS.push(
   { id: "huashi", name: "莫高畫師", weapon: "sword", role: "heal", robe: "#d98aa8", sash: "#f6ecd2", cost: 45000, lvReq: 36, element: "wood", desc: "飛天畫師，治療全隊" },
@@ -1162,6 +1206,7 @@ $("panelBody").addEventListener("click", function (e) {
   if (e.target.closest("[data-lighttoggle]")) { toggleLightness(); return; }
   var gc = e.target.closest("[data-guildcolor]");
   if (gc) {
+    mxGuildDraft.color = gc.getAttribute("data-guildcolor");
     Array.prototype.forEach.call(document.querySelectorAll("[data-guildcolor]"), function (b) {
       b.setAttribute("aria-pressed", String(b === gc));
     });
@@ -1170,10 +1215,20 @@ $("panelBody").addEventListener("click", function (e) {
   if (e.target.closest("[data-createguild]")) {
     var input = $("guildNameInput");
     var pressed = document.querySelector("[data-guildcolor][aria-pressed='true']");
-    createGuild(input ? input.value : "", pressed ? pressed.getAttribute("data-guildcolor") : "red");
+    var gname = input ? input.value : mxGuildDraft.name;
+    if (!String(gname || "").trim()) {
+      showToast("幫名唔可以空白：先填幫名（最多 8 字）再撳創幫", 3400);
+      if (input) input.focus();
+      return;
+    }
+    createGuild(gname, pressed ? pressed.getAttribute("data-guildcolor") : (mxGuildDraft.color || "red"));
     return;
   }
   if (e.target.closest("[data-claimguild]")) { claimGuildTask(); return; }
+});
+// fx3-121：打緊嘅幫名即時記入草稿，面板點 re-render 都唔會清走
+document.addEventListener("input", function (e) {
+  if (e.target && e.target.id === "guildNameInput") mxGuildDraft.name = e.target.value;
 });
 $("godBtn").addEventListener("pointerdown", function (e) {
   e.preventDefault();
@@ -1236,6 +1291,13 @@ $("panelBody").addEventListener("click", function (e) {
   if (dismiss) { dismissCompanion(dismiss.getAttribute("data-dismiss")); return; }
   var mateToggle = e.target.closest("[data-matetoggle]");
   if (mateToggle) { toggleCompanionActive(mateToggle.getAttribute("data-matetoggle")); return; }
+  var formSel = e.target.closest("[data-formsel]");
+  if (formSel) {
+    mxFormSel = formSel.getAttribute("data-formsel"); sfx("click");
+    if (!mxSwapDetailOnly(mxPartyHtml(), ".mxFormDetail", "data-formsel", mxFormSel))
+      renderPanel();
+    return;
+  }
   var formation = e.target.closest("[data-formation]");
   if (formation) { setFormation(formation.getAttribute("data-formation")); return; }
   var order = e.target.closest("[data-order]");
@@ -1271,7 +1333,7 @@ if (swAutoBattleEl) swAutoBattleEl.addEventListener("click", function () {
 });
 WORLD_CHAT.push(
   "[江湖] 鄭州知府：黃河四鬼、秦陵刑天、龍門矮人校尉，招賢榜出咗啦。",
-  "[江湖] 招募使小滿：組隊排陣，企啱陣位先有加成，唔好亂企。",
+  "[江湖] 招募使小滿：組隊聚氣，全隊入圈儲滿一齊撳掣，陣法技先放得出。",
   "[江湖] 比武教頭雷震：擂台三局兩勝，唔跌裝唔加惡名，夠膽就嚟。",
   "[江湖] 巡城捕快：紅名入城，捕快招呼；洗名丹同知府都可以洗名。",
   "[江湖] 守陵人老秦：秦陵地上紅圈係機關，踩親扣血減速。",
@@ -2126,14 +2188,18 @@ function mxSkillCard(def) {
   var el = def.element && ELEMENTS[def.element] ? ELEMENTS[def.element] : null;
   return '<div class="mxSkillCard' + (locked ? " locked" : "") + (mxSkillSel === def.id ? " sel" : "") +
     '" data-mxskillsel="' + def.id + '" role="button" aria-label="' + escapeHtml(def.name) + '">' +
-    '<div class="mxSKTop"><span class="mxSKIco" style="background:' + def.color + '">' + def.icon +
+    '<div class="mxSKTop"><span class="mxSKIco" style="background:' + def.color + '">' +
+    mxIconImg("skill", def.id, "small", "mxCardArt", def.icon) +
     (el ? '<span class="mxElemBadge" style="background:' + el.color + '">' + el.name + "</span>" : "") + "</span>" +
-    '<div style="min-width:0"><div class="mxSKName">' + escapeHtml(skillDisplayName(def)) + '</div>' +
-    '<span class="mxPips">' + "●".repeat(Math.min(5, st.layer)) + "○".repeat(Math.max(0, 5 - st.layer)) + "</span></div></div>" +
-    // fx3-92：卡只做清單（名／層數／關鍵數），說明同「上格」只喺右詳情，唔重複
-    '<div class="mxSKChips">' + mxChip("drop", "內力 " + def.mp) +
-    mxChip("sun", "冷卻 " + def.cd + " 秒") + mxChip(locked ? "lock" : "check", tag, locked ? "dim" : "green") +
-    (locked && !st.manual ? mxChip("coin", "秘籍 " + def.price + " 文 · Lv." + def.lv + "+", "dim") : "") + "</div>" +
+    '<div class="mxSKTx"><div class="mxSKName">' + escapeHtml(skillDisplayName(def)) + '</div>' +
+    // fx3-133：未學卡唔出層數點/內力/冷卻/價錢，只出名、圖同狀態
+    // fx3-134：卡底亦唔出下一步點學段，點選後詳情先顯示
+    (locked ? "" : '<span class="mxPips">' + "●".repeat(Math.min(5, st.layer)) +
+      "○".repeat(Math.max(0, 5 - st.layer)) + "</span>") + "</div></div>" +
+    '<div class="mxSKChips">' + (locked
+      ? mxChip("lock", st.manual ? "未考演武" : "未買秘籍", "dim")
+      : mxChip("drop", "內力 " + def.mp) + mxChip("sun", "冷卻 " + def.cd + " 秒") +
+        mxChip("check", tag, "green")) + "</div>" +
     "</div>";
 }
 function mxSkillsHtml() {
@@ -2225,7 +2291,7 @@ function mxPartyHtml() {
   var m = m6(), fs = formationStatus();
   var html = mxHead("party", "隊伍 · 陣法",
     mxChip("party", "出戰 " + (activeParty().length + 1) + "/3 人") +
-    mxChip("formation", formationDef(m.formation).name + (fs.active ? "生效中" : "未生效"), fs.active ? "green" : "dim") +
+    mxChip("formation", formationDef(m.formation).name + (fs.active ? "就緒" : ""), fs.active ? "green" : "dim") +
     mxChip("coin", char.silver + " 文"));
   var pos = MX_FORM_POS[m.formation] || MX_FORM_POS.bagua;
   var members = [{ name: char.name, robe: ROBES[char.robe].robe, sash: ROBES[char.robe].sash, wt: currentWeaponType(char) }]
@@ -2248,14 +2314,14 @@ function mxPartyHtml() {
           : '<div class="mxFPort">空</div><div class="mxFName" style="color:var(--dim)">陣位</div>') + "</div>";
     }).join("") + "</div><div>" +
     '<div class="mxNote" style="margin-bottom:calc(var(--u)*5px)">' +
-    (fs.active ? "陣法生效中（" + fs.inPos + "/" + fs.alive + " 企啱位）。" :
-      m.party.length ? "未生效：隊友企入地上陣位圈先有加成。" : "招募隊友先排到陣。") +
+    (fs.active ? "陣法就緒，全隊撳掣發動。" :
+      m.party.length ? "全隊入聚氣圈儲滿，一齊撳掣放陣法技。" : "有隊友先聚到氣。") +
     " 切換陣法冷卻 8 秒。</div>" +
     '<div class="mxFormGrid">' + FORMATION_DEFS.map(function (f) {
       var locked = f.lvReq && char.level < f.lvReq;
       return '<button class="mxFormCard" type="button" data-formation="' + f.id + '" aria-pressed="' +
         String(m.formation === f.id) + '"' + (locked || m.formation === f.id ? " disabled" : "") + ">" +
-        '<span class="glyph">' + f.icon + '</span><span class="fname">' + f.name + "</span>" +
+        '<span class="glyph">' + (typeof mxFormRingSvg === "function" ? mxFormRingSvg(f) : f.icon) + '</span><span class="fname">' + f.name + "</span>" +
         '<span class="fdesc">' + escapeHtml(f.desc) + (locked ? "（未解鎖）" : m.formation === f.id ? " · 使用中" : "") + "</span></button>";
     }).join("") + "</div>" +
     '<div style="display:flex;gap:calc(var(--u)*4px);flex-wrap:wrap;margin-top:calc(var(--u)*7px);align-items:center">' +
@@ -2264,10 +2330,10 @@ function mxPartyHtml() {
       return '<button class="mxSubTab" type="button" data-order="' + o[0] + '" aria-pressed="' +
         String(m.order === o[0]) + '">' + mxIcon(o[2]) + o[1] + "</button>";
     }).join("") + "</span></div>" +
-    '<div class="mxNote" style="margin-top:calc(var(--u)*4px)">跟隨：企陣位，怪埋身先還手。攻擊：主動打你嘅目標同附近怪。待命：企定唔郁。醫者治療全隊；隊友倒下返安全區復活。</div>' +
+    '<div class="mxNote" style="margin-top:calc(var(--u)*4px)">跟隨：跟實你，怪埋身先還手。攻擊：主動打你嘅目標同附近怪。待命：企定唔郁。醫者治療全隊；隊友倒下返安全區復活。</div>' +
     "</div></div>";
   html += '<div class="mxSecT">' + mxIcon("party") + "隊友（出戰 " + activeParty().length + "/2 · 後備 " + benchParty().length + "）</div>";
-  if (!m.party.length) html += '<div class="mxCard mxEmpty">未有隊友。招募一位，兩個人先排到陣。</div>';
+  if (!m.party.length) html += '<div class="mxCard mxEmpty">未有隊友。招募一位，有隊友先聚到氣放陣法技。</div>';
   else {
     ensurePartyRuntime();
     html += '<div class="mxCompGrid">' + m.party.map(function (member) {
@@ -2373,7 +2439,24 @@ $("panelBody").addEventListener("click", function (e) {
   if (sgBtn) { mxSkillGrp = sgBtn.getAttribute("data-mxskillgrp"); mxSkillSel = null; sfx("click"); renderPanel(); return; }
   var skBtn = e.target.closest("[data-mxskillsel]");
   if (skBtn && !e.target.closest("[data-assign]")) {
-    mxSkillSel = skBtn.getAttribute("data-mxskillsel"); sfx("click"); renderPanel(); return;
+    mxSkillSel = skBtn.getAttribute("data-mxskillsel"); sfx("click");
+    if (!mxSwapDetailOnly(mxSkillsHtml(), ".mxSkillDetail2", "data-mxskillsel", mxSkillSel))
+      renderPanel();
+    return;
+  }
+  var psBtn = e.target.closest("[data-mxpassivesel]");
+  if (psBtn && !e.target.closest("[data-passive]")) {
+    mxPassiveSel = psBtn.getAttribute("data-mxpassivesel"); sfx("click");
+    if (!mxSwapDetailOnly(mxSkillsHtml(), ".mxSkillDetail2", "data-mxpassivesel", mxPassiveSel))
+      renderPanel();
+    return;
+  }
+  var tsBtn = e.target.closest("[data-mxtruesel]");
+  if (tsBtn && !e.target.closest("[data-truemanual],[data-lightness],[data-lighttoggle]")) {
+    mxTrueSel = tsBtn.getAttribute("data-mxtruesel"); sfx("click");
+    if (!mxSwapDetailOnly(mxSkillsHtml(), ".mxSkillDetail2", "data-mxtruesel", mxTrueSel))
+      renderPanel();
+    return;
   }
   var mapBtn = e.target.closest("[data-mxmapsel]");
   if (mapBtn && !e.target.closest("[data-travel]")) {
@@ -3886,14 +3969,18 @@ mxCharHtml = function (d) {
       : '<span class="mxMate empty"><span class="mxPortrait">空位</span>' +
         '<span class="mn">未有出戰隊友</span></span>';
   }).join("");
-  var fPos = MX_FORM_POS[mm.formation] || MX_FORM_POS.bagua;
+  // fx3-124：縮圖改聚氣圈＋能量弧（唔再畫陣位）
+  var fstJh = (typeof mxFormState === "function") ? mxFormState() : null;
+  var energyJh = fstJh ? Math.round(fstJh.energy) : 0;
   var formThumb = '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
-    '<polyline points="' + fPos.map(function (p) { return p[0] + "," + p[1]; }).join(" ") +
-    '" fill="none" stroke="rgba(242,209,107,.55)" stroke-width="1.2" stroke-dasharray="3 2.4"/>' +
-    fPos.map(function (p, i) {
-      var filled = i < mateSlots.filter(Boolean).length;
-      return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="6.5" fill="' +
-        (filled ? "rgba(46,125,116,.75)" : "rgba(0,0,0,.35)") +
+    '<ellipse cx="50" cy="52" rx="42" ry="30" fill="rgba(46,125,116,.14)" ' +
+    'stroke="rgba(242,209,107,.7)" stroke-width="1.4" stroke-dasharray="4 3"/>' +
+    '<ellipse cx="50" cy="52" rx="42" ry="30" fill="none" stroke="rgba(143,227,136,.95)" ' +
+    'stroke-width="2.6" stroke-dasharray="' + (energyJh * 2.3) + ' 300" transform="rotate(-90 50 52)"/>' +
+    mateSlots.map(function (mem, i) {
+      var px = [50, 30, 70][i], py = [52, 66, 66][i];
+      return '<circle cx="' + px + '" cy="' + py + '" r="6.5" fill="' +
+        (mem ? "rgba(46,125,116,.85)" : "rgba(0,0,0,.35)") +
         '" stroke="rgba(217,164,65,.7)" stroke-width="1"/>';
     }).join("") + "</svg>";
   // 幫會：有幫顯示旗色+每日進度；未創幫顯示旗色預覽+條件進度
@@ -3980,7 +4067,7 @@ mxCharHtml = function (d) {
     '<div class="mxJhFill"><div class="mxJhPartyRow">' +
     '<div class="mxFormThumb">' + formThumb +
     '<span class="fl"><b>' + formationDef(mm.formation).name + "</b> · " +
-    (fsJh.active ? "生效中" : "未生效") + "</span></div>" +
+    (fsJh.active ? "就緒" : "聚氣 " + energyJh + "%") + "</span></div>" +
     '<div class="mxMateRow">' + mateRow + "</div></div></div>" +
     '<div class="mxJhFoot"><span class="mxJhFootTx">' +
     escapeHtml(formationDef(mm.formation).desc) + "</span>" +
@@ -4111,6 +4198,65 @@ mxBagHtml = function () {
 };
 
 // ---- 招式：武器招式／內功／被動／真招·輕功 ----
+// fx3-131 重新設計，照已通過陣法頁骨架：左邊詳情（圖文左右各半）、
+// 右邊兩欄卡列表獨立捲動；四分頁同一骨架；點卡只切詳情唔捲頂。
+// 尺寸跟 --u/token 同共用 class，唔寫死 px、唔用全寬巨藥丸。
+var mxPassiveSel = null, mxTrueSel = null;
+function mxSkillDetailHtml(artHtml, name, meta, desc, statsHtml, rows, footHtml, artFootHtml, headBtnHtml) {
+  // fx3-132：文字欄內捲、掣固定詳情框底；來源 pill 收返入詳情欄
+  // （mxSkillSrcSlot 由 06 指導 wrapper 填，唔再浮喺卡列表右下）。
+  // fx3-133：熟練度搬去圖示下方（artFootHtml），右欄唔再重複。
+  // fx3-134：meta 只留分頁/圖下未講嘅資料（空就唔出嗰行）；
+  // 上格掣搬去招名右邊同一行（headBtnHtml），冇掣唔留空位。
+  return '<div class="mxFormDetail mxSkillDetail2">' +
+    '<div class="mxFormDetailArt"><div class="mxDetailArtWrap">' + artHtml + "</div>" +
+      (artFootHtml || "") + "</div>" +
+    '<div class="mxFormDetailTx">' +
+      '<div class="mxDetailScroll">' +
+      '<div class="mxDetailNameRow"><div class="mxFormDetailName">' + name + "</div>" +
+        (headBtnHtml || "") + "</div>" +
+      (meta ? '<div class="mxFormDetailMeta">' + meta + "</div>" : "") +
+      (desc ? '<div class="mxFormDetailDesc">' + desc + "</div>" : "") +
+      (statsHtml || "") +
+      (rows ? mxKvRows(rows) : "") +
+      '<span class="mxSkillSrcSlot"></span>' +
+      "</div>" +
+      (footHtml || "") +
+    "</div></div>";
+}
+// fx3-132：點卡只換詳情 DOM＋選中 class，完全唔重建列表，
+// 捲動位置由構造保證唔郁（唔再靠 save/restore，嗰條路真機證實無效）。
+function mxSwapDetailOnly(html, detailSel, cardAttr, selKey) {
+  var live = document.querySelector("#tabContent " + detailSel);
+  if (!live || !html) return false;
+  var tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  var fresh = tpl.content.querySelector(detailSel);
+  if (!fresh) return false;
+  live.replaceWith(fresh);
+  Array.prototype.forEach.call(
+    document.querySelectorAll("#tabContent [" + cardAttr + "]"), function (c) {
+      var on = c.getAttribute(cardAttr) === selKey;
+      c.classList.toggle("sel", on);
+      c.setAttribute("aria-pressed", String(on));
+    });
+  return true;
+}
+function mxSkillListCard(attr, key, sel, locked, icoHtml, name, subHtml, chipsHtml) {
+  return '<div class="mxSkillCard' + (locked ? " locked" : "") + (sel ? " sel" : "") +
+    '" ' + attr + '="' + key + '" role="button" aria-pressed="' + String(!!sel) +
+    '" aria-label="' + escapeHtml(name) + '">' +
+    '<div class="mxSKTop">' + icoHtml +
+    '<div class="mxSKTx"><div class="mxSKName">' + escapeHtml(name) + "</div>" +
+    (subHtml || "") + "</div></div>" +
+    (chipsHtml ? '<div class="mxSKChips">' + chipsHtml + "</div>" : "") +
+    "</div>";
+}
+function mxSkillWrap2(detailHtml, cardsHtml) {
+  return '<div class="mxSkillWrap2"><div class="mxSkillDetailCol2">' + detailHtml +
+    '</div><div class="mxSkillCardList"><div class="mxSkillCardGrid">' + cardsHtml +
+    "</div></div></div>";
+}
 mxSkillsHtml = function () {
   var wt = currentWeaponType(char);
   if (!mxSkillGrp || mxSkillGrp === "internal") mxSkillGrp = wt;
@@ -4120,18 +4266,49 @@ mxSkillsHtml = function () {
      ["passive", "被動", "shield"], ["true", "真招 · 輕功", "speed"]], mxSkillCat,
     mxChip(wt, WEAPON_TYPES[wt].name + "熟練 Lv." + pr.lv) +
     mxChip("exp", "技能點 " + char.skillPoints));
+  var helpHtml = '<details class="mxHelp mxSkillHelpInline"><summary>技能格點分頁／點學新招？</summary><span class="mxSkillHelpBody">' +
+    "右邊技能掣分四頁，撳「1/4」切換：頁一而家把武器頭三招加金瘡藥；頁二內功；頁三武器第四、五招；頁四進階內功。" +
+    "撳招式卡睇詳情，撳「上格」自訂頁三／四格位。變暗 = 未學：買秘籍係 0 層，考演武先放得出；銀兩嚟自主線、懸賞同打怪。" +
+    "打坐（坐）快速回復，移動／攻擊／被打即中斷。</span></details>";
   if (mxSkillCat === "passive") {
-    html += '<div class="mxNote" style="margin-bottom:calc(var(--u)*8px)">被動用技能點升階，升咗即時生效。技能點嚟自主線、懸賞同打怪。</div>' +
-      '<div class="mxSkillGrid mxPassiveGrid">' + PASSIVE_DEFS.map(function (def) {
+    if (!mxPassiveSel || !PASSIVE_DEFS.some(function (d) { return d.id === mxPassiveSel; }))
+      mxPassiveSel = PASSIVE_DEFS[0].id;
+    var pSel = PASSIVE_DEFS.filter(function (d) { return d.id === mxPassiveSel; })[0];
+    var pRank = char.passives[pSel.id] || 0;
+    var pCost = pRank < 3 ? pSel.costs[pRank] : null;
+    html += '<div class="mxSkillStrip2 mxSkillStripSlim"><span>被動用技能點升階，升咗即時生效。技能點嚟自主線、懸賞同打怪。</span>' +
+      mxChip("exp", "技能點 " + char.skillPoints) + "</div>";
+    html += mxSkillWrap2(
+      mxSkillDetailHtml(
+        '<span class="mxSkillGlyphArt" style="background:' + pSel.color + '">' + pSel.icon + "</span>",
+        escapeHtml(pSel.name),
+        // fx3-134：分頁已講明被動、階數喺下面行有，唔重複 meta 行
+        "",
+        // fx3-133：未學唔顯示效果數值，只講點學
+        pRank > 0 ? escapeHtml(pSel.desc) + "（而家 " + pRank + " 階，效果已生效）"
+          : "未學。用技能點升階學識，學咗先睇到效果詳情。",
+        "",
+        // fx3-135：已學唔出來源行；未學唔出灰底點學行，
+        // 只留一段金字連結（06 wrapper 填入 slot，撳開先睇指導）
+        pRank > 0 ? [["階數", pRank + "/3" + (pCost == null ? " · 已滿階" : " · 下一階 " + pCost + " 技能點")]]
+          : null,
+        '<div class="mxSkillDetailFoot">' +
+          (pCost == null ? '<button class="mxBtn mxFormUseBtn" type="button" disabled>' + mxIcon("check") + "已滿</button>"
+            : '<button class="mxBtn primary mxFormUseBtn" type="button" data-passive="' + pSel.id + '"' +
+              (char.skillPoints >= pCost ? "" : " disabled") + ">" + mxIcon("plus") +
+              "升階 " + pCost + " 點</button>") + "</div>"),
+      PASSIVE_DEFS.map(function (def) {
         var rank = char.passives[def.id] || 0;
         var cost = rank < 3 ? def.costs[rank] : null;
-        return '<div class="mxSkillCard"><div class="mxSKTop"><span class="mxSKIco" style="background:' + def.color + '">' + def.icon +
-          '</span><div><div class="mxSKName">' + escapeHtml(def.name) + " " + rank + '/3</div><span class="mxPips">' +
-          "●".repeat(rank) + "○".repeat(3 - rank) + '</span></div></div><div class="mxNote">' + escapeHtml(def.desc) + "</div>" +
-          (cost == null ? '<button class="mxBtn" type="button" disabled>' + mxIcon("check") + "已滿</button>"
-            : '<button class="mxBtn primary" type="button" data-passive="' + def.id + '"' +
-              (char.skillPoints >= cost ? "" : " disabled") + ">" + mxIcon("plus") + "升階 " + cost + " 點</button>") + "</div>";
-      }).join("") + "</div>";
+        return mxSkillListCard("data-mxpassivesel", def.id, mxPassiveSel === def.id, rank === 0,
+          '<span class="mxSKIco" style="background:' + def.color + '">' + def.icon + "</span>",
+          def.name,
+          // fx3-133：未學卡只出名同狀態，唔出階數點/數值
+          rank > 0 ? '<span class="mxPips">' + "●".repeat(rank) + "○".repeat(3 - rank) + "</span>" : "",
+          rank > 0 ? mxChip("shield", rank + "/3 階", "green") +
+            (cost == null ? mxChip("check", "已滿", "green") : mxChip("exp", "升階 " + cost + " 點"))
+            : mxChip("lock", "未學", "dim"));
+      }).join(""));
     return html;
   }
   if (mxSkillCat === "true") {
@@ -4142,70 +4319,165 @@ mxSkillsHtml = function () {
       '</b>/6</span></span><span class="mxBar"><i style="width:' + Math.round(trueLearned / 6 * 100) + '%"></i></span>' +
       '<span><span class="k">輕功</span> <span class="v">' + (m7s.lightTier ? "第 " + m7s.lightTier + " 級 · " + (m7s.lightOn ? "開" : "關") : "未學") + '</span></span>' +
       '<span><span class="k">五合歸元</span> <span class="v">' + (wuheSt2.layer > 0 ? wuheSt2.layer + " 層" : wuheSt2.manual ? "0 層待考" : "未齊五行") + "</span></span></div>";
-    html += '<div class="mxLegacy mxLegacyGrid">' + m7SkillsPanelHtml() + "</div>";
+    // 真招／輕功／五合統一做卡＋詳情，功能掣全部保留喺詳情區
+    var entries = [];
+    WEAPON_ORDER.forEach(function (wt2) {
+      var def = skillDef(TRUE_SKILL_OF[wt2]);
+      var learned = m7s.trueSkills[wt2], manual = m7s.trueManuals[wt2];
+      var fifth = skillState(def.id).layer > 0;
+      var state = learned ? "真招已學成" : manual ? "有真傳殘頁 · 待考" :
+        !fifth ? "先學識第五招" : char.level < 30 ? "要 Lv.30" :
+        m7s.ch6 < 5 ? "要第六章去到少林" : "可買真傳";
+      entries.push({
+        key: "true-" + wt2, locked: !learned,
+        ico: '<span class="mxSKIco" style="background:' + def.color + '">' +
+          mxIconImg("skill", def.id, "small", "mxCardArt", def.icon) + "</span>",
+        art: mxIconImg("skill", def.id, "large", "mxFormArt", def.icon),
+        name: "真・" + def.name,
+        meta: WEAPON_TYPES[wt2].name + " · " + state, // fx3-134 分頁已講真招，只留武器同狀態
+        // fx3-133：未學唔出真招加成數值，只講點學
+        desc: (learned ? "第五招升級，同一格放：真招傷害 +45%、距離 +35、段數 +2，層數照練。真招已學成，第五招同一格放得出。" :
+           manual ? "有真傳殘頁，換" + WEAPON_TYPES[wt2].name + "去蘭州秦教頭考真招（5000 文）。" :
+           !fifth ? "先學識第五招《" + def.name + "》。" :
+           char.level < 30 ? "要 Lv.30（而家 Lv." + char.level + "）。" :
+           m7s.ch6 < 5 ? "要第六章去到少林，少林方丈送而家把武器真傳；其他武器 12000 文買真傳。" :
+           "買真傳殘頁，再去蘭州秦教頭考真招（5000 文）。"),
+        chips: learned ? mxChip("atk", WEAPON_TYPES[wt2].name + "真招") +
+            mxChip("check", state, "green")
+          : mxChip("lock", state, "dim"),
+        btn: learned ? '<button class="mxBtn mxFormUseBtn" type="button" disabled>已學成</button>'
+          : manual ? '<button class="mxBtn mxFormUseBtn" type="button" disabled>去考真招</button>'
+          : '<button class="mxBtn primary mxFormUseBtn" type="button" data-truemanual="' + wt2 + '"' +
+            (char.level >= 30 && m7s.ch6 >= 5 && fifth && char.silver >= 12000 ? "" : " disabled") +
+            ">買真傳 12000 文</button>"
+      });
+    });
+    LIGHTNESS_TIERS.forEach(function (t) {
+      var owned = m7s.lightTier >= t.tier;
+      var isNext = m7s.lightTier === t.tier - 1;
+      entries.push({
+        key: "light-" + t.tier, locked: !owned,
+        ico: '<span class="mxSKIco" style="background:#2e7d74">輕</span>',
+        art: '<span class="mxSkillGlyphArt" style="background:#2e7d74">輕</span>',
+        name: "神行百變 第 " + t.tier + " 級",
+        meta: "", // fx3-134 分頁同招名已講輕功，狀態喺描述/掣有
+        // fx3-133：未學輕功唔出跑速數值，只講點學
+        desc: owned ? "只加跑速：Lv." + t.lv + "+ · " + t.cost + " 技能點 · 跑速 +" +
+            Math.round(t.speed * 100) + "% + 殘影。"
+          : "未學。Lv." + t.lv + "+ 用技能點喺呢頁直接學，學咗先睇到效果詳情。",
+        chips: owned ? mxChip("speed", "跑速 +" + Math.round(t.speed * 100) + "%") +
+            mxChip("check", "已學", "green")
+          : mxChip("lock", "未學", "dim"),
+        btn: owned ? '<button class="mxBtn mxFormUseBtn" type="button" disabled>已學</button>'
+          : '<button class="mxBtn primary mxFormUseBtn" type="button" data-lightness="1"' +
+            (isNext && char.level >= t.lv && char.skillPoints >= t.cost ? "" : " disabled") +
+            ">學 " + t.cost + " 點</button>"
+      });
+    });
+    entries.push({
+      key: "light-toggle", locked: !m7s.lightTier,
+      ico: '<span class="mxSKIco" style="background:' + (m7s.lightOn ? "#2e7d74" : "#5a4630") + '">輕</span>',
+      art: '<span class="mxSkillGlyphArt" style="background:' + (m7s.lightOn ? "#2e7d74" : "#5a4630") + '">輕</span>',
+      name: "輕功開關",
+      meta: "", // fx3-134 同上，開關狀態喺描述同掣有
+      desc: m7s.lightTier ? "而家" + (m7s.lightOn ? "開" : "關") + "。鍵盤 F 亦開關到；畫質「省」殘影減少。" : "學咗輕功先開關到。",
+      chips: mxChip("speed", m7s.lightTier ? (m7s.lightOn ? "開" : "關") : "未學", m7s.lightOn ? "green" : "dim"),
+      btn: '<button class="mxBtn primary mxFormUseBtn" type="button" data-lighttoggle="1"' +
+        (m7s.lightTier ? "" : " disabled") + ">" + (m7s.lightOn ? "關閉" : "開啟") + "</button>"
+    });
+    entries.push({
+      key: "wuhe", locked: wuheSt2.layer === 0,
+      ico: '<span class="mxSKIco" style="background:#c9a441">' +
+        mxIconImg("skill", "wuhe", "small", "mxCardArt", "合") + "</span>",
+      art: mxIconImg("skill", "wuhe", "large", "mxFormArt", "合"),
+      name: "五合歸元",
+      meta: wuheSt2.layer > 0 ? wuheSt2.layer + " 層" : wuheSt2.manual ? "0 層待考" : "未齊五行", // fx3-134 只留狀態
+      desc: wuheSt2.layer > 0 ? "已學 " + wuheSt2.layer + " 層：25 秒攻擊 +22%、五行剋一切，技能頁四／上格放。" :
+        wuheSt2.manual ? "0 層，去蘭州秦教頭考演武（8000 文）。" :
+        wuheEligible() ? "五線齊啦，去少林／開封／泰山／白馬寺／南戴河商店買書（20000 文，Lv.35+）。" :
+        "未齊五行：缺 " + wuheMissingText() + "。集齊先買得書。",
+      chips: wuheSt2.layer > 0 ? mxChip("orb", "五合內功") +
+          mxChip("check", wuheSt2.layer + " 層", "green")
+        : mxChip("lock", wuheSt2.manual ? "未考演武" : "未齊五行", "dim"),
+      btn: ""
+    });
+    if (!mxTrueSel || !entries.some(function (e) { return e.key === mxTrueSel; }))
+      mxTrueSel = entries[0].key;
+    var tSel = entries.filter(function (e) { return e.key === mxTrueSel; })[0];
+    html += mxSkillWrap2(
+      mxSkillDetailHtml(tSel.art, escapeHtml(tSel.name), escapeHtml(tSel.meta),
+        escapeHtml(tSel.desc), "", null,
+        tSel.btn ? '<div class="mxSkillDetailFoot">' + tSel.btn + "</div>" : ""),
+      entries.map(function (e) {
+        return mxSkillListCard("data-mxtruesel", e.key, mxTrueSel === e.key, e.locked,
+          e.ico, e.name, "", e.chips);
+      }).join(""));
     return html;
   }
   var grp = mxSkillCat === "internal" ? "internal" : mxSkillGrp;
   if (mxSkillCat === "weapon") {
-    html += '<div class="mxStickyTabs" style="top:calc(var(--u)*41px)"><span class="mxSubTabs">' +
+    // fx3-132：武器掣收窄，普攻描述同一行右方細字，唔再佔成行大框
+    var gpr = char.weaponProf[grp] || { exp: 0, lv: 1 };
+    html += '<div class="mxStickyTabs mxWeaponRow"><span class="mxSubTabs mxWeaponTabs">' +
       WEAPON_ORDER.map(function (g) {
         return '<button class="mxSubTab" type="button" data-mxskillgrp="' + g + '" aria-pressed="' +
           String(mxSkillGrp === g) + '">' + mxIcon(g) + WEAPON_TYPES[g].name +
           (g === wt ? " · 使用中" : "") + "</button>";
-      }).join("") + "</span></div>";
-    var gpr = char.weaponProf[grp] || { exp: 0, lv: 1 };
-    html += '<div class="mxCard mxSkillStrip"><div class="mxProfRow" style="margin-top:0;border:none;background:none;padding:0">' +
-      mxIcon(grp) + "<span><b>" + WEAPON_TYPES[grp].name + "普攻三連</b> · " + WEAPON_TYPES[grp].desc +
-      '</span><span class="mxBar"><i style="width:' + Math.min(100, gpr.exp / (gpr.lv * 120) * 100) + '%"></i></span>' +
-      '<span class="mxNote">熟練 Lv.' + gpr.lv + " · " + gpr.exp + "/" + (gpr.lv * 120) + "</span></div>" +
-      '<details class="mxHelp"><summary>▸ 技能格點分頁／點學新招？</summary>' +
-      "右邊技能掣分四頁，撳「1/4」切換：頁一而家把武器頭三招加金瘡藥；頁二內功；頁三武器第四、五招；頁四進階內功。" +
-      "撳招式卡睇詳情，撳「上格」自訂頁三／四格位。變暗 = 未學：買秘籍係 0 層，考演武先放得出；銀兩嚟自主線、懸賞同打怪。" +
-      "打坐（坐）快速回復，移動／攻擊／被打即中斷。</details></div>";
+      }).join("") + "</span>" +
+      '<span class="mxBasicAtk"><b>' + WEAPON_TYPES[grp].name + "普攻三連</b> · " +
+      WEAPON_TYPES[grp].desc + " · 熟練 Lv." + gpr.lv + " " + gpr.exp + "/" + (gpr.lv * 120) +
+      "</span>" + helpHtml + "</div>";
   } else {
-    // fx3-92：內功頁同武器招式頁同一資訊橫幅框架
-    html += '<div class="mxCard mxSkillStrip"><div class="mxProfRow" style="margin-top:0;border:none;background:none;padding:0;flex-wrap:wrap">' +
-      mxIcon("orb") + '<span style="white-space:nowrap"><b>內功</b> · 唔限武器，吃心脈</span>' +
-      '<span class="mxNote" style="flex:1 1 100%">五行相剋：金克木、木克土、土克水、水克火、火克金（剋 +15%）</span></div>' +
-      '<details class="mxHelp"><summary>▸ 技能格點分頁／點學新招？</summary>' +
-      "右邊技能掣分四頁，撳「1/4」切換：頁二係內功；頁四進階內功。撳招式卡睇詳情，撳「上格」自訂頁三／四格位。" +
-      "變暗 = 未學：買秘籍係 0 層，考演武先放得出；銀兩嚟自主線、懸賞同打怪。</details></div>";
+    html += '<div class="mxSkillStrip2 mxSkillStripSlim"><span><b>內功</b> · 唔限武器，吃心脈</span>' +
+      '<span class="mxNote">五行相剋：金克木、木克土、土克水、水克火、火克金（剋 +15%）</span>' +
+      helpHtml + "</div>";
   }
   var groupSkills = SKILL_DEFS.filter(function (def) { return def.weapon === grp; });
   var selDef = skillDef(mxSkillSel);
   if (!selDef || selDef.weapon !== grp) selDef = groupSkills[0] || null;
-  html += '<div class="mxSkillWrap' + (mxSkillCat === "weapon" ? " hasSub" : "") + '"><div class="mxSkillGrid">' + groupSkills.map(mxSkillCard).join("") + '</div><div class="mxSkillDetailCol">';
+  var detailHtml = "";
   if (selDef) {
     var st = skillState(selDef.id), prog = layerProgress(st.layer, st.exp);
     var el2 = selDef.element && ELEMENTS[selDef.element] ? ELEMENTS[selDef.element] : null;
-    html += '<div class="mxCard"><div class="mxDetailBig"><span class="mxDetailIco" style="background:' + selDef.color +
-      ';font-family:var(--serif);font-size:calc(var(--u)*28px);font-weight:900">' + selDef.icon + "</span>" +
-      '<div><div class="mxCardTitle">' + escapeHtml(skillDisplayName(selDef)) + "</div>" +
-      '<div class="mxNote">' + (selDef.weapon === "internal" ? "內功（唔限武器）" : WEAPON_TYPES[selDef.weapon].name + "招") +
-      (el2 ? " · " + el2.name + "屬性" : "") + "</div></div></div>" +
-      '<div class="mxNote" style="margin-top:calc(var(--u)*6px)">' + escapeHtml(selDef.desc) + "</div>" +
-      '<div class="mxBagStats">' +
-      '<span class="mxBagStat"><span class="k">內力</span><b>' + selDef.mp + "</b></span>" +
-      '<span class="mxBagStat"><span class="k">冷卻</span><b>' + selDef.cd + " 秒</b></span>" +
-      (selDef.mult ? '<span class="mxBagStat"><span class="k">威力</span><b>×' + selDef.mult +
-        (selDef.hits && selDef.hits > 1 ? "×" + selDef.hits + "段" : "") + "</b></span>" : "") +
-      (selDef.range ? '<span class="mxBagStat"><span class="k">範圍</span><b>' + selDef.range + "</b></span>" : "") +
-      "</div>" +
-      mxKvRows([
-        ["層數", st.layer > 0 ? st.layer + " 層 · 熟練 " + st.exp +
-            (st.layer >= 10 ? " · 已滿 10 層" : " · 升 " + (st.layer + 1) + " 層威力 +3.5%（" + st.exp + "/" + LAYER_EXP_NEED[st.layer] + "）") +
-            (st.layer >= 1 ? " · 本層加成 +" + layerBonusText(st.layer) : "")
-          : st.manual ? "0 層 · 秘籍已食，未考演武" : "未買秘籍 · " + selDef.price + " 文（Lv." + selDef.lv + "+）"],
-        ["來源", st.layer > 0 ? "秘籍已食 · 已考過" :
-          st.manual ? "換啱武器去蘭州秦教頭考演武先放得出" :
-          manualSourceText(selDef.id) + "買《" + selDef.name + "》，食咗考演武"]
-      ]) +
-      '<div class="mxSkillProgFoot"><div class="mxSecT">' + mxIcon("exp") + escapeHtml(prog.text) +
-      '</div><div class="mxBar"><i style="width:' + prog.pct + '%"></i></div>' +
-      (st.layer > 0 ? '<div style="margin-top:calc(var(--u)*8px)"><button class="mxBtn primary" type="button" data-assign="' + selDef.id + '">' +
-        mxIcon("swap") + assignLabel(selDef.id) + "（逐格輪換）</button></div>" : "") +
-      "</div></div>";
+    var trueTag = (typeof isTrueSkill === "function" && isTrueSkill(selDef.id)) ? "真招 · " : "";
+    var learned = st.layer > 0;
+    detailHtml = mxSkillDetailHtml(
+      mxIconImg("skill", selDef.id, "large", "mxFormArt", selDef.icon),
+      escapeHtml(skillDisplayName(selDef)),
+      // fx3-134：武器/內功分頁已講明、層數圖下已有，meta 只留
+      // 真招標記、內功屬性同未學狀態，冇就成行唔出
+      [trueTag ? "真招" : "",
+       selDef.weapon === "internal" && el2 ? el2.name + "屬性" : "",
+       learned ? "" : st.manual ? "未考演武" : "未買秘籍"]
+        .filter(Boolean).join(" · "),
+      // fx3-133：未學唔出招式描述/數值，只講點學
+      learned ? escapeHtml(selDef.desc)
+        : (st.manual ? "秘籍已食，未考演武。考過先放得出，學識先睇到招式詳情。"
+                      : "未買秘籍。買書食咗再考演武，學識先睇到招式詳情。"),
+      learned ? '<div class="mxBagStats mxSkillStats2">' +
+        '<span class="mxBagStat"><span class="k">內力</span><b>' + selDef.mp + "</b></span>" +
+        '<span class="mxBagStat"><span class="k">冷卻</span><b>' + selDef.cd + " 秒</b></span>" +
+        (selDef.mult ? '<span class="mxBagStat"><span class="k">威力</span><b>×' + selDef.mult +
+          (selDef.hits && selDef.hits > 1 ? "×" + selDef.hits + "段" : "") + "</b></span>" : "") +
+        (selDef.range ? '<span class="mxBagStat"><span class="k">範圍</span><b>' + selDef.range + "</b></span>" : "") +
+        (selDef.dur ? '<span class="mxBagStat"><span class="k">持續</span><b>' + selDef.dur + " 秒</b></span>" : "") +
+      "</div>" : "",
+      // fx3-135：已學唔出「來源」行；未學唔出灰底「點學」行，
+      // 只留一段金字連結（06 wrapper 填入 slot，撳開先睇去邊買/考）
+      learned ? [["層數加成", st.layer >= 10 ? "已滿 10 層 · 本層加成 +" + layerBonusText(st.layer)
+          : "升 " + (st.layer + 1) + " 層威力 +3.5% · 本層加成 +" + layerBonusText(st.layer)]]
+        : null,
+      // fx3-134：上格掣搬去招名右邊（headBtnHtml），文字縮做
+      // 「上格」/而家格位，逐格輪換講法放 title；未學冇掣冇空位，
+      // 點學提示已經喺上面「點學」行同來源入口，唔再喺底重複
+      "",
+      // fx3-133：熟練度搬圖示下方，右欄唔再重複熟練行
+      learned ? '<div class="mxArtProf"><div class="mxArtProfTx">' + mxIcon("exp") +
+        escapeHtml(prog.text) + '</div><div class="mxBar"><i style="width:' + prog.pct + '%"></i></div></div>' : "",
+      learned ? '<button class="mxBtn primary mxFormUseBtn mxHeadBtn" type="button" data-assign="' +
+        selDef.id + '" title="撳一下逐格輪換頁三／四格位，撳到最後落格回復預設">' +
+        mxIcon("swap") + assignLabel(selDef.id) + "</button>" : "");
   }
-  html += "</div></div>";
+  html += mxSkillWrap2(detailHtml, groupSkills.map(mxSkillCard).join(""));
   return html;
 };

@@ -1,39 +1,33 @@
 // ===== 連線（fx3-95 試點，fx3-99 全屏大廳＋房主世界同步，fx3-100 修客人見唔到房主，fx3-101 大廳重排＋客人平滑＋死亡同步，fx3-104 快照預測，fx3-106 持久世界層，fx3-109 世界層流暢度，fx3-110 組隊打怪房主判定）=====
 // 規劃：online-pilot-plan-v1.md v1.1。世界層管相遇同狀態（入 game 預設連接、設定可關、
 // 同區見到朋友＋聊天泡、朋友狀態跨區、唔同步 NPC／怪物）；房間層管組隊判定，兩層並存。
-// 流程：撳「連線」開全屏大廳 → 開房／入碼 → 客人準備 → 房主撳「開始」
-//       → 全員傳送到房主所在區同位置附近 → 房主廣播 NPC／怪物走位，客人跟房主世界。
-// 試點範圍：蘭州城（city）＋蘭州郊（wild）；連線期間唔可以去其他區（跟房主切區）。
-// fx3-110 組隊打怪（試點第二步）：蘭州郊普通怪房主判定——客人出招本地即播動作/特效，
+// fx3-127 組隊邀請制：撳線上人數 HUD 出小型人名彈窗 → 撳「組隊」背景建隊（隊長即房主
+// 判定，唔使見碼）→ 邀請在線朋友（30 秒有效）→ 對方接受即傳送到隊長身邊跟切區。
+// 大廳／準備／入碼退場，引擎（判定／同步／收益／重連／陣法）不變。
+// fx3-114 擴大組隊：全部 16 個路線地圖（城市＋野外）開房／相遇／組隊打普通怪；
+// 茶館社交內景、演武場等特殊場景保留單機（唔同步、唔開房），朋友列表照顯示地點。
+// 連線期間客人跟房主切區，唔自己走。
+// fx3-110 組隊打怪：普通怪房主判定（fx3-114 推廣全地圖）——客人出招本地即播動作/特效，
 // 傷害請求俾房主計（血量/死亡/掉落），房主廣播傷害數字＋擊殺收益事件（唯一編號），
 // 各人即時入自己存檔（全員同等經驗/銀基準、掉落各自獨立擲），防重複入帳。
-// NPC 隊友入房收起（真人佔隊位、三人陣朋友企陣位），怪物埋身客人由房主判定打邊個，
-// 客人血量/死亡跟單機規則自己扣。Boss/江湖人唔組隊打，PK 唔做。
+// NPC 隊友入房收起（真人組隊聚氣放陣法技，用房主陣法），怪物埋身客人由房主判定打邊個，
+// 客人血量/死亡跟單機規則自己扣。fx3-115 Boss/頭目開組隊（房主判定同普通怪）；
+// 江湖人係社交角色唔組隊打（永不自動選中不變），PK 唔做。
 // fx3-112 試點第三步：斷線（切後台／網絡斷／重開 game）90 秒內自動重連返同一間房，
 // 唔使重新入碼；房主斷線房間保留等佢返，客人有提示唔卡住，90 秒唔返先散房退世界層。
 // 客人斷線期間擊殺收益後端入隊列，重連補發（eid 防重複）。撳「離房」先即刻走／散。
 // 仇恨追擊：怪物跟仇恨追客人（MX_CHASE 覆寫 03 目標座標），遠程怪客人見投射物視覺。
 var MX_ONLINE_GUEST_SYNC = false; // fx3-105：客人跟房主世界時俾 frame 知，跳過本地 AI
-var MX_ONLINE_ROOM_STARTED = false; // fx3-110：房間開始咗（NPC 隊友收起＋陣法真人企位）
-var MX_ONLINE_PEERS = null; // fx3-110：俾 formationStatus 查朋友位置（07 內賦值）
+var MX_ONLINE_ROOM_STARTED = false; // fx3-110：房間開始咗（NPC 隊友收起，真人組隊聚氣）
+var MX_ONLINE_PEERS = null; // fx3-110：查朋友位置（07 內賦值）
+var MX_FORM_NET = null; // fx3-124：陣法聚氣房間協議橋（07 內賦值，05 狀態機用）
 var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
 
 (function () {
   "use strict";
-  var PILOT_ZONES = { city: true, wild: true };
+  var ONLINE_ZONES = { city:1, wild:1, yumen:1, mingsha:1, taer:1, huaqing:1, zhengzhou:1,
+    huanghe:1, qinling:1, longmen:1, mogao:1, shaolin:1, kaifeng:1, taishan:1, baima:1, nandaihe:1 };
   var WT_NAME = { blade: "刀", sword: "劍", spear: "槍", fist: "拳", bow: "弓", dart: "暗器" };
-  // 大廳背景四款色調（客棧大堂）：開房時房主隨機揀一款廣播全房，同一房同一款
-  var LOBBY_BGS = ["base", "amber", "dawn", "night"].map(function (n) {
-    return "assets/lobby-bg-" + n + ".webp?v=2026.12.17-a3";
-  });
-  var lobbyBg = 0;
-  function applyLobbyBg(i) {
-    lobbyBg = Math.max(0, Math.min(3, i | 0));
-    if (!ui) return;
-    // 圖＋半透明深色罩，保證淺色文字可讀（四款都係暗調，平均亮度 24–46）
-    ui.lobby.style.background =
-      "linear-gradient(rgba(20,14,8,.55),rgba(20,14,8,.68)),url('" + LOBBY_BGS[lobbyBg] + "') center/cover no-repeat #241c13";
-  }
   var ws = null, myId = null, isHost = false, roomCode = null;
   var started = false, myReady = false;
   var peers = {}; // id -> {name,level,wt,robe,hair,zone,x,y,tx,ty,facing,moving,phase,host,ready}
@@ -92,6 +86,55 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     out.x = last.x; out.y = last.y; return out;
   }
   var chatLines = [];
+  // fx3-117 聊天頻道＋自訂快捷語：頻道狀態本地記住；未入房房間頻道停用
+  var chatChannel = "world";
+  try { if (localStorage.getItem("mx-chat-channel") === "room") chatChannel = "room"; } catch (e) {}
+  var lastChatAt = 0; // 底部欄防洗版（0.8s，後端 0.7s）
+  var FIXED_QUICK = ["嚟啦！", "等我一陣", "打呢隻", "撤退！", "多謝", "好嘢！"];
+  var customQuick = ["", "", ""];
+  try {
+    var cq = JSON.parse(localStorage.getItem("mx-custom-quick") || "[]");
+    if (Array.isArray(cq)) for (var cqi = 0; cqi < 3; cqi++)
+      customQuick[cqi] = String(cq[cqi] || "").slice(0, 40);
+  } catch (e) {}
+  // 聊天入底部欄（後端唔回傳自己，唔會重複）
+  function syncChatLine(name, text, kind) {
+    if (typeof pushChat === "function")
+      pushChat("[" + (kind.indexOf("world") === 0 ? "江湖" : "房間") + "] " + name + "：" + text);
+  }
+  function sendOnlineChat(text, notify) {
+    text = String(text || "").trim();
+    if (!text) return false;
+    // fx3-117 私隱：房間重連期間唔准講嘢——舊版 ws 暫時 null 會誤跌落江湖 wchat 廣播
+    if (reconnecting) { notify("房間重連中，連返先講。"); return false; }
+    if (Date.now() - lastChatAt < 800) { notify("講得太快，等一等先。"); return false; }
+    var me = char ? char.name : "我";
+    if (chatChannel === "room") {
+      if (!ws || ws.readyState !== 1) { notify("未組隊，房間頻道停用——組隊先講到房間話。"); return false; }
+      try { ws.send(JSON.stringify({ t: "chat", text: text })); } catch (e) {}
+      lastChatAt = Date.now(); myBubble = makeBubble(text);
+      syncChatLine(me, text, "room-me");
+    } else {
+      if (!wws || wws.readyState !== 1) { notify("未連到江湖世界，遲啲再試。"); return false; }
+      if (!inOnline()) { notify("茶館／演武等特殊場景係單機，江湖聊天去返城市野外先講。"); return false; }
+      try { wws.send(JSON.stringify({ t: "wchat", text: text })); } catch (e) {}
+      lastChatAt = Date.now(); myBubble = makeBubble(text);
+      syncChatLine(me, text, "world-me");
+    }
+    return true;
+  }
+  function toggleChatChannel(notify) {
+    if (chatChannel === "world") {
+      if (!reconnecting && (!ws || ws.readyState !== 1)) { notify("未組隊，房間頻道停用——而家係江湖頻道，同區朋友睇到。"); renderChatUi(true); return; }
+      chatChannel = "room";
+      notify(reconnecting ? "已切房間頻道：房間重連中，連返先講。" : "已切房間頻道：隊友先睇到。");
+    } else {
+      chatChannel = "world";
+      notify("已切江湖頻道：同區朋友睇到。");
+    }
+    try { localStorage.setItem("mx-chat-channel", chatChannel); } catch (e) {}
+    renderChatUi(true);
+  }
   // fx3-110 組隊打怪狀態
   var atkSeq = 0; // 客人攻擊請求序號（房主防重複判定）
   var guestAtkSeen = {}; // 房主：guestId -> 最後處理 seq
@@ -100,11 +143,15 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
   var threat = {}; // 房主：monsterId -> {playerId: 累計傷害}（怪物打邊個客人）
   var guestHurtCd = {}; // 房主：monsterId -> 下次可打客人時間
   var reviveGrace = false, wasDead = false; // 客人死亡復活傳送放行一次
-  var lastPilotToastAt = 0;
+  var lastTeamToastAt = 0;
   // fx3-112 斷線重連狀態：reconnecting 期間保留房間狀態（NPC 隊友照收起、
   // 客人本地怪物 AI 照凍結），90 秒唔到先真正退回世界層
   var reconnecting = false, reconnectDeadline = 0, reconnectTimer = 0, reconnectDelay = 1500;
   var hostAway = false, intentionalClose = false;
+  // fx3-127 組隊邀請：outInvites[worldId]={state,inviteId,until,cooldownUntil,name}
+  // state: pending 已邀請等回覆／accepted 已入隊／declined 拒絕冷卻；inInvites 收到的邀請
+  var outInvites = {}, inInvites = [], inviteSeq = 0, joinTeleport = false;
+  var INVITE_MS = 30000, DECLINE_COOLDOWN_MS = 15000;
   function syncRoomFlag() { MX_ONLINE_ROOM_STARTED = !!((ws || reconnecting) && started); }
   function saveRoomSession() {
     if (!roomCode) return;
@@ -126,6 +173,25 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       return { x: p.tx, y: p.ty, zone: p.zone, dead: !!p.dead };
     });
   };
+  // fx3-124 陣法協議橋：房主判定聚氣/窗口/成敗，客人送撳掣意圖、收狀態鏡像
+  MX_FORM_NET = {
+    roomStarted: function () { return !!((ws || reconnecting) && started); },
+    isHost: function () { return !!isHost; },
+    myId: function () { return myId; },
+    peers: function () { return peerArr; },
+    sendTap: function () { sendRoom({ t: "formtap" }); },
+    broadcastState: function (st) { st.t = "formstate"; sendRoom(st); },
+    broadcastFire: function (fm) { fm.t = "formfire"; sendRoom(fm); },
+    gatherTo: function (hx, hy) {
+      // 風后陣技：客人瞬移聚攏房主身邊（錯位唔疊人，同 goToHost 分位）
+      var slot = myId ? (parseInt(myId.slice(-2), 16) % 4) : 0;
+      if (isNaN(slot)) slot = 0;
+      var off = [[-70, 26], [70, 26], [-70, 74], [70, 74]][slot];
+      player.x = hx + off[0]; player.y = hy + off[1];
+      if (typeof lzPullOutOfRiver === "function") lzPullOutOfRiver(player);
+      sendPos(true);
+    }
+  };
   var sendTimer = 0, lastSent = "", worldTick = 0, syncTries = 0;
   var ui = null;
   // 客人跟房主世界：目標位置表（key = npc index / monster id）
@@ -146,8 +212,9 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     for (var j = 0; j < 6; j++) out += chars[buf[j] % chars.length];
     return out;
   }
-  function inPilot() { return typeof zone !== "undefined" && PILOT_ZONES[zone]; }
+  function inOnline() { return typeof zone !== "undefined" && !!ONLINE_ZONES[zone]; }
   function toast(msg) { if (typeof showToast === "function") showToast(msg, 3400); }
+  function teamNotice(msg) { if (typeof pushChat === "function") pushChat("[組隊] " + msg); }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -165,14 +232,23 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       wt: (typeof currentWeaponType === "function" && char) ? currentWeaponType(char) : "blade",
       robe: (char && ROBES[char.robe]) ? ROBES[char.robe].robe : "#31556e",
       hair: (char && HAIRS[char.hair]) ? HAIRS[char.hair] : "#241a12",
+      form: (char && char.m6 && char.m6.formation) || "snake",
     };
+  }
+  var lastSentAtk = null, lastAtkCheckAt = 0, atkCache = 0, atkCacheAt = 0; // fx3-126 客人 atk 變化先更新俾房主
+  function currentAtk(force) {
+    var now = Date.now();
+    if (!force && atkCacheAt && now - atkCacheAt < 400) return atkCache;
+    try { atkCache = Math.round(derived(char).atk); } catch (e) { atkCache = lastSentAtk || 0; }
+    atkCacheAt = now;
+    return atkCache;
   }
   function myHello() {
     var l = myLook();
-    var myAtk = 0;
-    try { myAtk = Math.round(derived(char).atk); } catch (e) {}
-    return { t: "hello", name: l.name, level: l.level, atk: myAtk, wt: l.wt, robe: l.robe, hair: l.hair, bg: lobbyBg,
-      zone: inPilot() ? zone : "city",
+    var myAtk = currentAtk(true);
+    lastSentAtk = myAtk;
+    return { t: "hello", name: l.name, level: l.level, atk: myAtk, wt: l.wt, robe: l.robe, hair: l.hair, form: l.form,
+      zone: inOnline() ? zone : "city", // 特殊場景組唔到隊，hello 兜底城區
       x: Math.round(player.x), y: Math.round(player.y), facing: player.facing };
   }
   function makePeer(p, world) {
@@ -183,13 +259,13 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       zone: p.zone, x: p.x, y: p.y, tx: p.x, ty: p.y, snaps: [{ x: p.x, y: p.y, vx: 0, vy: 0, at: performance.now(), rawAt: performance.now() }],
       facing: faceName(p.facing), moving: false, phase: 0,
       hpPct: p.hpPct != null ? p.hpPct : 100, online: true, bubble: null,
-      atk: p.atk || 0, dead: !!p.dead, away: !!p.away,
+      atk: p.atk || 0, dead: !!p.dead, away: !!p.away, form: p.form || "snake",
     };
     // fx3-103：渲染用 look/style/名牌字串入房時整定，逐幀唔再重建物件
     q.look = { wt: q.wt, robe: q.robe, hair: q.hair };
     q.style = { robe: q.robe, sash: "#e8e0c8", skin: "#f6cf9f", hair: q.hair };
     // fx3-108 私隱：世界層名牌只出名，唔出等級；入咗同一間房先顯示 Lv.
-    q.tag = world ? q.name : q.name + " Lv." + q.level + (q.host ? " · 房主" : "");
+    q.tag = world ? q.name : q.name + " Lv." + q.level + (q.host ? " · 隊長" : "");
     q.drawable = { baseY: q.y, draw: function () {
       if (typeof drawPersonNew === "function") {
         drawPersonNew(q.x, q.y, q.facing, q.phase, q.moving, q.look, q.style, 96);
@@ -208,14 +284,31 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     peers[p.id] = makePeer(p);
     rebuildPeerArr();
   }
-  // 世界層聊天泡：同區朋友講嘢，頭頂出泡 4 秒
+  // fx3-116 聊天泡：長訊息換行（舊版 120 字壓入 260px 一行，字細到睇唔到），
+  // 最多 3 行、停留跟長度 3–8 秒；闊度/行數計一次存泡物件，逐幀唔再 measure
+  function makeBubble(text) {
+    return { text: String(text || ""), until: performance.now() + Math.min(8000, 3000 + String(text || "").length * 90) };
+  }
   function drawBubble(x, y, bubble) {
     if (typeof ctx === "undefined") return;
-    var text = bubble.text;
     ctx.save();
     ctx.font = "700 15px sans-serif";
-    // fx3-109：泡闊度計一次存喺泡物件（舊版 4 秒泡每幀 measureText，90fps 即 360 次）
-    var w = bubble.w || (bubble.w = Math.min(260, ctx.measureText(text).width + 22)), h = 28;
+    if (!bubble.lines) {
+      // fx3-117：用 Array.from 按字元行，唔切爛 emoji surrogate pair 變亂碼
+      var raw = bubble.text, chars = Array.from(raw), lines = [], cur = "";
+      for (var i = 0; i < chars.length && lines.length < 3; i++) {
+        if (ctx.measureText(cur + chars[i]).width > 216 && cur) { lines.push(cur); cur = chars[i]; }
+        else cur += chars[i];
+      }
+      if (lines.length < 3 && cur) lines.push(cur);
+      if (lines.length === 3 && chars.length > Array.from(lines.join("")).length)
+        lines[2] = Array.from(lines[2]).slice(0, -1).join("") + "…";
+      bubble.lines = lines.length ? lines : [raw];
+      bubble.w = Math.min(240, Math.max.apply(null, bubble.lines.map(function (l) {
+        return ctx.measureText(l).width; })) + 24);
+      bubble.h = bubble.lines.length * 19 + 12;
+    }
+    var w = bubble.w, h = bubble.h;
     ctx.fillStyle = "rgba(255,250,238,.94)";
     ctx.strokeStyle = "rgba(122,100,64,.8)"; ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -223,7 +316,8 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     else ctx.rect(x - w / 2, y - h, w, h);
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#3a2c1c"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(text, x, y - h / 2 + 1, w - 14);
+    for (var j = 0; j < bubble.lines.length; j++)
+      ctx.fillText(bubble.lines[j], x, y - h + 16 + j * 19);
     ctx.restore();
   }
   function hostPeer() {
@@ -232,7 +326,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
   }
   var lastSendXY = null; // fx3-104：計自己速度俾對方外推預測
   function sendPos(force) {
-    if (!ws || ws.readyState !== 1 || !inPilot()) return;
+    if (!ws || ws.readyState !== 1 || !inOnline()) return;
     var nowMs = performance.now(), vx = 0, vy = 0;
     if (lastSendXY && player.moving && nowMs > lastSendXY.at + 30) {
       var sdt = (nowMs - lastSendXY.at) / 1000;
@@ -242,9 +336,11 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       if (ssp > 460) { vx = Math.round(vx / ssp * 460); vy = Math.round(vy / ssp * 460); }
     }
     lastSendXY = { x: player.x, y: player.y, at: nowMs };
+    var atkNow = currentAtk();
     var payload = JSON.stringify({ t: "pos", zone: zone, x: Math.round(player.x), y: Math.round(player.y),
-      vx: vx, vy: vy, dead: (typeof dead !== "undefined" && dead) ? 1 : 0,
+      vx: vx, vy: vy, dead: (typeof dead !== "undefined" && dead) ? 1 : 0, atk: atkNow,
       facing: FACE_CODE[player.facing] || 0, moving: !!player.moving });
+    lastSentAtk = atkNow;
     if (!force && payload === lastSent && !player.moving) return;
     lastSent = payload;
     try { ws.send(payload); } catch (e) {}
@@ -252,7 +348,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
 
   // ---- 傳送去房主身邊（開始／遲入房／跟切區共用）----
   function goToHost(z, hx, hy, why) {
-    if (!PILOT_ZONES[z] || typeof travelTo !== "function") return;
+    if (!ONLINE_ZONES[z] || typeof travelTo !== "function") return;
     // 企位錯開少少，唔好同房主疊埋；用自己 id 尾碼分位
     var slot = myId ? (parseInt(myId.slice(-2), 16) % 4) : 0;
     if (isNaN(slot)) slot = 0; // 非 hex ID 兜底，唔好拋 TypeError（fx3-102）
@@ -265,9 +361,9 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
 
   function connect(code, create, resume) {
     var base = serverUrl();
-    if (!base) { setStatus("未設定伺服器地址。"); return; }
-    if (!char) { setStatus("要先有角色先入到房。"); return; }
-    if (create && !resume && !inPilot()) { setStatus("試點只限蘭州城／蘭州郊開房，先去到嗰兩區。"); return; }
+    if (!base) { setStatus("連線未設定。"); return; }
+    if (!char) { setStatus("要先有角色先組到隊。"); return; }
+    if (create && !resume && !inOnline()) { setStatus("茶館／演武等特殊場景唔組隊，去返城市或野外先組隊。"); toast("特殊場景唔組隊，去返城市或野外先組隊"); return; }
     backupSave();
     if (!resume) disconnect(true); // 重連唔清房間狀態（started／peers 保留等 welcome 對齊）
     roomCode = code; if (!resume) { isHost = !!create; started = false; myReady = false; }
@@ -276,8 +372,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       atkSeq = 0; killCounter = 0;
       hostNonce = Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
     }
-    if (create) applyLobbyBg(Math.floor(Math.random() * LOBBY_BGS.length));
-    setStatus(resume ? "斷線重連中…唔使重新入碼" : create ? "開房中…" : "入房中…");
+    setStatus(resume ? "斷線重連中…" : create ? "組隊中…" : "入隊中…");
     var url = base + "/ws?room=" + encodeURIComponent(code) + (create && !resume ? "&create=1" : "") +
       "&cid=" + encodeURIComponent(worldCid()) + (resume ? "&resume=1" : "");
     try { ws = new WebSocket(url); } catch (e) { setStatus("連線失敗：地址格式唔啱。"); return; }
@@ -302,7 +397,6 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
         peers = {}; peerArr = [];
         (m.peers || []).forEach(addPeer);
         started = !!m.started; syncRoomFlag();
-        if (!isHost && m.bg != null) applyLobbyBg(m.bg);
         // fx3-100：客人 peer 列表空＝漏咗房主資料，要求伺服器重同步（最多 5 次）
         if (!isHost && !peerArr.length && syncTries < 5) {
           syncTries++;
@@ -312,46 +406,56 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
             }
           }, 1200);
         }
-        if (wasReconnecting) toast("重連成功，返到房 " + roomCode + "，收益冇蝕冇重複");
+        if (wasReconnecting) toast("重連成功，返到隊伍，收益冇蝕冇重複");
         if (isHost) {
-          setStatus(started ? "已重連返房，繼續跟朋友同場。" : "已開房。俾邀請碼朋友入房準備，你再撳「開始」入地圖。");
-          if (wasReconnecting && started) { sendPos(true); sendWorld(true); }
-        } else if (started && (!wasStarted || wasReconnecting)) {
-          setStatus(hostAway ? "已入房，房主斷線中，房間保留等佢返（90 秒）。" : "已入房，遊戲進行中——傳送去房主身邊。");
+          // fx3-127：隊長建隊即開始，唔使等齊人唔使撳開始；NPC 隊友即刻收起
+          if (!started) startTeamNow();
+          else { setStatus("已喺隊伍入面，你係隊長。"); if (wasReconnecting) { sendPos(true); sendWorld(true); } }
+        } else if (started) {
+          setStatus(hostAway ? "已入隊，隊長斷線中，隊伍保留等佢返（90 秒）。" : "已入隊，傳送去隊長身邊。");
           var hp = hostPeer();
-          if (hp && !hp.away && (zone !== hp.zone ||
+          if (hp && !hp.away && (joinTeleport || !wasStarted || wasReconnecting || zone !== hp.zone ||
               Math.hypot(player.x - hp.tx, player.y - hp.ty) > 900))
-            goToHost(hp.zone, hp.tx, hp.ty, "已傳送到房主身邊");
-          hideLobby(true);
+            goToHost(hp.zone, hp.tx, hp.ty, "已傳送到隊長身邊");
+          joinTeleport = false;
+          closeTeamPop();
         } else {
-          setStatus("已入房。撳「準備」，等房主撳「開始」全員一齊入地圖。");
+          setStatus("已入隊，等隊長開始。");
         }
-        pushLobbyChat("系統", "入咗房 " + roomCode);
+        teamNotice(isHost ? "隊伍已建立，邀請朋友入隊啦。" : "已加入隊伍。");
         startSending();
-        renderLobby();
+        renderTeamPanel();
       } else if (m.t === "peer_join") {
-        addPeer(m.peer); pushLobbyChat("系統", m.peer.name + " 入咗房");
-        toast(m.peer.name + " 入咗房");
+        addPeer(m.peer); teamNotice(m.peer.name + " 加入隊伍");
+        toast(m.peer.name + " 加入隊伍");
+        markInviteAccepted(m.peer.name);
         // 新人入嚟即刻補發自己位置，企定唔郁對方都知你喺邊（fx3-98 客人見唔到房主修復）
         sendPos(true);
         if (isHost && started) sendWorld(true);
-        renderLobby();
+        renderTeamPanel();
       } else if (m.t === "peer_leave") {
         var p = peers[m.id]; delete peers[m.id]; rebuildPeerArr();
-        if (p) { pushLobbyChat("系統", p.name + " 離開咗房"); toast(p.name + " 離開咗房"); }
-        renderLobby();
+        // fx3-124：有人離房，房主下一 tick 重算參與者；窗口唔卡死
+        if (p) {
+          var leaveTxt = m.kicked ? p.name + " 已被請離隊伍" : p.name + " 離開隊伍";
+          teamNotice(leaveTxt); toast(leaveTxt);
+          resetInviteByName(p.name);
+        }
+        renderTeamPanel();
       } else if (m.t === "peer_away") {
         var ap = peers[m.id];
         if (ap) { ap.away = true; ap.moving = false; }
         if (m.host) {
           hostAway = true;
-          toast("房主斷線，房間保留 90 秒等佢自動重連，唔好走開");
-          pushLobbyChat("系統", "房主斷線，房間保留 90 秒等佢返；期間怪物唔會郁，收益照入帳。");
+          if (typeof mxFormNetReset === "function") mxFormNetReset("隊長斷線，陣法暫停");
+          if (typeof mxFormBtn === "function") mxFormBtn();
+          toast("隊長斷線，隊伍保留 90 秒等佢自動重連，唔好走開");
+          teamNotice("隊長斷線，隊伍保留 90 秒等佢返；期間怪物唔會郁，收益照入帳。");
         } else {
           toast((m.name || "朋友") + " 斷線，等佢自動重連（90 秒）");
-          pushLobbyChat("系統", (m.name || "朋友") + " 斷線，名額保留 90 秒等佢返。");
+          teamNotice((m.name || "朋友") + " 斷線，名額保留 90 秒等佢返。");
         }
-        renderLobby();
+        renderTeamPanel();
       } else if (m.t === "peer_back") {
         // fx3-113：客人重載後 atkSeq 歸零，清房主端序號/限頻紀錄，
         // 唔好頭幾下攻擊俾舊 seq 靜默丟棄
@@ -362,37 +466,39 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
               (m.peer.oldId && k.indexOf(m.peer.oldId + ":") === 0)) delete guestAtkAt[k];
         });
         addPeer(m.peer);
-        if (m.peer.host) { hostAway = false; toast("房主重連返嚟啦，繼續打"); }
+        if (m.peer.host) { hostAway = false; toast("隊長重連返嚟啦，繼續打"); }
         else toast(m.peer.name + " 重連返嚟啦");
-        pushLobbyChat("系統", m.peer.name + " 重連返房。");
+        teamNotice(m.peer.name + " 重連返隊伍。");
         sendPos(true);
         if (isHost && started) sendWorld(true);
-        renderLobby();
+        renderTeamPanel();
       } else if (m.t === "pos") {
         var q = peers[m.id];
         if (q) { q.zone = m.zone; q.tx = m.x; q.ty = m.y; q.facing = faceName(m.facing); q.moving = !!m.moving;
+          if (m.atk != null) q.atk = Math.max(0, Math.min(100000, Math.round(+m.atk || 0))); // fx3-126 party power 即時跟
           var qDead = !!m.dead;
           if (qDead !== !!q.dead) {
             q.dead = qDead;
-            pushLobbyChat("系統", q.name + (qDead ? " 倒下咗，等佢復活返嚟" : " 復活返嚟啦"));
+            teamNotice(q.name + (qDead ? " 倒下咗，等佢復活返嚟" : " 復活返嚟啦"));
             if (qDead) toast(q.name + " 倒下咗");
           }
           pushSnap(q, m.x, m.y, m.moving ? m.vx : 0, m.moving ? m.vy : 0, 60); }
       } else if (m.t === "ready") {
         var r = peers[m.id];
-        if (r) { r.ready = !!m.ready; renderLobby(); }
+        if (r) { r.ready = !!m.ready; renderTeamPanel(); }
       } else if (m.t === "start") {
         // 客人收到房主開始：傳送到房主區同位置附近，全員同步入地圖
         started = true; syncRoomFlag();
-        if (m.bg != null) applyLobbyBg(m.bg);
-        toast("組隊打怪：蘭州郊普通怪一齊打，收益即時入自己存檔；NPC 隊友收起，自己飲藥");
-        goToHost(m.zone, m.x, m.y, "開始！已傳送到房主身邊");
-        hideLobby(true);
-        pushLobbyChat("系統", "房主開始咗，跟住房主行就得（NPC／怪物跟房主世界）。");
+        toast("組隊打怪：普通怪同頭目一齊打，收益即時入自己存檔；NPC 隊友收起，自己飲藥。全隊入隊長聚氣圈儲滿一齊撳掣放陣法技（用隊長陣法）");
+        goToHost(m.zone, m.x, m.y, "已傳送到隊長身邊");
+        closeTeamPop();
+        teamNotice("跟住隊長行就得（NPC／怪物跟隊長世界）。");
       } else if (m.t === "world") {
         applyWorld(m);
       } else if (m.t === "chat") {
-        pushLobbyChat(m.name, m.text);
+        // fx3-116：房間聊天出頭頂泡＋入底部聊天欄
+        var cp = peers[m.id]; if (cp) cp.bubble = makeBubble(m.text);
+        syncChatLine(m.name, m.text, "room");
       } else if (m.t === "atk") {
         hostJudgeAttack(m);
       } else if (m.t === "hit") {
@@ -403,24 +509,44 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
         applyHurt(m);
       } else if (m.t === "fx") {
         applyPeerFx(m);
+      } else if (m.t === "bossfx") {
+        applyBossFx(m);
+      } else if (m.t === "formtap") {
+        // fx3-124 客人撳陣法掣意圖：房主判定（圈內/窗口/齊人）
+        if (isHost && started && typeof mxFormTap === "function") mxFormTap(m.from);
+      } else if (m.t === "formstate") {
+        if (!isHost && typeof mxFormNetState === "function") mxFormNetState(m);
+      } else if (m.t === "formfire") {
+        if (!isHost && typeof mxFormNetFire === "function") mxFormNetFire(m);
+      } else if (m.t === "kicked") {
+        // fx3-127 隊長踢人：即刻退隊，NPC 隊友返嚟（started 歸零）
+        clearRoomSession(); joinTeleport = false;
+        if (typeof mxFormNetReset === "function") mxFormNetReset("");
+        disconnect(true, true);
+        toast("你已被隊長請離隊伍，NPC 隊友返嚟");
+        teamNotice("你已被隊長請離隊伍。");
+        setStatus("你已被隊長請離隊伍。");
+        renderTeamPanel();
       } else if (m.t === "room_closed") {
         var timeout = m.reason === "host_timeout";
-        pushLobbyChat("系統", timeout ? "房主斷線超過 90 秒，房間已解散。" : "房主離開，房間已解散。");
+        teamNotice(timeout ? "隊長斷線超過 90 秒，隊伍已解散。" : "隊長離開，隊伍已解散。");
         // fx3-106/112 散房結算：退回世界層留喺當前地圖，收益已即時入帳唔蝕唔重複，
         // NPC 隊友自動返嚟（MX_ONLINE_ROOM_STARTED 歸零），狀態無殘留
-        toast(timeout ? "房主冇返到，已散房退回江湖世界，收益照入帳"
-          : wws ? "房主離開已散房，退回江湖世界照玩" : "房主離開，房間已解散");
+        toast(timeout ? "隊長冇返到，隊伍解散退回江湖世界，收益照入帳，NPC 隊友返嚟"
+          : "隊長離開，隊伍解散，NPC 隊友返嚟");
         clearRoomSession();
-        disconnect(true, true); setStatus("房間已解散。可以再開新房。"); renderLobby();
+        if (typeof mxFormNetReset === "function") mxFormNetReset("");
+        disconnect(true, true); setStatus("隊伍已解散。可以再組新隊。"); renderTeamPanel();
       } else if (m.t === "error") {
         var wasCreate = isHost && !reconnecting;
         if (m.code === "code_taken" && wasCreate) { disconnect(true, true); connect(makeRoomCode(), true); return; }
         // 重連唔到（房已散／寬限過）：唔再無限重試，退回世界層講清楚
         clearRoomSession();
         disconnect(true, true);
-        toast(m.msg || "入房失敗");
-        setStatus(m.msg || "入房失敗");
-        renderLobby();
+        joinTeleport = false;
+        toast(m.msg || "入隊失敗");
+        setStatus(m.msg || "入隊失敗");
+        renderTeamPanel();
       }
     };
     sock.onclose = function () {
@@ -434,13 +560,13 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
           reconnecting = true;
           reconnectDeadline = Date.now() + 85000;
           reconnectDelay = 1500;
-          toast("斷線，自動重連返房中…唔使重新入碼");
-          pushLobbyChat("系統", "斷線，自動重連中（90 秒內返到就繼續，收益唔蝕）。");
+          toast("斷線，自動重連返隊伍中…");
+          teamNotice("斷線，自動重連中（90 秒內返到就繼續，收益唔蝕）。");
         }
-        syncRoomFlag(); renderLobby();
+        syncRoomFlag(); renderTeamPanel();
         scheduleReconnect();
       } else {
-        peers = {}; peerArr = []; started = false; syncRoomFlag(); renderLobby();
+        peers = {}; peerArr = []; started = false; syncRoomFlag(); renderTeamPanel();
       }
     };
     sock.onerror = function () {
@@ -455,8 +581,8 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       reconnecting = false; clearRoomSession();
       toast("重連唔到，已退回江湖世界照玩，收益冇蝕");
       disconnect(true, true);
-      setStatus("重連唔到，房間已解散。可以再開新房。");
-      renderLobby();
+      setStatus("重連唔到，隊伍已解散。可以再組新隊。");
+      renderTeamPanel();
       return;
     }
     reconnectTimer = setTimeout(function () {
@@ -487,7 +613,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     threat = {}; guestHurtCd = {}; guestAtkSeen = {}; guestAtkAt = {};
     if (typeof MX_CHASE !== "undefined") MX_CHASE = {};
     npcTargets = {}; monTargets = {}; npcEntries = []; monEntries = []; worldZone = null;
-    if (!silent) { clearRoomSession(); setStatus("已離房，返單機。"); renderLobby(); }
+    if (!silent) { clearRoomSession(); setStatus("已離隊，NPC 隊友返嚟。"); renderTeamPanel(); }
   }
 
   // ================= 持久世界層（fx3-106）=================
@@ -530,7 +656,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     if (old && old.bubble) wPeers[p.id].bubble = old.bubble;
     rebuildWPeerArr();
     if (announce) toast(p.name + " 入咗江湖（" + zoneName(p.zone) + "）");
-    renderFriends();
+    renderTeamPanel();
   }
   function connectWorld() {
     var base = serverUrl();
@@ -556,13 +682,13 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
         (m.peers || []).forEach(function (p) { wAddPeer(p, false); });
         wSentStatus = ""; wLastSentPos = ""; wSentZone = null; wLastPosKey = ""; wStatusHpVal = null;
         sendWorldStatus(true); sendWorldPos(true);
-        updateHud(); renderFriends(); renderLobby();
+        updateHud(); renderTeamPanel(); renderTeamPanel();
       } else if (m.t === "wpeer_join") {
         wAddPeer(m.peer, true); updateHud();
       } else if (m.t === "wpeer_leave") {
         var p = wPeers[m.id];
         if (p) { p.online = false; p.moving = false; }
-        updateHud(); renderFriends();
+        updateHud(); renderTeamPanel();
       } else if (m.t === "wpos") {
         var q = wPeers[m.id];
         if (q) {
@@ -580,19 +706,25 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
           s.online = true; s.zone = m.zone; s.hpState = newHpState;
           s.tag = s.name; // 世界層名牌唔出等級（fx3-108）
           if (m.x != null && zoneChanged) { s.x = s.tx = m.x; s.y = s.ty = m.y; s.snaps = [{ x: m.x, y: m.y, vx: 0, vy: 0, at: performance.now(), rawAt: performance.now() }]; }
-          if (changed) renderFriends();
+          if (changed) renderTeamPanel();
         }
       } else if (m.t === "wchat") {
         var c = wPeers[m.id];
-        if (c) c.bubble = { text: m.text, until: performance.now() + 4000 };
-        pushLobbyChat(m.name + "（江湖）", m.text);
+        if (c) c.bubble = makeBubble(m.text);
+        syncChatLine(m.name, m.text, "world");
+      } else if (m.t === "winvite") {
+        onInvite(m);
+      } else if (m.t === "winvite_reply") {
+        onInviteReply(m);
+      } else if (m.t === "winvite_cancel") {
+        onInviteCancel(m);
       }
     };
     sock.onclose = function () {
       if (wws === sock) {
         wws = null; wMyId = null;
         wPeerArr.forEach(function (p) { p.online = false; p.moving = false; });
-        updateHud(); renderFriends();
+        updateHud(); renderTeamPanel();
         scheduleWorldRetry();
       }
     };
@@ -607,10 +739,11 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     if (wws) { var s = wws; wws = null; try { s.close(); } catch (e) {} }
     wMyId = null;
     wPeerArr.forEach(function (p) { p.online = false; p.moving = false; });
-    updateHud(); renderFriends();
+    updateHud(); renderTeamPanel();
   }
   function sendWorldPos(force) {
     if (!wws || wws.readyState !== 1 || !char) return;
+    if (!inOnline()) return; // fx3-114 特殊場景保留單機：唔派位置相遇（狀態地點照更新）
     // 房間層開始咗就唔再發世界位置（房內朋友唔雙重顯示＋慳流量），狀態照發
     if (ws && started && !force) return;
     var rx = Math.round(player.x), ry = Math.round(player.y);
@@ -640,6 +773,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
   function myHpState() { var pct = myHpPct(); return pct > 50 ? 2 : pct > 25 ? 1 : 0; }
   function sendWorldStatus(force) {
     if (!wws || wws.readyState !== 1 || !char) return;
+    if (zone === "mxtest") return; // fx3-136 測試空間唔入聯機世界層，狀態位置都唔派
     // fx3-109：血量數值冇變就唔重計 derived()（舊版每秒全計裝備加成）；
     // 最多拖 10 秒重核，換裝改 maxHp 都唔會長期報錯粗略狀態
     if (!force && char.hp === wStatusHpVal && Date.now() - wStatusCacheAt < 10000 &&
@@ -724,7 +858,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     }
   }
   function sendWorld(force) {
-    if (!isHost || !started || !ws || ws.readyState !== 1 || !inPilot()) return;
+    if (!isHost || !started || !ws || ws.readyState !== 1 || !inOnline()) return;
     refreshNearPts();
     hostCombat = false;
     var npcsOut = [], monsOut = [];
@@ -786,9 +920,9 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       }
     }
     lastWorldAt = nowMs;
-    if (m.zone && PILOT_ZONES[m.zone] && m.zone !== zone) {
+    if (m.zone && ONLINE_ZONES[m.zone] && m.zone !== zone) {
       npcTargets = {}; monTargets = {}; npcEntries = []; monEntries = [];
-      goToHost(m.zone, m.hx, m.hy, "跟房主去" + (m.zone === "wild" ? "蘭州郊" : "蘭州城"));
+      goToHost(m.zone, m.hx, m.hy, "跟隊長去" + zoneName(m.zone));
     }
     worldZone = m.zone;
     var npcList = typeof currentNpcs === "function" ? currentNpcs() : [];
@@ -906,6 +1040,11 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     hostGuestCombatTick();
     {
       var now = Date.now();
+      // fx3-126：升級/換裝令 atk 變咗先節流補送 pos（500ms 檢查一次，唔每幀洗版）
+      if (char && now - lastAtkCheckAt >= 500) {
+        lastAtkCheckAt = now;
+        if (currentAtk(true) !== lastSentAtk) sendPos(true);
+      }
       if (now - lastBeatAt >= 5000) {
         // fx3-100 心跳：每 5 秒強制補發位置＋ping，防連線/房間狀態休眠遺失
         lastBeatAt = now; lastPosAt = now;
@@ -925,13 +1064,13 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
   }
   function stopSending() { if (sendTimer) { clearInterval(sendTimer); sendTimer = 0; } lastSent = ""; lastWorldSent = {}; lastWorldDead = {}; }
 
-  // ---- 連線期間切區守衛：試點只限城／郊，客人跟房主切，唔自己走 ----
+  // ---- 連線期間切區守衛：16 區跟房主切，特殊場景唔入，客人唔自己走 ----
   if (typeof travelTo === "function") {
     var origTravelTo = travelTo;
     travelTo = function (z, x, y, msg) {
       if (ws && started && !allowTravel && !(typeof dead !== "undefined" && dead) && !reviveGrace) {
-        if (!PILOT_ZONES[z]) { toast("連線試點只限蘭州城／蘭州郊，離房先去其他區"); return false; }
-        if (!isHost && z !== zone) { toast("跟房主切區，房主去邊你去邊"); return false; }
+        if (!ONLINE_ZONES[z]) { toast("茶館／演武等特殊場景組隊期間唔入，離隊先去"); return false; }
+        if (!isHost && z !== zone) { toast("跟隊長切區，隊長去邊你去邊"); return false; }
       }
       reviveGrace = false; // fx3-110 復活傳送只放行一次
       var ok = origTravelTo(z, x, y, msg);
@@ -944,8 +1083,13 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
 
   // ================= fx3-110 組隊打怪（房主判定）=================
   // fx3-113：斷線重連中都算房間戰鬥——客人 ws 暫時 null 唔可以跌落單機傷害/收益
-  function roomCombat() { return !!((ws || reconnecting) && started && zone === "wild"); }
-  function pilotMonster(m) { return m && !m.boss && !m.hero && m.type !== "jianghu"; }
+  function roomCombat() { return !!((ws || reconnecting) && started && inOnline()); } // fx3-114 全地圖普通怪
+  // fx3-115：普通怪＋Boss/頭目（含江湖 BOSS）可組隊；江湖人（hero/jianghu）社交角色
+  // 維持唔組隊打，試煉塔/演武/切磋等特殊場景怪唔入組隊判定。
+  function teamMonster(m) {
+    return m && !m.hero && m.type !== "jianghu" && m.type !== "hero" &&
+      !m.duelist && !m.tower && !m.arena && !m.spar;
+  }
   function monById(id) {
     if (typeof monsters === "undefined" || !monsters) return null;
     for (var i = 0; i < monsters.length; i++) if (monsters[i].id === id) return monsters[i];
@@ -955,18 +1099,18 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(obj)); } catch (e) {} }
   }
 
-  // 房主判定客人攻擊請求：驗證目標存在/普通怪/距離/頻率/序號/傷害上限（朋友圈信任制基本防呆）
+  // 房主判定客人攻擊請求：驗證目標存在/可組隊怪（普通怪＋頭目）/距離/頻率/序號/傷害上限
   function hostJudgeAttack(m) {
-    if (!isHost || !started || zone !== "wild") return;
+    if (!isHost || !started || !inOnline()) return;
     var guest = peers[m.from];
-    if (!guest || guest.zone !== "wild" || guest.dead) return;
+    if (!guest || guest.zone !== zone || guest.dead) return;
     var seq = m.seq | 0;
     if (seq <= (guestAtkSeen[m.from] || 0)) return; // 重複請求唔重複判定
     var now = Date.now();
     var rk = m.from + ":" + m.mid; // fx3-111：按玩家＋目標怪限頻，群攻同一幀掃多隻全部判定
     if (now - (guestAtkAt[rk] || 0) < 50) return; // 多段技最密 70ms，50ms 下限防單隻刷傷
     var mon = monById(m.mid);
-    if (!mon || mon.dead || !pilotMonster(mon)) return;
+    if (!mon || mon.dead || !teamMonster(mon)) return;
     var dist = Math.hypot(mon.x - guest.tx, mon.y - guest.ty);
     if (dist > 560) return; // 最遠技能/弓 340＋走位誤差，太遠當落空
     guestAtkSeen[m.from] = seq; guestAtkAt[rk] = now;
@@ -1018,12 +1162,17 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     silver = Math.max(1, Math.round(silver *
       (typeof mx30SilverMult === "function" ? mx30SilverMult(lv) : 1)));
     char.silver += silver;
-    char.killQi = Math.min(999, (char.killQi || 0) + (m.big ? 3 : 1));
+    char.killQi = Math.min(999, (char.killQi || 0) + (m.boss ? 20 : m.big ? 3 : 1)); // fx3-115 頭目跟單機 +20
     var skillGain = 0;
     if (Math.abs(lv - char.level) <= 9) {
-      char.spFrac = (Number(char.spFrac) || 0) + (m.skillPts || (m.big ? 3 : 1)) * 0.08;
-      skillGain = Math.floor(char.spFrac);
-      char.spFrac -= skillGain;
+      if (m.boss) {
+        // fx3-115 頭目技能點跟單機公式（保底 5、skillBase 35%），唔行小數累積
+        skillGain = Math.max(5, Math.round((m.skillPts || (m.big ? 3 : 1)) * 0.35));
+      } else {
+        char.spFrac = (Number(char.spFrac) || 0) + (m.skillPts || (m.big ? 3 : 1)) * 0.08;
+        skillGain = Math.floor(char.spFrac);
+        char.spFrac -= skillGain;
+      }
       char.skillPoints += skillGain;
     }
     var gotPotion = Math.random() < (m.type === "wolf" ? 0.2 : 0.15);
@@ -1041,6 +1190,19 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       addFloater(fx, fy - 96, "+" + silver + " 文", "#f2d16b", 19);
       if (dropped) addFloater(fx, fy - 122, "跌咗" + dropped.name, "#8fe388", 20);
       if (droppedMats.length) addFloater(fx, fy - 146, droppedMats.join(" "), "#7ac7f2", 18);
+    }
+    if (m.worldBoss && char.m7 && char.m7.worldBoss) {
+      // fx3-115 江湖 BOSS：客人跟房主一樣計擊退次數＋今日首殺獎（全員全額）
+      var wb = char.m7.worldBoss;
+      wb.kills = Math.max(0, Math.floor(Number(wb.kills) || 0)) + 1;
+      var today = typeof todayStr === "function" ? todayStr() : "";
+      if (today && wb.dailyDate !== today) {
+        wb.dailyDate = today;
+        char.silver += 12000; silver += 12000; char.skillPoints += 220;
+        if (typeof addMat === "function") { addMat("enh3", 2); addMat("luck_jade", 2); }
+        if (typeof pushChat === "function")
+          pushChat("[江湖] 今日首殺江湖 BOSS 額外獎：12000 文、技能點 220、高級強化石 ×2、洗玉 ×2。");
+      }
     }
     if (typeof pushChat === "function") pushChat("[組隊] 打倒" + (m.name || "怪物") + "，得到 " + silver + " 文、經驗 " + expGain +
       (skillGain ? "、技能點 " + skillGain : "") +
@@ -1088,7 +1250,11 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     if (!p || p.zone !== zone) return;
     p.facing = faceName(m.facing);
     p.phase += 2;
-    if (typeof mxFxReleaseAt === "function") {
+    // fx3-150 隊友技能素材版：fx 帶技能 id 就出素材，冇就程式形
+    var peerMat = m.sid && typeof mxMatPeerFx === "function" &&
+      mxMatPeerFx(m.sid, p, +m.angle || 0,
+        m.tx != null ? m.tx : null, m.ty != null ? m.ty : null);
+    if (!peerMat && typeof mxFxReleaseAt === "function") {
       mxFxReleaseAt(p.x, p.y - 34, m.form || "circle", m.color || "#f2d16b",
         +m.angle || 0, +m.range || 110,
         m.tx != null ? m.tx : null, m.ty != null ? m.ty - 36 : null, !!m.full, false);
@@ -1097,9 +1263,23 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       addFloater(p.x, p.y - 112, m.name, "#9fd8ff", 18);
     if (typeof sfx === "function") sfx("swing");
   }
-  function sendMyFx(name, form, color, angle, range, tx, ty, full) {
+  // fx3-115 Boss 技能廣播：房主判定蓄力衝鋒，客人見到預警先行開（判定跟房主）
+  function applyBossFx(m) {
+    if (isHost || !started) return;
+    var mon = monById(m.mid);
+    if (!mon || mon.dead) return;
+    if (m.kind === "charge") {
+      if (typeof addFloater === "function")
+        addFloater(mon.x, mon.y - 128, "蓄力！行開避衝鋒", "#ffb36b", 20);
+      if (typeof mxFxReleaseAt === "function")
+        mxFxReleaseAt(mon.x, mon.y - 34, "circle", "#e5484d",
+          Math.atan2(m.ty - mon.y, m.tx - mon.x), 150, m.tx, m.ty - 36, false, true);
+      if (typeof sfx === "function") sfx("swing");
+    }
+  }
+  function sendMyFx(name, form, color, angle, range, tx, ty, full, sid) {
     if (!ws || !started) return;
-    sendRoom({ t: "fx", name: name || "", form: form, color: color,
+    sendRoom({ t: "fx", name: name || "", sid: sid || "", form: form, color: color,
       angle: Math.round(angle * 100) / 100, range: Math.round(range),
       tx: tx != null ? Math.round(tx) : null, ty: ty != null ? Math.round(ty) : null,
       full: full ? 1 : 0, facing: FACE_CODE[player.facing] || 0 });
@@ -1110,12 +1290,12 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
   // 埋身／遠程射程內由呢度判定打客人（遠程帶投射物視覺），03 嗰邊唔再打房主。
   function hostGuestCombatTick() {
     if (typeof MX_CHASE !== "undefined") MX_CHASE = {};
-    if (!ws || !isHost || !started || zone !== "wild" ||
+    if (!ws || !isHost || !started || !inOnline() ||
         typeof monsters === "undefined" || !monsters) return; // 斷線中唔追鬼影
-    var guests = peerArr.filter(function (p) { return p.zone === "wild" && !p.dead && !p.away; });
+    var guests = peerArr.filter(function (p) { return p.zone === zone && !p.dead && !p.away; });
     var now = Date.now();
     monsters.forEach(function (mon) {
-      if (mon.dead || !pilotMonster(mon)) return;
+      if (mon.dead || !teamMonster(mon)) return;
       // 清走已離開／死亡／斷線客人嘅仇恨，怪物即刻轉返房主或下一個目標
       if (threat[mon.id]) {
         Object.keys(threat[mon.id]).forEach(function (id) {
@@ -1138,7 +1318,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
         guests.forEach(function (g) {
           var d = Math.hypot(mon.x - g.tx, mon.y - g.ty);
           if (d < (mon.aggroRange || 0) && hostDist >= (mon.aggroRange || 0) &&
-              !(typeof isSafeHere === "function" && isSafeHere("wild", g.tx, g.ty))) {
+              !(typeof isSafeHere === "function" && isSafeHere(zone, g.tx, g.ty))) {
             if (!chase || d < Math.hypot(mon.x - chase.tx, mon.y - chase.ty)) chase = g;
           }
         });
@@ -1147,7 +1327,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       if (chase && !(mon.mx32CommitT > 0) &&
           (Math.hypot(mon.x - chase.tx, mon.y - chase.ty) >
             (typeof mx32DropRange === "function" ? mx32DropRange(mon) : 900) ||
-           (typeof isSafeHere === "function" && isSafeHere("wild", chase.tx, chase.ty)))) {
+           (typeof isSafeHere === "function" && isSafeHere(zone, chase.tx, chase.ty)))) {
         if (threat[mon.id]) delete threat[mon.id][chase.id];
         chase = null;
       }
@@ -1155,6 +1335,32 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
         mon.aggro = true;
         if (typeof MX_CHASE !== "undefined")
           MX_CHASE[mon.id] = { x: chase.tx, y: chase.ty, id: chase.id };
+      }
+      // fx3-115 Boss 衝鋒追客人：03 衝鋒只對房主觸發，追客人時喺呢度按同一規格
+      // 觸發（150–380 距離、蓄力 0.95 秒、冷卻 4 秒），廣播預警俾客人行開；
+      // 衝鋒移動由 03 執行，撞到客人喺下面判定 hurt（房主企喺線內照舊俾 03 打）。
+      if (mon.boss && chase && mon.chargeState === 0 && mon.aggro && mon.stun <= 0) {
+        var cdDist = Math.hypot(mon.x - chase.tx, mon.y - chase.ty);
+        if (mon.mxChargeCd == null) mon.mxChargeCd = 1.4;
+        if (cdDist > 150 && cdDist < 380 && mon.mxChargeCd <= 0) {
+          mon.chargeState = 1; mon.chargeT = 0.95;
+          mon.chargeDx = (chase.tx - mon.x) / cdDist;
+          mon.chargeDy = (chase.ty - mon.y) / cdDist;
+          if (typeof addFloater === "function")
+            addFloater(mon.x, mon.y - 128, "蓄力！行開避衝鋒", "#ffb36b", 20);
+          sendRoom({ t: "bossfx", mid: mon.id, kind: "charge",
+            tx: Math.round(chase.tx), ty: Math.round(chase.ty) });
+        }
+      }
+      if (mon.boss && chase && mon.chargeState === 2 && mon.atkCd <= 0 &&
+          Math.hypot(mon.x - chase.tx, mon.y - chase.ty) <= 110 &&
+          now >= (guestHurtCd[mon.id] || 0)) {
+        guestHurtCd[mon.id] = now + 1150;
+        mon.atkCd = Math.max(mon.atkCd, 1.15);
+        sendRoom({ t: "hurt", to: chase.id, mid: mon.id,
+          raw: Math.round(mon.atk * 1.05 * (0.85 + Math.random() * 0.3) * 10) / 10,
+          lv: mon.lv, fromX: Math.round(mon.x), fromY: Math.round(mon.y),
+          big: 1, ranged: 0, color: "#e5484d" });
       }
       // 打邊個：追擊目標入射程就打佢；冇追擊目標但客人埋身（怪打緊房主）照舊打客人
       var victim = null;
@@ -1187,12 +1393,13 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
   if (typeof killMonster === "function") {
     var origKillMonster = killMonster;
     killMonster = function (m) {
-      // fx3-110：房主擊殺普通怪先廣播收益事件（唯一編號），客人即時入帳；
-      // 房主自己收益照單機 killMonster 入帳。Boss/江湖人唔組隊，唔派收益。
-      if (isHost && started && ws && zone === "wild" && pilotMonster(m)) {
+      // fx3-110/115：房主擊殺普通怪/頭目先廣播收益事件（唯一編號），客人即時入帳；
+      // 房主自己收益照單機 killMonster 入帳。江湖人唔組隊，唔派收益。
+      if (isHost && started && ws && inOnline() && teamMonster(m)) {
         killCounter++;
         sendRoom({ t: "kill", eid: roomCode + "-" + hostNonce + "-" + killCounter,
           mid: m.id, name: m.name, type: m.type, lv: m.lv, big: m.big ? 1 : 0,
+          boss: m.boss ? 1 : 0, worldBoss: m.worldBoss ? 1 : 0,
           exp: m.exp || 0, silverMin: m.silverMin || 0, silverMax: m.silverMax || 0,
           skillPts: m.skillPts || 0 });
         delete threat[m.id]; delete guestHurtCd[m.id];
@@ -1212,10 +1419,10 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       opts = opts || {};
       if (roomCombat() && !isHost && !opts.remote) {
         if (!ws || ws.readyState !== 1) return; // fx3-113 重連中：唔發 atk、唔落本機傷害收益
-        if (!pilotMonster(m)) {
-          if (Date.now() - lastPilotToastAt > 3000) {
-            lastPilotToastAt = Date.now();
-            toast("組隊試點只打蘭州郊普通怪，頭目/江湖人唔組隊打");
+        if (!teamMonster(m)) {
+          if (Date.now() - lastTeamToastAt > 3000) {
+            lastTeamToastAt = Date.now();
+            toast("江湖人唔組隊打，頭目可以一齊打");
           }
           return;
         }
@@ -1273,7 +1480,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
           typeof mxFxColor === "function" ? mxFxColor(def) : "#f2d16b",
           tgt ? Math.atan2(tgt.y - player.y, tgt.x - player.x) : (typeof atkAngle !== "undefined" ? atkAngle : 0),
           def.kind === "aoe" ? def.range : 130,
-          tgt ? tgt.x : null, tgt ? tgt.y : null, def.kind === "aoe");
+          tgt ? tgt.x : null, tgt ? tgt.y : null, def.kind === "aoe", sid);
       }
     };
   }
@@ -1289,7 +1496,7 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
       var nowF = performance.now();
       var fdt = Math.min(0.05, (nowF - (lastPeerFrame || nowF)) / 1000);
       lastPeerFrame = nowF;
-      if (!inPilot()) return;
+      if (!inOnline()) return;
       // fx3-104：快照緩衝 80ms＋速度外推，代替指數追趕（一追一停）
       // fx3-109：離屏用權威位置（tx/ty）先裁，唔插值唔繪製（舊版插值完先裁）；
       // 邊界留 360px（緩衝落後＋外推上限約 90px＋角色高），入畫面快照按時間取樣唔拉線。
@@ -1341,182 +1548,521 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
     };
   }
 
-  // ---- UI：連線掣＋全屏大廳（似創角畫面：左玩家企位、右聊天＋操作）----
-  var BTN = "padding:12px 10px;border-radius:999px;font-weight:900;font-size:15px;touch-action:manipulation;cursor:pointer";
+
+  // ================= fx3-127 組隊邀請 =================
+  function inTeam() { return !!(ws || reconnecting); }
+  // 組隊引導判定用真狀態：真入隊且至少一位隊友（受邀方計、隊長一人唔計）
+  window.__mxTeamState = function () {
+    return { inTeam: inTeam(), peers: peerArr.length, isHost: !!isHost };
+  };
+  function worldSend(obj) {
+    if (wws && wws.readyState === 1) { try { wws.send(JSON.stringify(obj)); return true; } catch (e) {} }
+    return false;
+  }
+  function createTeam() {
+    if (inTeam()) { setStatus("你已經喺隊伍入面。"); return; }
+    if (!wws) { toast("未連到江湖世界，連到先組到隊"); setStatus("未連到江湖世界，連到先組到隊。"); return; }
+    if (!inOnline()) { toast("特殊場景唔組隊，去返城市或野外先組隊"); return; }
+    outInvites = {};
+    connect(makeRoomCode(), true);
+    setStatus("組隊中…你係隊長，邀請朋友入隊啦。");
+    renderTeamPanel();
+  }
+  function startTeamNow() {
+    // 隊長建隊即開始：NPC 隊友收起、房間聊天開通，唔使等齊人
+    started = true; syncRoomFlag();
+    sendRoom({ t: "start", zone: zone, x: Math.round(player.x), y: Math.round(player.y) });
+    lastWorldSent = {}; sendWorld(true); sendPos(true);
+    setStatus("隊伍已建立，你係隊長。邀請朋友入隊，一齊打怪收益全員全額。");
+  }
+  function sendInvite(peer) {
+    if (!ws || !isHost) { toast("先撳「組隊」做隊長，先邀請到朋友"); return; }
+    if (!peer || !peer.online) { toast("對方唔在線"); return; }
+    var cur = outInvites[peer.id];
+    var now = Date.now();
+    if (cur && cur.state === "pending" && cur.until > now) return;
+    if (cur && cur.state === "accepted") return;
+    if (cur && cur.state === "declined" && cur.cooldownUntil > now) {
+      toast(peer.name + " 剛拒絕，等 " + Math.ceil((cur.cooldownUntil - now) / 1000) + " 秒先再邀請");
+      return;
+    }
+    if (peerArr.length + 1 >= 6) { toast("隊伍已滿（上限 6 人）"); return; }
+    var inviteId = "i" + (++inviteSeq) + "-" + now.toString(36);
+    if (!worldSend({ t: "winvite", to: peer.id, code: roomCode, inviteId: inviteId })) {
+      toast("邀請送唔出，江湖連線中斷咗"); return;
+    }
+    outInvites[peer.id] = { state: "pending", inviteId: inviteId,
+      until: now + INVITE_MS, cooldownUntil: 0, name: peer.name };
+    toast("已邀請 " + peer.name + " 入隊（30 秒內有效）");
+    renderTeamPanel();
+  }
+  function onInvite(m) {
+    if (!m.code || !/^[A-Z0-9]{6}$/.test(m.code)) return;
+    // 同一隊長重邀：換最新一張，唔疊重複
+    inInvites = inInvites.filter(function (v) { return v.fromId !== m.from; });
+    inInvites.push({ inviteId: String(m.inviteId || ""), fromId: m.from,
+      name: String(m.name || "朋友").slice(0, 16), code: m.code,
+      expiresAt: Date.now() + INVITE_MS });
+    if (typeof settings === "undefined" || !settings || settings.inviteSound !== false) {
+      if (typeof sfx === "function") sfx("coin"); // 輕提示音，跟音效設定，唔震機
+    }
+    lastHud = ""; updateHud(); renderBanner(); renderTeamPanel();
+  }
+  function onInviteReply(m) {
+    var cur = outInvites[m.from];
+    if (!cur || (m.inviteId && cur.inviteId !== m.inviteId)) return;
+    if (m.accept) {
+      cur.state = "accepted"; cur.until = 0;
+      toast((m.name || cur.name) + " 接受邀請，入隊中…");
+    } else {
+      cur.state = "declined"; cur.until = 0;
+      cur.cooldownUntil = Date.now() + DECLINE_COOLDOWN_MS;
+      toast((m.name || cur.name) + " 拒絕咗邀請");
+    }
+    renderTeamPanel();
+  }
+  function onInviteCancel(m) {
+    var before = inInvites.length;
+    inInvites = inInvites.filter(function (v) {
+      return !(v.fromId === m.from && (!m.inviteId || v.inviteId === m.inviteId));
+    });
+    if (inInvites.length !== before) toast("組隊邀請已取消");
+    lastHud = ""; updateHud(); renderBanner(); renderTeamPanel();
+  }
+  function acceptInvite(inv) {
+    inInvites = inInvites.filter(function (v) { return v !== inv; });
+    worldSend({ t: "winvite_reply", to: inv.fromId, inviteId: inv.inviteId, accept: true });
+    lastHud = ""; updateHud(); renderBanner();
+    if (inTeam()) {
+      // 一人一隊：接受新邀請即退舊隊（自己係隊長就散隊）入新隊
+      cancelPendingInvites();
+      clearRoomSession();
+      disconnect(true);
+      toast("已退出原隊伍，加入 " + inv.name + " 嘅隊伍");
+    }
+    joinTeleport = true;
+    closeTeamPop();
+    connect(inv.code, false);
+    setStatus("入隊中…傳送去隊長身邊。");
+    renderTeamPanel();
+  }
+  function declineInvite(inv) {
+    inInvites = inInvites.filter(function (v) { return v !== inv; });
+    worldSend({ t: "winvite_reply", to: inv.fromId, inviteId: inv.inviteId, accept: false });
+    lastHud = ""; updateHud(); renderBanner(); renderTeamPanel();
+  }
+  function cancelPendingInvites() {
+    Object.keys(outInvites).forEach(function (id) {
+      var cur = outInvites[id];
+      if (cur.state === "pending")
+        worldSend({ t: "winvite_cancel", to: id, inviteId: cur.inviteId });
+    });
+    outInvites = {};
+  }
+  function markInviteAccepted(name) {
+    Object.keys(outInvites).forEach(function (id) {
+      if (outInvites[id].name === name) outInvites[id].state = "accepted";
+    });
+  }
+  function resetInviteByName(name) {
+    Object.keys(outInvites).forEach(function (id) {
+      if (outInvites[id].name === name) delete outInvites[id];
+    });
+  }
+  function leaveTeam() {
+    var wasHost = isHost;
+    cancelPendingInvites();
+    clearRoomSession();
+    disconnect(true);
+    toast(wasHost ? "隊伍已解散，NPC 隊友返嚟" : "已離隊，NPC 隊友返嚟");
+    teamNotice(wasHost ? "隊伍已解散。" : "你已離開隊伍。");
+    setStatus(wasHost ? "隊伍已解散。可以再組新隊。" : "已離隊，NPC 隊友返嚟。");
+    renderTeamPanel();
+  }
+  function kickPeer(peer) {
+    if (!isHost || !ws || !peer) return;
+    sendRoom({ t: "kick", to: peer.id });
+    toast("已請 " + peer.name + " 離隊");
+  }
+  function inviteTick() {
+    var now = Date.now(), changed = false;
+    Object.keys(outInvites).forEach(function (id) {
+      var cur = outInvites[id];
+      if (cur.state === "pending" && cur.until <= now) { delete outInvites[id]; changed = true; }
+      else if (cur.state === "declined" && cur.cooldownUntil <= now) { delete outInvites[id]; changed = true; }
+    });
+    var before = inInvites.length;
+    inInvites = inInvites.filter(function (v) { return v.expiresAt > now; });
+    if (inInvites.length !== before) { changed = true; lastHud = ""; updateHud(); }
+    // fx3-128 開住彈窗時倒數逐秒跳（renderTeamPanel 有 html 守門，唔多餘重繪）
+    if (!changed && popOpen && (inInvites.length || Object.keys(outInvites).some(function (id) {
+      return outInvites[id].state === "declined"; }))) changed = true;
+    if (changed) renderTeamPanel();
+    renderBanner();
+  }
+
+  // ---- UI：線上人數 HUD＋小型組隊彈窗＋邀請橫幅（fx3-127，大廳退場）----
+  // fx3-129 尺寸一律用 css/ui.css 共用 class（--u/token），唔准 inline 寫死 px
+  var teamStatus = "", popOpen = false;
+  function setStatus(msg) {
+    teamStatus = msg || "";
+    var el = ui && ui.els && ui.els.mxTeamStatus;
+    if (el && el.textContent !== teamStatus) el.textContent = teamStatus;
+  }
+  function openTeamPop() {
+    buildUi(); popOpen = true;
+    ui.pop.style.display = "block";
+    renderTeamPanel(); renderBanner();
+  }
+  function closeTeamPop() {
+    popOpen = false;
+    if (ui && ui.pop) ui.pop.style.display = "none";
+    renderBanner();
+  }
+  function renderBanner() {
+    if (!ui || !ui.banner) return;
+    var now = Date.now();
+    var live = inInvites.filter(function (v) { return v.expiresAt > now; });
+    if (!live.length || popOpen) { ui.banner.style.display = "none"; return; }
+    var latest = live[live.length - 1];
+    var remain = Math.max(0, latest.expiresAt - now);
+    ui.banner.style.display = "block";
+    ui.bannerText.textContent = latest.name + " 邀請你組隊" +
+      (live.length > 1 ? "（仲有 " + (live.length - 1) + " 個邀請）" : "") + " · 撳開處理";
+    ui.bannerBar.style.width = Math.round(remain / INVITE_MS * 100) + "%";
+  }
+  function inviteBtnHtml(peer) {
+    var cur = outInvites[peer.id], now = Date.now();
+    var label = "邀請", st = "", dis = "";
+    if (cur && cur.state === "pending") { label = "已邀請"; st = " st-pending"; dis = " disabled"; }
+    else if (cur && cur.state === "accepted") { label = "已入隊"; st = " st-accepted"; dis = " disabled"; }
+    else if (cur && cur.state === "declined" && cur.cooldownUntil > now) {
+      label = "拒絕 " + Math.ceil((cur.cooldownUntil - now) / 1000) + "s";
+      st = " st-declined"; dis = " disabled";
+    }
+    return '<button type="button" class="mxInviteStateBtn' + st +
+      '" data-act="invite" data-id="' + esc(peer.id) + '"' + dis + '>' + label + '</button>';
+  }
+  function renderTeamPanel() {
+    if (!ui || !ui.pop) return;
+    updateHud();
+    if (!popOpen) return;
+    var now = Date.now();
+    var html = '<div class="mxPopHead"><div class="mxPopTitle">組隊</div>' +
+      '<button type="button" class="mxPopClose" data-act="close" aria-label="關閉組隊彈窗">✕</button></div>';
+    if (teamStatus) html += '<div id="mxTeamStatus" class="mxPopStatus">' + esc(teamStatus) + '</div>';
+    else html += '<div id="mxTeamStatus" style="display:none"></div>';
+    // 收到的邀請（逐個處理）
+    inInvites.filter(function (v) { return v.expiresAt > now; }).forEach(function (inv) {
+      html += '<div class="mxInviteCard">' +
+        '<div class="mxInviteHead"><span class="who">' + esc(inv.name) + ' 邀請你組隊</span>' +
+        '<span class="mxInviteSecs">' + Math.ceil((inv.expiresAt - now) / 1000) + 's</span></div>' +
+        (inTeam() ? '<div class="mxPopWarn">接受會退出而家嘅隊伍，加入新隊。</div>' : '') +
+        '<div class="mxPopBtnRow">' +
+        '<button type="button" class="mxPopBtn primary" data-act="accept" data-inv="' + esc(inv.inviteId) + '">接受</button>' +
+        '<button type="button" class="mxPopBtn" data-act="decline" data-inv="' + esc(inv.inviteId) + '">拒絕</button>' +
+        '</div></div>';
+    });
+    var onlinePeers = wPeerArr.filter(function (q) { return q.online; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); });
+    if (inTeam()) {
+      var leaderName = isHost ? (char ? char.name : "你") :
+        (hostPeer() ? hostPeer().name : "隊長");
+      html += '<div class="mxPopMeta">隊伍 ' + (peerArr.length + 1) +
+        ' 人 · 隊長 ' + esc(leaderName) + (reconnecting ? ' · 重連中…' : '') + '</div>';
+      html += '<div class="mxPopList">';
+      html += '<div class="mxPopRow me">' +
+        '<span class="mxPopName">' + esc(char ? char.name : "你") + '（你）</span>' +
+        '<span class="mxPopRole">' + (isHost ? "隊長" : "隊員") + '</span></div>';
+      peerArr.forEach(function (q) {
+        html += '<div class="mxPopRow">' +
+          '<span class="mxPopName">' + esc(q.name) + '</span>' +
+          '<span class="mxPopRole' + (q.away ? " away" : "") + '">' +
+          (q.away ? "斷線中" : q.host ? "隊長" : "隊員") + '</span>' +
+          (isHost && !q.host ? '<button type="button" class="mxKickBtn" data-act="kick" data-id="' +
+            esc(q.id) + '">踢出</button>' : '') +
+          '</div>';
+      });
+      html += '</div>';
+      if (isHost) {
+        var memberNames = {};
+        peerArr.forEach(function (q) { memberNames[q.name] = true; });
+        var invitable = onlinePeers.filter(function (q) { return !memberNames[q.name]; });
+        html += '<div class="mxPopSecTitle">邀請在線朋友</div>';
+        if (!invitable.length)
+          html += '<div class="mxPopEmpty">暫時未有其他朋友在線。</div>';
+        invitable.forEach(function (q) {
+          html += '<div class="mxPopRow plain">' +
+            '<span class="mxPopName"><span class="mxOnlineDot"></span>' +
+            esc(q.name) + '</span>' + inviteBtnHtml(q) + '</div>';
+        });
+      }
+      html += '<div class="mxPopBtnSolo"><button type="button" class="mxPopBtn danger" data-act="leave">' +
+        (isHost ? "解散隊伍" : "離隊") + '</button></div>';
+    } else {
+      html += '<div class="mxPopBtnSolo start">' +
+        '<button type="button" class="mxPopBtn primary" data-act="create">組隊</button></div>' +
+        '<div class="mxPopDesc">撳「組隊」做隊長，再邀請在線朋友入隊；朋友接受即傳送到你身邊，一齊打怪收益全員全額。</div>';
+      if (!worldEnabled())
+        html += '<div class="mxPopEmpty">持久世界已喺設定關閉（純單機），開返先組到隊。</div>';
+      else if (!wws)
+        html += '<div class="mxPopEmpty">連接江湖世界中…連唔到會自動離線照玩。</div>';
+      else if (!onlinePeers.length)
+        html += '<div class="mxPopEmpty">暫時未有朋友在線，叫朋友入 game 就會喺度見到。</div>';
+      else onlinePeers.forEach(function (q) {
+        html += '<div class="mxPopRow plain">' +
+          '<span class="mxPopName"><span class="mxOnlineDot"></span>' +
+          esc(q.name) + '</span></div>';
+      });
+    }
+    if (html !== ui._popHtml) { ui._popHtml = html; ui.pop.innerHTML = html; }
+    ui.els.mxTeamStatus = ui.pop.querySelector("#mxTeamStatus");
+  }
   function buildUi() {
     if (ui) return ui;
+    if (!document.getElementById("mxTeamStyle")) {
+      var st = document.createElement("style");
+      st.id = "mxTeamStyle";
+      st.textContent = "@keyframes mxInviteFlash{0%,100%{background:rgba(43,33,24,.85);border-color:rgba(245,197,66,.95)}" +
+        "50%{background:rgba(201,162,39,.95);border-color:#ffe9a8;color:#2b2118}}" +
+        "#mxOnlineBtn.mxInviteFlash{animation:mxInviteFlash .8s ease-in-out infinite}";
+      document.head.appendChild(st);
+    }
     var btn = document.createElement("button");
     btn.type = "button"; btn.id = "mxOnlineBtn"; btn.textContent = "連線";
-    btn.setAttribute("aria-label", "開啟連線大廳");
-    // fx3-108：線上人數掣入 #topRight 下方 slot（菜單/社交/小地圖成行之下），唔再 fixed 浮住
-    btn.style.cssText = "padding:7px 13px;border-radius:999px;border:1.5px solid rgba(122,100,64,.8);" +
-      "background:rgba(43,33,24,.85);color:#f0d9a8;font-weight:900;font-size:13px;touch-action:manipulation;cursor:pointer";
-    var lobbyBgPreloaded = false;
-    btn.onclick = function () {
-      if (lobby.style.display === "none") {
-        lobby.style.display = "flex";
-        if (!lobbyBgPreloaded) {
-          lobbyBgPreloaded = true;
-          LOBBY_BGS.forEach(function (u) { var im = new Image(); im.src = u; });
-        }
-        renderLobby();
-      }
-      else hideLobby(false);
-    };
+    btn.setAttribute("aria-label", "線上人數，撳開組隊");
+    btn.onclick = function () { if (popOpen) closeTeamPop(); else openTeamPop(); };
     (document.getElementById("mxOnlineSlot") || document.body).appendChild(btn);
 
-    var lobby = document.createElement("div");
-    lobby.id = "mxOnlineLobby";
-    lobby.style.cssText = "position:fixed;inset:0;z-index:60;display:none;flex-direction:column;" +
-      "background:radial-gradient(120% 90% at 50% 0%,#3a2f22 0%,#241c13 55%,#171208 100%);" +
-      "color:#f3e5c3;font-size:14px;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env(safe-area-inset-bottom,0px) + 12px);box-sizing:border-box";
-    // fx3-100 重新排位：配合客棧背景構圖——房間碼上方中央、玩家卡中央空地一排、
-    // 聊天＋主掣下方、離房／✕ 收角落。唔壓縮高度、唔單掣佔全行。
-    lobby.innerHTML =
-      // 頂欄：左標題細字、中央房間碼大字、右 ✕ 角落
-      '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:8px">' +
-      '<div style="font-weight:900;font-size:15px;letter-spacing:2px;opacity:.92;padding-top:6px">連線大廳' +
-      '<div style="font-size:11px;font-weight:400;opacity:.75;letter-spacing:0;white-space:nowrap">蘭州城／蘭州郊同場 · 跟房主世界</div></div>' +
-      '<div style="text-align:center">' +
-      '<div id="mxLobbyCode" style="font-weight:900;font-size:30px;color:#ffd98a;letter-spacing:5px;text-shadow:0 2px 8px rgba(0,0,0,.8);min-height:38px"></div>' +
-      '<div id="mxLobbyStatus" style="font-weight:700;font-size:13px;line-height:1.35;color:#ffe9bb;text-shadow:0 1px 5px rgba(0,0,0,.85);max-width:66vw"></div></div>' +
-      '<div style="text-align:right"><button id="mxLobbyClose" type="button" aria-label="關閉大廳" ' +
-      'style="width:36px;height:36px;border-radius:50%;border:1px solid rgba(240,217,168,.55);background:rgba(20,14,8,.45);color:#f0d9a8;font-weight:900;font-size:15px;touch-action:manipulation">✕</button></div></div>' +
-      // 中央空地：左邊欄江湖朋友、中央玩家企位卡一排企開（fx3-107：朋友唔再佔一整行，
-      // 橫屏 390 高先唔會令玩家卡溢出壓住上方狀態提示）
-      '<div style="flex:1;display:flex;gap:10px;min-height:0">' +
-      '<div id="mxLobbyFriends" style="flex:0 0 146px;display:flex;flex-direction:column;min-height:0">' +
-      '<div style="font-size:11px;font-weight:900;letter-spacing:2px;opacity:.85;text-shadow:0 1px 4px rgba(0,0,0,.8)">江湖朋友 · 世界層</div>' +
-      '<div style="font-size:10px;opacity:.7;line-height:1.35;padding:2px 2px 4px">未開房都見到，唔係房入面嘅人</div>' +
-      '<div id="mxLobbyFriendList" style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;overflow-x:hidden;padding:5px 2px;min-height:0"></div></div>' +
-      '<div style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column">' +
-      '<div id="mxLobbyPlayersLabel" style="text-align:center;font-size:11px;font-weight:900;letter-spacing:2px;opacity:.85;text-shadow:0 1px 4px rgba(0,0,0,.8)">開房預覽 · 未入房</div>' +
-      '<div id="mxLobbyPlayers" style="flex:1;min-width:0;min-height:0;display:flex;flex-wrap:nowrap;gap:12px;justify-content:center;align-items:center;overflow-x:auto;overflow-y:hidden;padding:6px 4px"></div></div></div>' +
-      // 下方一排：未入房設定（開房／邀請碼／入房）同聊天並排，唔疊行慳高度
-      '<div id="mxLobbyLower" style="display:flex;gap:10px;align-items:end;justify-content:center">' +
-      '<div id="mxLobbySetup" style="flex:0 1 440px;min-width:0;background:rgba(20,14,8,.55);border:1px solid rgba(217,164,65,.4);border-radius:14px;padding:10px 12px">' +
-      '<div style="display:flex;gap:8px">' +
-      '<button id="mxLobbyCreate" type="button" style="flex:1;' + BTN + ';border:none;background:#2e7d74;color:#fff">開房</button>' +
-      '<input id="mxLobbyCodeIn" type="text" maxlength="6" placeholder="邀請碼" ' +
-      'style="width:112px;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #7a6440;background:rgba(28,22,16,.9);color:#f3e5c3;text-transform:uppercase;text-align:center;font-size:16px;letter-spacing:2px">' +
-      '<button id="mxLobbyJoin" type="button" style="flex:1;' + BTN + ';border:none;background:#8a5a10;color:#fff">入房</button></div>' +
-      '<details style="opacity:.8;font-size:11px;margin-top:7px"><summary style="cursor:pointer">伺服器地址（已寫入遊戲，一般唔使改）</summary>' +
-      '<input id="mxLobbyServer" type="text" placeholder="wss://…workers.dev" ' +
-      'style="width:100%;box-sizing:border-box;margin-top:4px;padding:6px;border-radius:8px;border:1px solid rgba(122,100,64,.7);background:rgba(28,22,16,.85);color:#f3e5c3"></details></div>' +
-      // 下方：左聊天、中央主掣當眼、右下角離房細掣
-      '<div id="mxLobbyBottom" style="flex:1;min-width:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:10px">' +
-      '<div style="min-width:0">' +
-      '<div id="mxLobbyChat" style="height:60px;overflow:auto;background:rgba(0,0,0,.45);border:1px solid rgba(217,164,65,.35);border-radius:10px;padding:7px 9px;margin-bottom:7px"></div>' +
-      '<div style="display:flex;gap:7px">' +
-      '<input id="mxLobbyChatIn" type="text" maxlength="120" placeholder="講句嘢…" ' +
-      'style="flex:1;min-width:0;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid #7a6440;background:rgba(28,22,16,.9);color:#f3e5c3">' +
-      '<button id="mxLobbyChatSend" type="button" style="padding:9px 16px;border-radius:999px;border:none;background:#2e7d74;color:#fff;font-weight:900;touch-action:manipulation">送出</button></div></div>' +
-      '<div id="mxLobbyRoomActions" style="display:none;text-align:center;padding-bottom:2px">' +
-      '<button id="mxLobbyMain" type="button" style="min-width:230px;padding:16px 30px;border-radius:999px;border:none;background:#2e7d74;color:#fff;font-weight:900;font-size:19px;touch-action:manipulation;box-shadow:0 4px 18px rgba(0,0,0,.5)">開始</button></div>' +
-      '<div style="text-align:right;padding-bottom:2px">' +
-      '<button id="mxLobbyLeave" type="button" style="display:none;padding:8px 16px;border-radius:999px;border:1px solid rgba(240,217,168,.5);background:rgba(20,14,8,.45);color:#e8d5ae;font-weight:700;font-size:13px;touch-action:manipulation">離房</button></div></div></div>';
-    document.body.appendChild(lobby);
-
-    var serverIn = lobby.querySelector("#mxLobbyServer");
-    serverIn.value = serverUrl();
-    serverIn.onchange = function () {
-      try { localStorage.setItem("mx-online-server", serverIn.value.trim()); } catch (e) {}
-      setStatus("伺服器地址已記住。");
-    };
-    lobby.querySelector("#mxLobbyCreate").onclick = function () {
-      if (ws) { setStatus("你已經喺房 " + roomCode + " 入面；想開新房先撳「離房」。"); return; }
-      connect(makeRoomCode(), true);
-    };
-    lobby.querySelector("#mxLobbyJoin").onclick = function () {
-      if (ws) { setStatus("你已經喺房 " + roomCode + " 入面；想入其他房先撳「離房」。"); return; }
-      var code = lobby.querySelector("#mxLobbyCodeIn").value.trim().toUpperCase();
-      if (!/^[A-Z0-9]{6}$/.test(code)) { setStatus("邀請碼係 6 位英數字。"); return; }
-      connect(code, false);
-    };
-    lobby.querySelector("#mxLobbyLeave").onclick = function () {
-      disconnect(false);
-      lobby.style.display = "none";
-      toast(wws ? "已離房，返江湖世界" : "已離房，返單機");
-    };
-    lobby.querySelector("#mxLobbyMain").onclick = function () {
-      if (!ws) return;
-      if (started) { hideLobby(false); return; }
-      if (isHost) {
-        if (!inPilot()) { setStatus("試點只限蘭州城／蘭州郊開始，先去到嗰兩區。"); return; }
-        started = true; syncRoomFlag();
-        try { ws.send(JSON.stringify({ t: "start", zone: zone,
-          x: Math.round(player.x), y: Math.round(player.y) })); } catch (e) {}
-        lastWorldSent = {}; sendWorld(true); sendPos(true);
-        hideLobby(true);
-        toast("開始！朋友傳送到你身邊；蘭州郊一齊打普通怪，收益即時入帳，NPC 隊友收起");
-        renderLobby();
-      } else {
-        myReady = !myReady;
-        try { ws.send(JSON.stringify({ t: "ready", ready: myReady })); } catch (e) {}
-        setStatus(myReady ? "已準備，等房主撳「開始」。" : "取消準備。");
-        renderLobby();
+    var pop = document.createElement("div");
+    pop.id = "mxTeamPop";
+    pop.className = "mxPopPanel";
+    document.body.appendChild(pop);
+    pop.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-act]") : null;
+      if (!b || b.disabled) return;
+      var act = b.getAttribute("data-act");
+      if (act === "close") closeTeamPop();
+      else if (act === "create") createTeam();
+      else if (act === "leave") leaveTeam();
+      else if (act === "invite") sendInvite(wPeers[b.getAttribute("data-id")]);
+      else if (act === "kick") kickPeer(peers[b.getAttribute("data-id")]);
+      else if (act === "accept" || act === "decline") {
+        var inv = null;
+        inInvites.forEach(function (v) { if (v.inviteId === b.getAttribute("data-inv")) inv = v; });
+        if (inv) { if (act === "accept") acceptInvite(inv); else declineInvite(inv); }
       }
-    };
-    lobby.querySelector("#mxLobbyClose").onclick = function () { hideLobby(false); };
-    function sendChat() {
-      var inp = lobby.querySelector("#mxLobbyChatIn");
-      var text = inp.value.trim();
-      if (!text) return;
-      if (ws && ws.readyState === 1) {
-        // 房間層聊天（大廳／同場）
-        try { ws.send(JSON.stringify({ t: "chat", text: text })); } catch (e) {}
-        pushLobbyChat((char ? char.name : "我"), text);
-      } else if (wws && wws.readyState === 1) {
-        // 世界層聊天：同區朋友頭頂出泡
-        try { wws.send(JSON.stringify({ t: "wchat", text: text })); } catch (e) {}
-        myBubble = { text: text, until: performance.now() + 4000 };
-        pushLobbyChat((char ? char.name : "我") + "（江湖）", text);
-      } else { setStatus("未連到江湖世界，遲啲再試或者開房入房講。"); return; }
-      inp.value = "";
-    }
-    lobby.querySelector("#mxLobbyChatSend").onclick = sendChat;
-    lobby.querySelector("#mxLobbyChatIn").addEventListener("keydown", function (e) {
-      if (e.key === "Enter") sendChat();
-      e.stopPropagation();
     });
+    document.addEventListener("pointerdown", function (e) {
+      if (!popOpen) return;
+      if (pop.contains(e.target) || btn.contains(e.target) ||
+          (ui && ui.banner && ui.banner.contains(e.target))) return;
+      closeTeamPop();
+    }, true);
 
-    ui = { btn: btn, lobby: lobby, els: {} };
-    // fx3-109：大廳元素引用入 ui 時查定，之後唔再逐次 querySelector
-    ["mxLobbyCode", "mxLobbyStatus", "mxLobbySetup", "mxLobbyBottom", "mxLobbyPlayersLabel",
-     "mxLobbyFriendList", "mxLobbyRoomActions", "mxLobbyLeave", "mxLobbyMain",
-     "mxLobbyPlayers", "mxLobbyChat"].forEach(function (id) {
-      ui.els[id] = lobby.querySelector("#" + id);
-    });
-    applyLobbyBg(lobbyBg);
-    // fx3-109：四款大廳背景（合共約 165KB）唔再喺入 game 時預載同啟動爭頻寬，
-    // 第一次開大廳先預載其餘三款（當前款 CSS 已即時載入）
+    var banner = document.createElement("button");
+    banner.type = "button"; banner.id = "mxInviteBanner";
+    banner.setAttribute("aria-label", "組隊邀請，撳開處理");
+    banner.className = "mxBannerPill";
+    banner.innerHTML = '<span id="mxInviteBannerText"></span>' +
+      '<span class="mxBannerBar"></span>';
+    document.body.appendChild(banner);
+    banner.onclick = function () { openTeamPop(); };
+
+    buildChatComposer();
+    ui = { btn: btn, pop: pop, banner: banner,
+      bannerText: banner.querySelector("#mxInviteBannerText"),
+      bannerBar: banner.querySelector("span:last-child"), els: {}, _popHtml: "" };
+    renderQuickChat(); renderChatUi(true);
     setInterval(function () {
       var show = typeof screen !== "undefined" && screen === "game" && !!char;
       btn.style.display = show ? "" : "none";
-      if (!show) lobby.style.display = "none";
-      worldHousekeep(); // 世界層預設連接／退避重連／設定關閉即斷
-      // fx3-112 重開 game 自動重連：100 秒內有房間 session 就自己返房，唔使入碼
+      if (!show) { closeTeamPop(); banner.style.display = "none"; }
+      worldHousekeep();
       if (show && !ws && !reconnecting) {
         var sess = loadRoomSession();
         if (sess) { reconnecting = true; reconnectDeadline = Date.now() + 85000;
           isHost = !!sess.host; connect(sess.code, !!sess.host, true); }
       }
+      inviteTick();
       updateHud();
+      if (popOpen) renderTeamPanel();
+      renderChatUi(false);
     }, 600);
+    setInterval(renderBanner, 200);
     return ui;
   }
 
-  function hideLobby(silent) {
-    if (!ui) return;
-    ui.lobby.style.display = "none";
-    if (ws && !silent) toast(started
-      ? "已收起大廳，仍喺房 " + roomCode + "（" + (peerArr.length + 1) + " 人）"
-      : "已收起大廳，仍喺房 " + roomCode + "，撳「連線」返大廳");
+  // fx3-119 底部中間只剩快捷訊息＋文字輸入列，常駐顯示（記錄框搬咗去左上，冇 ticker、唔摺疊）
+  var chatComposer = null, lastChatUiKey = "";
+  function buildChatComposer() {
+    if (chatComposer) return chatComposer;
+    var wrap = document.getElementById("chatWrap");
+    if (!wrap) return null;
+    var box = document.createElement("div");
+    box.id = "mxChatComposer";
+    box.innerHTML =
+      '<div class="mxChatQuick" id="mxBottomQuick"></div>' +
+      '<div class="mxChatEdit hidden" id="mxQuickEdit">' +
+      [0, 1, 2].map(function (i) {
+        return '<input type="text" maxlength="40" data-custom-quick="' + i +
+          '" placeholder="自訂' + (i + 1) + '" aria-label="自訂快捷語' + (i + 1) + '">';
+      }).join("") +
+      '<button type="button" id="mxQuickSave">儲存</button></div>' +
+      '<div class="mxChatRow">' +
+      '<button type="button" class="mxChanBtn chan-world" data-chan-btn="1" aria-label="切換聊天頻道">江湖</button>' +
+      '<input id="mxBottomChatIn" type="text" maxlength="120" placeholder="江湖聊天…" aria-label="聊天輸入（同區朋友睇到）">' +
+      '<span class="mxChatCount" id="mxBottomChatCount">0/120</span>' +
+      '<button type="button" class="mxChatSend" id="mxBottomChatSend">送出</button></div>';
+    wrap.appendChild(box);
+    chatComposer = box;
+    var inp = box.querySelector("#mxBottomChatIn");
+    function sendBottom(preset) {
+      var text = (preset || inp.value).trim();
+      if (!text) return;
+      if (sendOnlineChat(text, toast)) {
+        if (!preset) {
+          inp.value = ""; box.querySelector("#mxBottomChatCount").textContent = "0/120";
+        }
+        if (box._setOpaque) box._setOpaque(false); // fx3-120 送出後返高透明
+      }
+    }
+    box._sendBottom = sendBottom;
+    // fx3-120 下方框架預設高透明，點擊／聚焦先正常顯示，離開／送出返高透明
+    var wrapEl = document.getElementById("chatWrap");
+    function setOpaque(on) { if (wrapEl) wrapEl.classList.toggle("mxOpaque", !!on); }
+    box.addEventListener("pointerdown", function () { setOpaque(true); });
+    inp.addEventListener("focus", function () { setOpaque(true); });
+    document.addEventListener("pointerdown", function (e) {
+      if (wrapEl && !wrapEl.contains(e.target)) {
+        setOpaque(false);
+        if (document.activeElement === inp) inp.blur();
+      }
+    });
+    box._setOpaque = setOpaque;
+    box.querySelector("#mxBottomChatSend").onclick = function () { sendBottom(); };
+    box.querySelector("[data-chan-btn]").onclick = function () { toggleChatChannel(toast); };
+    inp.addEventListener("input", function () {
+      box.querySelector("#mxBottomChatCount").textContent = inp.value.length + "/120";
+    });
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") sendBottom();
+      e.stopPropagation();
+    });
+    box.querySelector("#mxQuickSave").onclick = function () {
+      Array.prototype.forEach.call(box.querySelectorAll("[data-custom-quick]"), function (el) {
+        customQuick[Number(el.getAttribute("data-custom-quick"))] = el.value.trim().slice(0, 40);
+      });
+      try { localStorage.setItem("mx-custom-quick", JSON.stringify(customQuick)); } catch (e) {}
+      box.querySelector("#mxQuickEdit").classList.add("hidden");
+      renderQuickChat();
+      toast("自訂快捷語已儲存");
+    };
+    return box;
   }
-  var lastHud = "";
+  // fx3-120 快捷列橫拖：原生 overflow-x 捲動（touchmove 已豁免聊天區）；
+  // 拖過 6px 就吞咗之後嗰下 click，唔好滑完誤送短句；滑鼠拖動手動捲
+  function attachQuickDrag(el) {
+    if (!el || el._mxDrag) return;
+    el._mxDrag = true;
+    var startX = 0, startScroll = 0, dragging = false, suppressUntil = 0;
+    el.addEventListener("pointerdown", function (e) {
+      startX = e.clientX; startScroll = el.scrollLeft; dragging = true;
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!dragging) return;
+      var dx = e.clientX - startX;
+      if (Math.abs(dx) > 6) suppressUntil = Date.now() + 350;
+      if (e.pointerType === "mouse" && Math.abs(dx) > 2) el.scrollLeft = startScroll - dx;
+    });
+    ["pointerup", "pointercancel"].forEach(function (t) {
+      el.addEventListener(t, function () { dragging = false; });
+    });
+    el.addEventListener("click", function (e) {
+      if (Date.now() < suppressUntil) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+  }
+  function renderQuickChat() {
+    // 固定 6 句＋自訂 3 句（有字先出掣），一撳即送當前頻道
+    var bottom = chatComposer && chatComposer.querySelector("#mxBottomQuick");
+    function html(dark) {
+      var btnStyle = dark
+        ? ' class="mxQuickDark"'
+        : "";
+      var out = FIXED_QUICK.map(function (q) {
+        return '<button type="button" data-quick="' + esc(q) + '"' + btnStyle + '>' + esc(q) + '</button>';
+      }).join("");
+      customQuick.forEach(function (q) {
+        if (q) out += '<button type="button" class="mxCustomQuick" data-quick="' + esc(q) + '"' + btnStyle + '>' + esc(q) + '</button>';
+      });
+      if (!dark) out += '<button type="button" id="mxQuickEditBtn">自訂</button>';
+      return out;
+    }
+    if (bottom) {
+      attachQuickDrag(bottom);
+      bottom.innerHTML = html(false);
+      Array.prototype.forEach.call(bottom.querySelectorAll("[data-quick]"), function (b) {
+        b.onclick = function () { chatComposer._sendBottom(b.getAttribute("data-quick")); };
+      });
+      var eb = bottom.querySelector("#mxQuickEditBtn");
+      if (eb) eb.onclick = function () {
+        var ed = chatComposer.querySelector("#mxQuickEdit");
+        Array.prototype.forEach.call(ed.querySelectorAll("[data-custom-quick]"), function (el) {
+          el.value = customQuick[Number(el.getAttribute("data-custom-quick"))] || "";
+        });
+        ed.classList.toggle("hidden");
+      };
+    }
+  }
+  function renderChatUi(force) {
+    // 離隊後房間頻道自動退回江湖；未組隊頻道掣講明房間停用
+    if (chatChannel === "room" && !ws && !reconnecting) {
+      chatChannel = "world";
+      try { localStorage.setItem("mx-chat-channel", chatChannel); } catch (e) {}
+      force = true;
+    }
+    var key = chatChannel + "|" + (ws ? 1 : 0) + "|" + (wws ? 1 : 0);
+    if (!force && key === lastChatUiKey) return;
+    lastChatUiKey = key;
+    if (chatComposer) chatComposer.classList.remove("hidden"); // fx3-119 輸入列常駐，唔跟摺疊
+    var inRoom = !!(ws && ws.readyState === 1);
+    var label = chatChannel === "room" ? "房間" : "江湖";
+    var ph = chatChannel === "room" ? "房間聊天…" : "江湖聊天…";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-chan-btn]"), function (b) {
+      b.textContent = label;
+      b.className = "mxChanBtn " + (chatChannel === "room" ? "chan-room" : "chan-world") +
+        (!inRoom && chatChannel === "world" ? " chan-off" : "");
+      b.title = inRoom ? "撳切換江湖／房間頻道" : "未組隊，房間頻道停用；而家係江湖頻道";
+      b.setAttribute("aria-label", "聊天頻道：" + label + (inRoom ? "，撳切換" : "，未組隊房間頻道停用"));
+    });
+    ["mxBottomChatIn"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && el.placeholder !== ph) el.placeholder = ph;
+    });
+  }
+  var lastHud = "", hudPrevCounts = null, hudExpandedUntil = 0;
+  function anchorOnlineBtn(oldRect) {
+    if (!ui || !ui.btn || !oldRect || !oldRect.width) return;
+    var btn = ui.btn, vw = window.innerWidth;
+    if (!(vw > 0)) return;
+    var newRect = btn.getBoundingClientRect();
+    if (!newRect.width || Math.abs(newRect.width - oldRect.width) < 0.5) return;
+    var rightHalf = (oldRect.left + oldRect.width / 2) > vw / 2;
+    if (btn.dataset.mxCustom) {
+      // 自定義版面用 left% 固定左邊緣：右半邊改錨右邊緣，左半邊錨左邊緣
+      var left = rightHalf ? oldRect.right - newRect.width : oldRect.left;
+      left = Math.min(Math.max(left, 2), Math.max(2, vw - newRect.width - 2));
+      btn.style.setProperty("left", (left / vw * 100) + "%", "important");
+    } else {
+      // 預設位 slot 已 flex-end 向左生；只鉗出界（窄屏展開太闊）
+      var over = newRect.right - (vw - 2);
+      btn.style.transform = over > 0 ? "translateX(" + (-over) + "px)" : "";
+      var r2 = btn.getBoundingClientRect();
+      if (r2.left < 2) btn.style.transform = "translateX(" + (2 - r2.left) + "px)";
+    }
+  }
   function updateHud() {
     if (!ui) return;
-    // fx3-109：一次過數在線＋同區（舊版掃兩次 wPeerArr）；DOM 照舊有變先寫
     var wCount = 0, sameCount = 0;
     if (wws) {
       wCount = 1; sameCount = 1;
@@ -1526,155 +2072,39 @@ var MX_ONLINE_SERVER = "wss://moran-online-signal.max-yu-jp.workers.dev";
         if (typeof zone !== "undefined" && wPeerArr[i].zone === zone) sameCount++;
       }
     }
-    var hudKey = reconnecting ? "reconnecting"
-      : ws ? "room" + (peerArr.length + 1)
-      : (wws ? "world" + wCount + "-" + sameCount + "-" + (typeof zone !== "undefined" ? zone : "") : "off");
-    if (hudKey === lastHud) return; // fx3-100：冇變唔重寫 DOM
+    var inviteN = inInvites.filter(function (v) { return v.expiresAt > Date.now(); }).length;
+    var countsKey = (reconnecting ? "reconnecting"
+      : ws ? "team" + (peerArr.length + 1)
+      : (wws ? "world" + sameCount + "/" + wCount : "off")) + "|inv" + inviteN;
+    if (hudPrevCounts !== null && countsKey !== hudPrevCounts) {
+      hudExpandedUntil = Date.now() + 4000;
+    }
+    hudPrevCounts = countsKey;
+    var hudExpanded = Date.now() < hudExpandedUntil;
+    var hudKey = countsKey + (hudExpanded ? "|open" : "|fold");
+    if (hudKey === lastHud) return;
     lastHud = hudKey;
-    var dot = '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#4ade80;margin-right:6px;vertical-align:1px"></span>';
-    // fx3-107：講清楚係江湖在線總數定同區人數，唔同地圖顯示總數唔再令人誤會
+    var dot = '<span class="mxOnlineDot"></span>';
+    // fx3-129 展開方向識別擺位：掣喺右半邊就右邊緣固定向左生，
+    // 喺左半邊就左邊緣固定向右生；自定義版面（inline left）同預設位都唔出畫面
+    var oldRect = ui.btn.getBoundingClientRect();
     ui.btn.innerHTML = reconnecting ? "重連中…"
-      : ws ? dot + "連線·" + (peerArr.length + 1) + "人"
-      : wws ? dot + "江湖在線" + wCount + "人·同區" + sameCount + "人"
+      : ws ? dot + (hudExpanded ? "隊伍·" + (peerArr.length + 1) + "人" : (peerArr.length + 1) + "人")
+      : wws ? dot + (hudExpanded
+          ? "江湖在線" + wCount + "人·同區" + sameCount + "人"
+          : sameCount + "/" + wCount)
       : "連線";
-    ui.btn.style.borderColor = reconnecting ? "rgba(245,197,66,.95)" : (ws || wws) ? "rgba(74,222,128,.9)" : "rgba(122,100,64,.8)";
-  }
-  // 朋友狀態列表：大廳入面一排 chips（在線綠點／離線灰、血量條、地點）
-  var lastFriendsHtml = "", friendsDirty = false;
-  function renderFriends() {
-    if (!ui) return;
-    // fx3-109：大廳收起時唔排序唔砌 HTML，標 dirty 開大廳先畫（舊版朋友狀態
-    // 每變一次就喺背景重砌成排 chips，DOM 雖有 html 守門，砌字串照做）
-    if (ui.lobby.style.display === "none") { friendsDirty = true; return; }
-    friendsDirty = false;
-    var box = ui.els.mxLobbyFriendList;
-    if (!box) return;
-    var html;
-    if (!worldEnabled()) {
-      html = '<div style="opacity:.75;font-size:12px;padding:4px 2px">持久世界已喺設定關閉（純單機）。</div>';
-    } else if (!wws) {
-      html = '<div style="opacity:.75;font-size:12px;padding:4px 2px">連接江湖世界中…連唔到會自動離線照玩。</div>';
-    } else if (!wPeerArr.length) {
-      html = '<div style="opacity:.75;font-size:12px;padding:4px 2px">暫時未有朋友在線，叫朋友入 game 就會喺度見到。</div>';
-    } else {
-      html = wPeerArr.slice().sort(function (a, b) {
-        return (b.online - a.online) || a.name.localeCompare(b.name);
-      }).map(function (p) {
-        // fx3-108 私隱：世界層 chip 唔出等級、唔出精確血量條，只出粗略狀態
-        var hpState = p.hpState != null ? p.hpState : (p.hpPct > 50 ? 2 : p.hpPct > 25 ? 1 : 0);
-        var hpTxt = !p.online ? "" : hpState >= 2 ? " · 健康" : hpState === 1 ? " · 受傷" : " · 重傷";
-        var hpColor = hpState >= 2 ? "#4ade80" : hpState === 1 ? "#f5c542" : "#e05252";
-        var locTxt = !p.online ? "離線"
-          : esc(zoneName(p.zone)) + (typeof zone !== "undefined" && p.zone === zone ? " · 同區" : "");
-        return '<div style="flex:0 0 auto;padding:6px 9px;border-radius:10px;' +
-          'background:rgba(0,0,0,.38);border:1px solid ' + (p.online ? "rgba(217,164,65,.4)" : "rgba(140,128,105,.35)") +
-          ';opacity:' + (p.online ? 1 : 0.55) + ';color:' + (p.online ? "inherit" : "#b8ab90") + '">' +
-          '<div style="font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:' +
-          (p.online ? "#4ade80" : "#8a7a5c") + '"></span>' + esc(p.name) + "</div>" +
-          '<div style="font-size:11px;opacity:.9;white-space:nowrap">' + locTxt +
-          '<span style="color:' + hpColor + ';font-weight:700">' + hpTxt + "</span></div></div>";
-      }).join("");
-    }
-    if (html === lastFriendsHtml) return;
-    lastFriendsHtml = html;
-    box.innerHTML = html;
-  }
-  function setStatus(msg) {
-    buildUi();
-    var el = ui.els.mxLobbyStatus;
-    if (el && el.textContent !== msg) el.textContent = msg;
-  }
-  function pushLobbyChat(name, text) {
-    chatLines.push({ name: name, text: text });
-    if (chatLines.length > 80) chatLines.shift();
-    buildUi();
-    var box = ui.els.mxLobbyChat;
-    if (box) {
-      // fx3-103：只 append 新一行（舊版每句重建成個聊天 DOM，80 行全重排）
-      var line = document.createElement("div");
-      line.innerHTML = "<b>" + esc(name) + "</b>：" + esc(text);
-      box.appendChild(line);
-      while (box.childNodes.length > 80) box.removeChild(box.firstChild);
-      // fx3-109：大廳收起唔讀 scrollHeight（強制排版），開返大廳 renderLobby 補捲
-      if (ui.lobby.style.display !== "none") box.scrollTop = box.scrollHeight;
-    }
-  }
-
-  function playerCard(p, isMe) {
-    var readyTxt = p.away ? "斷線重連中…" : !ws && !reconnecting ? "未入房" : p.host ? "房主" : (started ? "同場中" : (p.ready ? "✓ 已準備" : "未準備"));
-    var readyColor = p.away ? "#f5c542" : p.host ? "#ffd98a" : (started || p.ready ? "#4ade80" : "#c9b896");
-    return '<div style="width:132px;padding:10px 8px 8px;border-radius:12px;text-align:center;' +
-      'background:rgba(0,0,0,.32);border:1.5px solid ' + (isMe ? "rgba(74,222,128,.75)" : "rgba(217,164,65,.45)") + '">' +
-      '<canvas class="mxLobbyFig" width="96" height="100" data-robe="' + esc(p.robe) + '" data-hair="' + esc(p.hair) + '"></canvas>' +
-      '<div style="font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(p.name) + (isMe ? "（你）" : "") + "</div>" +
-      '<div style="opacity:.85">Lv.' + p.level + " · " + esc(WT_NAME[p.wt] || p.wt || "") + "</div>" +
-      '<div style="font-weight:900;color:' + readyColor + '">' + readyTxt + "</div></div>";
-  }
-  var lobbyDirty = false, lastPlayersHtml = "";
-  function renderLobby() {
-    if (!ui) return;
-    updateHud();
-    // fx3-109：大廳收起時唔重建玩家卡 DOM（舊版入江湖 wwelcome／朋友進出
-    // 都喺背景成排 innerHTML 重寫）；標 dirty，開大廳嗰刻先畫
-    if (ui.lobby.style.display === "none") { lobbyDirty = true; friendsDirty = true; return; }
-    lobbyDirty = false;
-    var codeEl = ui.els.mxLobbyCode;
-    var codeTxt = (ws || reconnecting) && roomCode ? "房間碼 " + roomCode : "";
-    if (codeEl && codeEl.textContent !== codeTxt) codeEl.textContent = codeTxt;
-    var setup = ui.els.mxLobbySetup;
-    var actions = ui.els.mxLobbyRoomActions;
-    var main = ui.els.mxLobbyMain;
-    if (setup) setup.style.display = (ws || reconnecting) ? "none" : "";
-    // fx3-101 開房前重排：未入房收起主掣／離房；fx3-106 世界層連到就顯示聊天行（江湖聊天泡）
-    var bottom = ui.els.mxLobbyBottom;
-    if (bottom) {
-      bottom.style.display = (ws || reconnecting || wws) ? "grid" : "none";
-      // 未入房得聊天一欄，唔好預留主掣／離房欄位擠窄聊天
-      bottom.style.gridTemplateColumns = (ws || reconnecting) ? "1fr auto 1fr" : "1fr";
-    }
-    var statusEl = ui.els.mxLobbyStatus;
-    if (!ws && statusEl && !statusEl.textContent) statusEl.textContent = "未入房：開房俾碼朋友，或入碼入朋友房一齊打怪。";
-    var plLabel = ui.els.mxLobbyPlayersLabel;
-    if (plLabel) plLabel.textContent = (ws || reconnecting) ? "房間玩家" : "開房預覽 · 未入房";
-    renderFriends();
-    if (actions) actions.style.display = (ws || reconnecting) ? "block" : "none";
-    var leaveBtn = ui.els.mxLobbyLeave;
-    if (leaveBtn) leaveBtn.style.display = (ws || reconnecting) ? "" : "none";
-    if (main) {
-      main.textContent = started ? "返地圖行走"
-        : isHost ? "開始（全員入地圖）"
-        : myReady ? "✓ 已準備（撳取消）" : "準備";
-      main.style.background = (!isHost && myReady && !started) ? "#8a5a10" : "#2e7d74";
-    }
-    var box = ui.els.mxLobbyPlayers;
-    if (!box) return;
-    if (!char) { if (lastPlayersHtml) { lastPlayersHtml = ""; box.innerHTML = ""; } return; }
-    var me = myLook();
-    me.host = isHost; me.ready = myReady;
-    var html = playerCard(me, true);
-    peerArr.forEach(function (p) { html += playerCard(p, false); });
-    if (!ws) {
-      html += '<div style="width:132px;padding:10px 8px;border-radius:12px;text-align:center;opacity:.55;' +
-        'background:rgba(0,0,0,.2);border:1.5px dashed rgba(217,164,65,.4)">' +
-        '<div style="height:100px;display:flex;align-items:center;justify-content:center;font-size:34px">？</div>' +
-        '<div style="font-weight:900">等朋友入房</div><div>開房後俾碼朋友</div></div>';
-    }
-    // fx3-109：玩家卡 HTML 有變先寫 DOM（舊版每次 renderLobby 成排重寫＋重畫 canvas）
-    var playersChanged = html !== lastPlayersHtml;
-    if (playersChanged) { lastPlayersHtml = html; box.innerHTML = html; }
-    var chatBox = ui.els.mxLobbyChat;
-    if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
-    // 企位圖：用現有 drawCharacter 畫袍色／髮色（大廳收起時唔畫，省效能）
-    if (playersChanged && typeof drawCharacter === "function") {
-      Array.prototype.forEach.call(box.querySelectorAll(".mxLobbyFig"), function (cv) {
-        var c = cv.getContext("2d");
-        c.clearRect(0, 0, cv.width, cv.height);
-        try {
-          drawCharacter(c, 48, 94, "down", 0, false, false,
-            { robe: cv.getAttribute("data-robe"), sash: "#e8e0c8", skin: "#f6cf9f", hair: cv.getAttribute("data-hair") });
-        } catch (e) {}
-      });
-    }
+    ui.btn.classList.toggle("mxInviteFlash", inviteN > 0);
+    ui.btn.title = inviteN ? "有組隊邀請，撳開處理"
+      : ws ? "隊伍人數，撳開組隊" : wws ? "江湖 同區/在線，撳開組隊" : "連線";
+    ui.btn.setAttribute("aria-label", inviteN ? "有 " + inviteN + " 個組隊邀請，撳開處理"
+      : reconnecting ? "重連中"
+      : ws ? "隊伍 " + (peerArr.length + 1) + " 人，撳開組隊"
+      : wws ? "江湖同區 " + sameCount + " 人、在線 " + wCount + " 人，撳開組隊"
+      : "連線");
+    ui.btn.style.borderColor = inviteN ? "rgba(245,197,66,.95)"
+      : reconnecting ? "rgba(245,197,66,.95)" : (ws || wws) ? "rgba(74,222,128,.9)" : "rgba(122,100,64,.8)";
+    anchorOnlineBtn(oldRect);
   }
 
   if (document.readyState === "loading") {
