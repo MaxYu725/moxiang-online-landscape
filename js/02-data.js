@@ -1,3 +1,4 @@
+/* © 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。 Build fingerprint: MXF-FX3-180-20261220-POLISH */
 
 function m7FieldMap(cfg) {
   var npcs = [
@@ -1442,6 +1443,7 @@ function sfx(name) {
   else if (name === "stoneBreak") { beep(1500, 0.08, "square", 0.04, 500); beep(1100, 0.1, "square", 0.035, 350, 0.06); beep(700, 0.16, "triangle", 0.04, 200, 0.12); }
   else if (name === "wash") { beep(660, 0.25, "sine", 0.045, 990); beep(990, 0.3, "sine", 0.04, 1320, 0.12); }
   else if (name === "hammer") { beep(300, 0.09, "square", 0.045, 180); beep(180, 0.12, "triangle", 0.04, 120, 0.05); }
+  else if (name === "skill") { beep(420, 0.16, "triangle", 0.05, 980); beep(840, 0.12, "sine", 0.035, 1400, 0.05); } // fx3-180 修出招靜音：程式上升揮擊聲
   else if (name === "gong") { beep(196, 0.8, "triangle", 0.075, 185); beep(392, 0.55, "sine", 0.035, 370, 0.03); }
 }
 document.addEventListener("pointerdown", ensureAudio);
@@ -1643,6 +1645,144 @@ els.title.addEventListener("pointerdown", function (e) {
 });
 
 // ---------- title / creation / delete ----------
+
+// ===== fx3-180/beta13 客棧預載所在區＋風景圖載入畫面 =====
+var mxZonePreJobs = {}; // zone|wt -> {zone,total,done,failed,promise}
+function mxZoneAssetList(z, wt) {
+  var seen = {}, list = [];
+  function add(u) { if (u && !seen[u]) { seen[u] = 1; list.push(u); } }
+  z = (typeof MAP_DEFS !== "undefined" && MAP_DEFS[z]) ? z : "city";
+  var mapZones = ["city","wild","yumen","mingsha","taer","huaqing","zhengzhou","huanghe",
+    "qinling","longmen","mogao","shaolin","kaifeng","taishan","baima","nandaihe"];
+  if (mapZones.indexOf(z) >= 0) {
+    if (z !== "zhengzhou") add("assets/map/map-" + z + "-ground.webp?v=2026.12.17-a2"); // 鄭州冇地面紋理圖
+    add("assets/map/map-" + z + "-transition.webp?v=2026.12.17-a3");
+  }
+  try {
+    var props = (typeof MX83_ZONE_PROPS !== "undefined" && MX83_ZONE_PROPS[z]) || [];
+    props.forEach(function (pr) { add("assets/map/map-" + z + "-prop-" + pr[0] + ".webp?v=2026.12.17-a2"); });
+  } catch (e) {}
+  try {
+    var def = MAP_DEFS[z], types = {};
+    [def && def.spawns, def && def.nightSpawns].forEach(function (sp) {
+      (sp || []).forEach(function (s) { if (s && s[0]) types[s[0]] = 1; });
+    });
+    if (z === "wild") ["small","big"].forEach(function (t) { types[t] = 1; });
+    Object.keys(types).forEach(function (t) {
+      if (t === "hero" || t === "jianghu") return;
+      ["front","back","left","right"].forEach(function (d) {
+        ["idle","walk1","walk2"].forEach(function (f) {
+          add("assets/mob/mob-" + t + "-" + d + "-" + f + ".webp?v=2026.12.17-a2");
+        });
+      });
+    });
+  } catch (e) {}
+  try {
+    var walk = (typeof HERO_WALK !== "undefined" && HERO_WALK[wt]) || {};
+    Object.keys(walk).forEach(function (k) { add(walk[k]); });
+    if (typeof HERO_VARIANTS !== "undefined") add(HERO_VARIANTS[wt]);
+  } catch (e) {}
+  return list;
+}
+function mxPreloadZone(z, wt) {
+  z = (typeof MAP_DEFS !== "undefined" && MAP_DEFS[z]) ? z : "city";
+  var key = z + "|" + (wt || "");
+  if (mxZonePreJobs[key]) return mxZonePreJobs[key];
+  var list = mxZoneAssetList(z, wt);
+  var job = { zone: z, total: list.length, done: 0, failed: 0, finished: false, promise: null };
+  mxZonePreJobs[key] = job;
+  job.promise = new Promise(function (resolve) {
+    if (!list.length) { job.finished = true; resolve(job); return; }
+    var idx = 0, active = 0;
+    function step() {
+      while (active < 6 && idx < list.length) {
+        (function () {
+        var url = list[idx++]; active++;
+        var img = new Image();
+        var settled = false;
+        var fin = function (ok) {
+          if (settled) return; settled = true; active--;
+          job.done++; if (!ok) job.failed++;
+          if (job.done >= job.total) { job.finished = true; resolve(job); }
+          else step();
+        };
+        img.onload = function () {
+          // 入返遊戲精靈快取，入區即用唔使再載
+          try {
+            if (typeof MX74_SPRITES !== "undefined" && url.indexOf("assets/map/") === 0 || url.indexOf("assets/mob/") === 0)
+              MX74_SPRITES[url.replace(/\?v=.*$/, "")] = img;
+          } catch (e) {}
+          fin(true);
+        };
+        img.onerror = function () { fin(false); }; // 失敗照入，程式後備
+        img.src = url;
+        })();
+      }
+    }
+    step();
+  });
+  return job;
+}
+function mxPreloadSlot(i) {
+  var sm = slotSummary(i);
+  if (!sm) return null;
+  return mxPreloadZone(sm.zone, sm.wt);
+}
+function mxZoneLoadEl() {
+  var el = document.getElementById("mxZoneLoad");
+  if (el) return el;
+  el = document.createElement("div");
+  el.id = "mxZoneLoad"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+  el.style.cssText = "position:fixed;inset:0;z-index:80;display:none;background:#14100a;color:#f3e5c3;" +
+    "font-family:inherit;overflow:hidden;transition:opacity .45s ease";
+  el.innerHTML =
+    '<img alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" />' +
+    '<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,5,.18),rgba(10,8,5,.05) 45%,rgba(10,8,5,.62))"></div>' +
+    '<div class="mxZoneLoadName" style="position:absolute;left:0;right:0;bottom:calc(var(--u)*64px);text-align:center;' +
+    'font-size:calc(var(--u)*30px);font-weight:900;letter-spacing:calc(var(--u)*6px);text-shadow:0 calc(var(--u)*2px) calc(var(--u)*10px rgba(0,0,0,.8)"></div>' +
+    '<div style="position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--u)*34px);width:min(62%,calc(var(--u)*430px));text-align:center">' +
+    '<div class="mxZoneLoadText" style="font-size:calc(var(--u)*12px);margin-bottom:calc(var(--u)*6px);text-shadow:0 1px 6px rgba(0,0,0,.9)"></div>' +
+    '<div style="height:calc(var(--u)*7px);border-radius:calc(var(--u)*4px);background:rgba(243,229,195,.28);overflow:hidden">' +
+    '<i class="mxZoneLoadFill" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#b03a2e,#d9a441);transition:width .25s ease"></i></div></div>';
+  document.body.appendChild(el);
+  return el;
+}
+// 風景圖全屏＋區名＋進度；最少顯示約1.1秒，載完淡入；逾時/失敗照入唔卡死
+function mxEnterWithZoneLoad(z, wt, enterFn) {
+  z = (typeof MAP_DEFS !== "undefined" && MAP_DEFS[z]) ? z : "city";
+  var job = mxPreloadZone(z, wt);
+  var el = mxZoneLoadEl();
+  var zoneName = MAP_DEFS[z] ? MAP_DEFS[z].name : z;
+  var img = el.querySelector("img");
+  img.src = "assets/map/map-" + z + "-transition.webp?v=2026.12.17-a3";
+  el.querySelector(".mxZoneLoadName").textContent = zoneName;
+  var text = el.querySelector(".mxZoneLoadText"), fill = el.querySelector(".mxZoneLoadFill");
+  el.style.display = "block"; el.style.opacity = "1";
+  var started = Date.now(), entered = false;
+  var tick = setInterval(paint, 120);
+  function paint() {
+    var pct = job.total ? Math.round(job.done / job.total * 100) : 100;
+    fill.style.width = pct + "%";
+    text.textContent = zoneName + "素材載入中 " + pct + "%（" + job.done + " / " + job.total + "）";
+  }
+  paint();
+  function go() {
+    if (entered) return; entered = true;
+    clearInterval(tick);
+    fill.style.width = "100%";
+    text.textContent = zoneName + "素材載入中 100%";
+    enterFn();
+    requestAnimationFrame(function () {
+      el.style.opacity = "0";
+      setTimeout(function () { el.style.display = "none"; el.style.opacity = "1"; }, 480);
+    });
+  }
+  var minWait = new Promise(function (r) { setTimeout(r, 1100); });
+  var timeout = new Promise(function (r) { setTimeout(r, 12000); });
+  Promise.race([Promise.all([job.promise, minWait]), timeout]).then(go, go);
+  return job;
+}
+
 // ===== fx3-177/beta10 客棧三角色槽＋選單 =====
 var NOTES_SEEN_KEY = (String(window.BUILD_VERSION || "").indexOf("beta") >= 0 ? "beta-" : "") + "mo-xiang-notes-seen";
 function slotBakKeys(i) {
@@ -1813,6 +1953,7 @@ function openInn() {
   innOpen = true;
   renderInn();
   layout();
+  try { mxPreloadSlot(activeSlot); } catch (e) {} // fx3-180 入客棧即預載當前槽所在區
 }
 function closeInn() {
   innOpen = false;
@@ -1853,10 +1994,13 @@ function switchToSlot(i, opts) {
 function enterSlot(i) {
   var sm = slotSummary(i);
   if (!sm) { openCreate(i); return; }
-  switchToSlot(i);
-  if (!char) { openCreate(i); return; }
-  innOpen = false;
-  enterGameFromTitle();
+  // fx3-180 先出所在區風景圖載入畫面，預載完（最少約1.1秒）淡入遊戲
+  mxEnterWithZoneLoad(sm.zone, sm.wt, function () {
+    switchToSlot(i);
+    if (!char) { openCreate(i); return; }
+    innOpen = false;
+    enterGameFromTitle();
+  });
 }
 function openDeleteSlot(i) {
   var sm = slotSummary(i);
@@ -1904,6 +2048,25 @@ function returnToInnFromGame() {
   innOpen = true;
   renderTitle();
   renderInn();
+  layout();
+  showTitleIdle();
+}
+// fx3-180/beta13 設定頁返回選單：存檔、斷世界層/隊伍、返主選單（輪播續播）
+function returnToMenuFromGame() {
+  if (typeof mxTest !== "undefined" && mxTest.active) {
+    showToast("測試空間入面唔可以返回選單，先離開測試空間", 3200);
+    return;
+  }
+  if (char) persist();
+  if (window.__mxOnlineLeave) { try { window.__mxOnlineLeave(); } catch (e) {} }
+  if (typeof setPanel === "function") setPanel(false);
+  if (typeof closeDialogue === "function") closeDialogue();
+  screen = "title";
+  titlePhase = "menu";
+  setTitleGate(false);
+  innSelSlot = 0;
+  innOpen = false;
+  renderTitle();
   layout();
   showTitleIdle();
 }
@@ -2699,6 +2862,7 @@ function openCreate(slot) {
     return;
   }
   pendingCreateSlot = target;
+  try { mxPreloadZone("city", selWeapon); } catch (e) {}
   createOpen = true; createWarned = false;
   $("createWarn").classList.add("hidden");
   $("charName").value = "";
@@ -2739,7 +2903,8 @@ $("createConfirm").addEventListener("click", function () {
   innOpen = false;
   persist(true);
   renderTitle();
-  startGame(true);
+  // fx3-180 創角入蘭州城同樣先預載＋蘭州風景圖載入畫面
+  mxEnterWithZoneLoad("city", selWeapon, function () { startGame(true); });
 });
 $("continueBtn").addEventListener("click", function () {
   ensureAudio(); sfx("click");
@@ -2765,6 +2930,8 @@ $("innOverlay").addEventListener("click", function (e) {
   if (card) {
     ensureAudio(); sfx("click");
     innSelSlot = Number(card.getAttribute("data-inn-slot") || card.getAttribute("data-inn-empty"));
+  try { mxPreloadSlot(innSelSlot); } catch (e) {} // fx3-180 點選邊個預載邊個所在區
+    try { mxPreloadSlot(innSelSlot); } catch (e) {} // fx3-180 點選邊個預載邊個所在區
     renderInn();
   }
 });
@@ -2775,6 +2942,7 @@ $("innOverlay").addEventListener("keydown", function (e) {
   if (!card) return;
   e.preventDefault();
   innSelSlot = Number(card.getAttribute("data-inn-slot") || card.getAttribute("data-inn-empty"));
+  try { mxPreloadSlot(innSelSlot); } catch (e) {} // fx3-180 點選邊個預載邊個所在區
   renderInn();
 });
 $("deleteCancel").addEventListener("click", function () { deleteOpen = false; layout(); });
@@ -2897,6 +3065,11 @@ function bountyDef(id) {
 // ===== fx3-17 更新詳情＋離開太耐自動更新 =====
 // 更新詳情用人話寫，唔講技術嘢；新版本加條目喺最前。
 var UPDATE_NOTES = [
+  { version: "2026.12.17-fx3-180", title: "客棧預載所在區＋版權聲明＋返回選單", items: [
+    "客棧撳「繼續」先顯示角色所在區風景圖加區名同載入進度，入客棧同點選角色嗰陣已背景預載該區地圖、道具、怪物同人物素材，載完淡入遊戲，唔再入到先逐樣出。創角入蘭州城同樣顯示蘭州風景圖。",
+    "正式版加入版權聲明：選單同設定頁細字、程式檔同 NOTICE 檔都有，寫明擁有人及獲授權協作者可以修改同發布。",
+    "設定頁新增「返回選單」：存檔後返主選單，組隊中會先提示確認離隊。"
+  ] },
   { version: "2026.12.17-fx3-179", title: "選單文字＋客棧點選先出掣", items: [
     "開場畫面「進入遊戲」掣改左下方，文字改「開啟遊戲」；主選單「繼續遊戲」改「進入江湖」，選單唔再顯示「新建角色」，創角去客棧空房。",
     "客棧改點選先出掣：入客棧唔直接顯示刪除掣，點選角色先高亮（腳下金圈、人物光暈），再顯示「繼續／刪除」，撳「繼續」先入遊戲；空房點選高亮後顯示「新建角色」。",
@@ -3871,7 +4044,31 @@ function mxArtOnError(img) {
 }
 var MX_FORM_ICON = { snake: "snake", four: "sixiang", bagua: "bagua", yan: "yanxing",
   tiangang: "tiangang", dizai: "dizai", fenghou: "fenghou", huolin: "huolin" };
+
+// fx3-180 材料／藥品圖示（24張收貨；未有圖嘅進階玉／令牌單字後備）
+var MX_MAT_ART = { enh1: 1, enh2: 1, enh3: 1, st_atk: 1, st_crit: 1, st_str: 1, st_agi: 1, st_elem: 1, st_def: 1, st_hp: 1, st_sh: 1, st_mp: 1, st_vit: 1, st_mind: 1, luck_jade: 1, iron_scrap: 1, silk_thread: 1, jade_shard: 1, river_fish: 1, herb: 1, pearl: 1, wash_name: 1, hp: 1, mp: 1 };
+function mxMatIconImg(id, size, cls) {
+  return mxIconImg("mat", id, size || "small", cls || "mxMatArt",
+    MAT_DEFS[id] ? MAT_DEFS[id].icon : "");
+}
+function mxPotionIconImg(isMp, size, cls) {
+  return mxIconImg("potion", isMp ? "mp" : "hp", size || "small",
+    cls || "mxMatArt", isMp ? "氣" : "藥");
+}
+
+// fx3-180 材料／藥品圖示（24張收貨；未有圖嘅進階玉／令牌單字後備）
+var MX_MAT_ART = { enh1: 1, enh2: 1, enh3: 1, st_atk: 1, st_crit: 1, st_str: 1, st_agi: 1, st_elem: 1, st_def: 1, st_hp: 1, st_sh: 1, st_mp: 1, st_vit: 1, st_mind: 1, luck_jade: 1, iron_scrap: 1, silk_thread: 1, jade_shard: 1, river_fish: 1, herb: 1, pearl: 1, wash_name: 1, hp: 1, mp: 1 };
+function mxMatIconImg(id, size, cls) {
+  return mxIconImg("mat", id, size || "small", cls || "mxMatArt",
+    MAT_DEFS[id] ? MAT_DEFS[id].icon : "");
+}
+function mxPotionIconImg(isMp, size, cls) {
+  return mxIconImg("potion", isMp ? "mp" : "hp", size || "small",
+    cls || "mxMatArt", isMp ? "氣" : "藥");
+}
 function mxIconSrc(kind, id, size) {
+  if ((kind === "mat" || kind === "potion") && !MX_MAT_ART[id]) return "";
+  if ((kind === "mat" || kind === "potion") && !MX_MAT_ART[id]) return "";
   var stem = kind === "formation" ? MX_FORM_ICON[id] : id;
   if (!stem) return "";
   return "assets/icons/" + kind + "-" + stem + "-" + (size || "small") +
@@ -3909,7 +4106,7 @@ function renderSkills() {
         isCraft ? "打開打造（組合／強化／分解）" : "用洗玉加氣運，而家有 " + matCount("luck_jade") + " 粒");
     } else if (item === "potion" || item === "mpPotion") {
       var isHp = item === "potion";
-      main.textContent = isHp ? "藥" : "氣";
+      iconId = isHp ? "__php" : "__pmp"; iconFallback = isHp ? "藥" : "氣";
       sub.textContent = isHp ? "金瘡藥" : "回氣丹";
       countBadge = "×" + (isHp ? (char ? char.potions : 0) : (char ? char.potionsMp : 0));
       locked = zone === "arena";
@@ -3941,7 +4138,9 @@ sub.textContent = skillDisplayName(item) + " " + st.layer + "層";
     // fx3-130：掣面換招式細圖（只喺招式變嗰陣換 img，唔好每幀重載）
     if (main.getAttribute("data-ico") !== iconId) {
       main.setAttribute("data-ico", iconId);
-      if (iconId) main.innerHTML = mxIconImg("skill", iconId, "small", "mxBtnArt", iconFallback);
+      if (iconId === "__php" || iconId === "__pmp") main.innerHTML = mxPotionIconImg(iconId === "__pmp", "small", "mxBtnArt");
+      else if (iconId === "__php" || iconId === "__pmp") main.innerHTML = mxPotionIconImg(iconId === "__pmp", "small", "mxBtnArt");
+      else if (iconId) main.innerHTML = mxIconImg("skill", iconId, "small", "mxBtnArt", iconFallback);
     }
     btn.classList.toggle("locked", locked);
     btn.classList.toggle("mxArtBtn", !!iconId);
@@ -4385,6 +4584,27 @@ if ($("returnInnBtn")) $("returnInnBtn").addEventListener("click", function () {
   ensureAudio(); sfx("click");
   returnToInnFromGame();
 });
+var returnMenuArmTimer = 0;
+if ($("returnMenuBtn")) $("returnMenuBtn").addEventListener("click", function () {
+  ensureAudio();
+  var btn = $("returnMenuBtn");
+  var team = null;
+  try { team = window.__mxTeamState ? window.__mxTeamState() : null; } catch (e) {}
+  if (team && team.inTeam && !btn.classList.contains("armed")) {
+    btn.classList.add("armed");
+    btn.textContent = "組隊中：再撳一次確認離隊返回選單";
+    sfx("click");
+    clearTimeout(returnMenuArmTimer);
+    returnMenuArmTimer = setTimeout(function () {
+      btn.classList.remove("armed"); btn.textContent = "返回選單";
+    }, 4000);
+    return;
+  }
+  clearTimeout(returnMenuArmTimer);
+  btn.classList.remove("armed"); btn.textContent = "返回選單";
+  sfx("click");
+  returnToMenuFromGame();
+});
 $("homeBtn").addEventListener("click", function () {
   if (!char || dead || zone === "arena") { updateHomeBtn(); return; }
   var btn = $("homeBtn");
@@ -4670,10 +4890,10 @@ html += '<div class="pSec" style="color:var(--dim);font-size:calc(var(--u)*10.5p
     }
     if (bagFilter === "all") {
       html += '<div class="pSec"><div class="pTitle">藥品／秘籍</div></div>';
-    html += itemRow("藥", "#b03a2e", "金瘡藥 × " + char.potions,
+    html += itemRow(mxPotionIconImg(false, "small", "mxRowArt"), "#b03a2e", "金瘡藥 × " + char.potions,
       "回復生命上限 18%（至少 " + POTION_HEAL + "；技能格三／Q；演武場禁用）",
       '<button class="useBtn" type="button" data-use="potion"' + (char.potions > 0 && zone !== "arena" ? "" : " disabled") + ">服用</button>");
-    html += itemRow("氣", "#31556e", "回氣丹 × " + char.potionsMp,
+    html += itemRow(mxPotionIconImg(true, "small", "mxRowArt"), "#31556e", "回氣丹 × " + char.potionsMp,
       "回復內力上限 25%（至少 " + MP_POTION_RESTORE + "；技能格四／E；演武場禁用）",
       '<button class="useBtn" type="button" data-use="mpPotion"' + (char.potionsMp > 0 && zone !== "arena" ? "" : " disabled") + ">服用</button>");
     SKILL_DEFS.forEach(function (def) {
@@ -4696,7 +4916,7 @@ html += '<div class="pSec" style="color:var(--dim);font-size:calc(var(--u)*10.5p
           (id === "luck_jade"
             ? '<button class="miniBtn primary" type="button" data-wash="1">洗玉</button>' : "") +
           '<button class="miniBtn" type="button" data-sellmat="' + id + '">賣 ' + mdef.sell + "</button></div>";
-        html += itemRow(mdef.icon, mdef.color, mdef.name + " × " + matCount(id), mdef.desc, btns);
+        html += itemRow(mxMatIconImg(id, "small", "mxRowArt"), mdef.color, mdef.name + " × " + matCount(id), mdef.desc, btns);
       });
     }
   } else if (panelTab === "skills") {

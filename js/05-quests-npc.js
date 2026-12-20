@@ -1,3 +1,4 @@
+/* © 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。 Build fingerprint: MXF-FX3-180-20261220-POLISH */
 
 // ---- 任務：主線／其他／懸賞（按等級段摺疊）／演武／每日 ----
 mxQuestHtml = function () {
@@ -927,7 +928,7 @@ mxBagDetail = function (it) {
   } else if (it.kind === "mat") {
     var m = MAT_DEFS[it.id], n = matCount(it.id);
     html += '<div class="mxBagDetailHead"><span class="mxDetailIco" style="background:' + m.color + '">' +
-      mxIcon(mxMatIconName(it.id)) + '</span><div style="min-width:0">' +
+      mxMatIconImg(it.id) + '</span><div style="min-width:0">' +
       '<div class="mxBagDetailName">' + m.name + " ×" + n + "</div>" +
       '<div class="mxBagDetailMeta">' + m.desc + "</div></div></div>" +
       mxKvRows([

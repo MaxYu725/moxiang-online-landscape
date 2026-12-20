@@ -1,3 +1,4 @@
+/* © 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。 Build fingerprint: MXF-FX3-180-20261220-POLISH */
 
 var TRUE_SKILL_OF = { blade: "kuanglong", sword: "tianwai", spear: "huima",
 fist: "xianglong", bow: "yishe", dart: "kongque"};
@@ -1765,12 +1766,12 @@ function mxBagCell(it, selKey) {
   if (it.kind === "mat") {
     var m = MAT_DEFS[it.id];
     inner = '<span class="mxQty">×' + matCount(it.id) + '</span><span class="mxCellIco" style="background:' + m.color + '">' +
-      mxIcon(mxMatIconName(it.id)) + '</span><span class="mxCellTx"><span class="mxCellName">' + m.name + '</span>' +
+      mxMatIconImg(it.id) + '</span><span class="mxCellTx"><span class="mxCellName">' + m.name + '</span>' +
       '<span class="mxCellMeta">' + (m.kind === "enh" ? "強化石" : m.kind === "combine" ? "組合石" : m.kind === "luck" ? "氣運" : "材料") + "</span></span>";
   } else if (it.kind === "potion") {
     var isMp = it.id === "mpPotion";
     inner = '<span class="mxQty">×' + (isMp ? char.potionsMp : char.potions) + '</span>' +
-      '<span class="mxCellIco" style="background:' + (isMp ? "#31556e" : "#b03a2e") + '">' + mxIcon(isMp ? "drop" : "potion") + "</span>" +
+      '<span class="mxCellIco" style="background:' + (isMp ? "#31556e" : "#b03a2e") + '">' + mxPotionIconImg(isMp) + "</span>" +
       '<span class="mxCellTx"><span class="mxCellName">' + (isMp ? "回氣丹" : "金瘡藥") + '</span><span class="mxCellMeta">藥品</span></span>';
   } else {
     var sdef = skillDef(it.id), st = skillState(it.id);
@@ -1815,7 +1816,7 @@ function mxBagDetail(it) {
       ]);
   } else if (it.kind === "mat") {
     var m = MAT_DEFS[it.id];
-    html += '<div class="mxDetailBig"><span class="mxDetailIco" style="background:' + m.color + '">' + mxIcon(mxMatIconName(it.id)) +
+    html += '<div class="mxDetailBig"><span class="mxDetailIco" style="background:' + m.color + '">' + mxMatIconImg(it.id, "large") +
       '</span><div><div style="font-weight:900;font-size:calc(var(--u)*13px)">' + m.name + " ×" + matCount(it.id) +
       '</div><div class="mxNote">' + m.desc + "</div></div></div>" +
       '<div style="display:flex;gap:calc(var(--u)*5px);margin-top:calc(var(--u)*8px);flex-wrap:wrap">' +
@@ -1830,7 +1831,7 @@ function mxBagDetail(it) {
   } else if (it.kind === "potion") {
     var isMp = it.id === "mpPotion";
     html += '<div class="mxDetailBig"><span class="mxDetailIco" style="background:' + (isMp ? "#31556e" : "#b03a2e") + '">' +
-      mxIcon(isMp ? "drop" : "potion") + '</span><div><div style="font-weight:900;font-size:calc(var(--u)*13px)">' +
+      mxPotionIconImg(isMp, "large") + '</span><div><div style="font-weight:900;font-size:calc(var(--u)*13px)">' +
       (isMp ? "回氣丹" : "金瘡藥") + " ×" + (isMp ? char.potionsMp : char.potions) + '</div><div class="mxNote">' +
       (isMp ? "回復內力上限 25%（至少 " + MP_POTION_RESTORE + "；技能格四／E；演武場禁用）" : "回復生命上限 18%（至少 " + POTION_HEAL + "；技能格三／Q；演武場禁用）") +
       '</div></div></div><div style="margin-top:calc(var(--u)*8px)">' +
@@ -2720,7 +2721,7 @@ renderCraft = function () {
         var reason = g ? stoneFitReason(id, g) : null;
         return '<button class="mxCraftCell craftStoneItem' + (reason ? " bad" : "") + '" type="button" data-craftstone="' + id +
           '" aria-pressed="' + String(craftStoneId === id) + '" aria-label="' + mdef.name + (reason ? "：" + reason : "") + '">' +
-          '<span class="mxCellIco" style="background:' + mdef.color + '">' + mxIcon("gem") + "</span>" +
+          '<span class="mxCellIco" style="background:' + mdef.color + '">' + mxMatIconImg(id) + "</span>" +
           '<span class="mxCellTx"><span class="mxCellName">' + mdef.name + "</span>" +
           '<span class="mxCellMeta">' + STAT_LABELS[mdef.stat] + statValText(mdef.stat, mdef.val) +
           (reason ? "·唔啱" : "") + '</span></span><span class="mxCellSide"><span class="mxQty">×' +
@@ -2763,7 +2764,7 @@ renderCraft = function () {
       matIds.map(function (id) {
         var mdef = MAT_DEFS[id];
         return '<div class="mxCraftCell mxCraftMatCell"><span class="mxCellIco" style="background:' + mdef.color + '">' +
-          mxIcon(mxMatIconName(id)) + '</span><span class="mxCellTx"><span class="mxCellName">' + mdef.name + "</span>" +
+          mxMatIconImg(id) + '</span><span class="mxCellTx"><span class="mxCellName">' + mdef.name + "</span>" +
           '<span class="mxCellMeta">' + matMeta[id] + '</span></span><span class="mxCellSide"><span class="mxQty">×' +
           matCount(id) + "</span></span></div>";
       }).join("") + "</div></div>";
@@ -2792,7 +2793,7 @@ renderCraft = function () {
         return '<button class="socket mxSock' + i + (sid ? " filled" : "") + '" type="button" data-craftsocket="' + i +
           '" aria-pressed="' + String(craftSocket === i) + '" aria-label="鑲槽 ' + (i + 1) + (mdef ? "：" + mdef.name : "：空，基礎成功率 " + COMBINE_RATES[i] + "%") + '"' +
           (mdef ? ' style="background:' + mdef.color + '"' : "") + ">" +
-          (mdef ? '<span class="mxSockIco">' + mxIcon("gem") + "</span><small>" + mdef.name + "</small>"
+          (mdef ? '<span class="mxSockIco">' + mxMatIconImg(sid) + "</span><small>" + mdef.name + "</small>"
             : '<span class="mxSockLab">槽 ' + (i + 1) + '</span><small>空 · ' + COMBINE_RATES[i] + '%</small>') + "</button>";
       }).join("") + "</div>";
     center += '<div id="craftGearName" style="color:' + q.color + '">' + escapeHtml(gearDisplayName(g)) +
@@ -2956,7 +2957,7 @@ renderCraft = function () {
         Object.keys(y).map(function (id) {
           var mdef = MAT_DEFS[id];
           return '<span class="mxYield"><span class="mxYieldIco" style="background:' + mdef.color + '">' +
-            mxIcon(mxMatIconName(id)) + "</span>" + mdef.name + " ×" + y[id] + "</span>";
+            mxMatIconImg(id) + "</span>" + mdef.name + " ×" + y[id] + "</span>";
         }).join("") +
         returned.map(function (sid) {
           var mdef = MAT_DEFS[sid];

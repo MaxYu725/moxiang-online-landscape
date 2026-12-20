@@ -1,3 +1,4 @@
+<!-- © 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。 Build fingerprint: MXF-FX3-180-20261220-POLISH -->
 <!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -62,7 +63,7 @@
 // ===== 強制更新（網頁版舊架構 cache 問題）=====
 // BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
 // 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.17-fx3-179";
+window.BUILD_VERSION = "2026.12.17-fx3-180";
 (function () {
   var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
     "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
@@ -171,18 +172,18 @@ window.BUILD_VERSION = "2026.12.17-fx3-179";
   setTimeout(__mxAutoCheckOnce, 2500);
 })();
 </script>
-<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-179"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-179"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-179"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-179"></script>
-<script defer src="js/01-core.js?v=2026.12.17-fx3-179"></script>
-<script defer src="js/02-data.js?v=2026.12.17-fx3-179"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-179"></script>
-<script defer src="js/04-combat.js?v=2026.12.17-fx3-179"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-179"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-179"></script>
-<script defer src="js/07-online.js?v=2026.12.17-fx3-179"></script>
-<script defer src="js/08-testspace.js?v=2026.12.17-fx3-179"></script>
+<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-180"></script>
+<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-180"></script>
+<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-180"></script>
+<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-180"></script>
+<script defer src="js/01-core.js?v=2026.12.17-fx3-180"></script>
+<script defer src="js/02-data.js?v=2026.12.17-fx3-180"></script>
+<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-180"></script>
+<script defer src="js/04-combat.js?v=2026.12.17-fx3-180"></script>
+<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-180"></script>
+<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-180"></script>
+<script defer src="js/07-online.js?v=2026.12.17-fx3-180"></script>
+<script defer src="js/08-testspace.js?v=2026.12.17-fx3-180"></script>
 </head>
 <body>
 
@@ -308,7 +309,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-179";
 })();
 </script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
-<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-179">
+<link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-180">
 <style id="inkTheme">
 /* batch3b-7 水墨風 generated palette layer */
 html,body{background:#171208}
@@ -2338,7 +2339,7 @@ body.mxLayEditing #chatWrap{opacity:1}
         <button id="pwaCheckTitleBtn" class="titleSmallBtn" type="button" aria-label="檢查更新">檢查更新</button>
         <button id="pwaInstallTitleBtn" class="titleSmallBtn hidden" type="button" aria-label="加到主畫面安裝">加到主畫面</button>
       </div>
-      <div class="ver"><span id="buildVer"></span></div>
+      <div class="ver"><span id="buildVer"></span><div id="titleCopyright">© 2026《墨染江湖 Online》開發者 · 版權所有</div></div>
     </div>
   </div>
 </div>
@@ -2614,6 +2615,8 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
       <div id="homeDesc">卡住走唔到嗰陣用：即刻返城中心，冇任何懲罰。演武考試中唔可以用。</div>
       <button id="returnInnBtn" type="button" aria-label="返客棧切換角色">返客棧 · 切換角色</button>
       <div id="returnInnDesc">存檔後返客棧揀另一個角色入遊戲；連線會以新角色名重新連接。</div>
+      <button id="returnMenuBtn" type="button" aria-label="返回選單">返回選單</button>
+      <div id="returnMenuDesc">存檔後返回主選單；組隊中返回會離開隊伍，會先提示確認。</div>
       <div class="row"><div><div class="lab">存檔</div>
         <div class="desc" id="saveStatus">自動存檔中</div>
         <div class="desc">唔同檔案位置／瀏覽器各有自己嘅存檔。換機／換新檔前先匯出存檔碼（會自動複製，唔得就撳「複製存檔碼」或長按個框複製），喺新機首頁撳「匯入存檔碼」貼上就搬得返進度。</div></div></div>
@@ -2650,6 +2653,7 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
         <button id="forceUpdateSettingsBtn" type="button" aria-label="強制更新，清舊快取保留存檔">清舊快取並重新載入（保留存檔）</button>
         <button id="updateNotesBtn" type="button" aria-label="查看更新詳情">更新詳情</button>
       </div>
+      <div class="row"><div><div class="lab">關於</div><div class="desc">© 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。</div></div></div>
       <div id="settingsNote">江湖內容：莫高窟、少林、開封、泰山、白馬寺、南戴河，第六章黑姬、Lv.40 化境／極魔儀式（不可逆）、真招、輕功三級、五合歸元、試煉塔、江湖 BOSS、幫會，等級上限 Lv.60。角色、境界、隊友、排名、裝備加號鑲石、材料同設定自動儲存喺呢部機嘅瀏覽器。死亡扣本級所需經驗 5%（唔跌級）；試煉塔同比武倒下唔扣經驗。</div>
       </div>
       <div id="panelFoot" class="hidden"></div>

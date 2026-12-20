@@ -1,3 +1,4 @@
+/* © 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。 Build fingerprint: MXF-FX3-180-20261220-POLISH */
 
 var mxGuideOrigCancelAuto = cancelAuto;
 cancelAuto = function (reason) {
@@ -2077,6 +2078,8 @@ function mx27SettingsInit() {
   panes.system.push(dangerBox("切換角色",
     [byId.returnInnBtn, byId.returnInnDesc])); // fx3-177 返客棧
   panes.system.push(dangerBox("強制更新", [forceQuality]));
+  put("system", byLab["關於"]); // fx3-180 版權聲明入系統頁
+  panes.system.push(dangerBox("返回選單", [byId.returnMenuBtn, byId.returnMenuDesc]));
   put("system", byId.settingsNote);
   others.forEach(function (node) { panes.system.push(node); });
   Object.keys(byId).forEach(function (id) {

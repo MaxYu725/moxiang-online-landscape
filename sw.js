@@ -1,4 +1,5 @@
-const VERSION='2026.12.17-fx3-179';const CACHE="moxiang-"+VERSION;const ASSETS="moxiang-assets-a2";
+/* © 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。 Build fingerprint: MXF-FX3-180-20261220-POLISH */
+const VERSION='2026.12.17-fx3-180';const CACHE="moxiang-"+VERSION;const ASSETS="moxiang-assets-a2";
 const CORE=["./","./index.html","./manifest.webmanifest","./css/ui.css?v="+VERSION,"./assets/title-poster-moran.webp?v="+VERSION]; // fx3-25 只預載入門必需，影片/表情圖用先下載，唔好同主程式爭頻寬
 self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).catch(()=>{}))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!==ASSETS&&k.indexOf("moxiang-title-media")!==0).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

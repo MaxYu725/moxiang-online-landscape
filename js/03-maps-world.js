@@ -1,3 +1,4 @@
+/* © 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。 Build fingerprint: MXF-FX3-180-20261220-POLISH */
 
 function gainSkillLayerExp(kind) {
   if (!char) return;
@@ -3381,7 +3382,7 @@ function renderCraft() {
       var reason = g ? stoneFitReason(id, g) : null;
       left += '<button class="craftItem craftStoneItem" type="button" data-craftstone="' + id +
         '" aria-pressed="' + String(craftStoneId === id) + '">' +
-        '<span class="ci" style="background:' + mdef.color + '">' + mdef.icon + "</span>" +
+        '<span class="ci" style="background:' + mdef.color + '">'  + mxMatIconImg(id) + "</span>" +
         '<span class="cm"><span class="cn">' + mdef.name + " · " + STAT_LABELS[mdef.stat] +
         statValText(mdef.stat, mdef.val) + '</span><span class="cd" style="display:block">' +
         (reason ? reason : "啱鑲呢件裝備") + '</span></span><span class="cc">×' + matCount(id) + "</span></button>";
@@ -3390,7 +3391,7 @@ function renderCraft() {
     left += '<div class="craftSecT">強化石</div>';
     ["enh1", "enh2", "enh3", "jade_shard", "luck_jade"].forEach(function (id) {
       var mdef = MAT_DEFS[id];
-      left += '<div class="craftItem"><span class="ci" style="background:' + mdef.color + '">' + mdef.icon +
+      left += '<div class="craftItem"><span class="ci" style="background:' + mdef.color + '">'  + mxMatIconImg(id) +
         '</span><span class="cm"><span class="cn">' + mdef.name + '</span><span class="cd" style="display:block">' +
         mdef.desc + '</span></span><span class="cc">×' + matCount(id) + "</span></div>";
     });
@@ -3398,7 +3399,7 @@ function renderCraft() {
     left += '<div class="craftSecT">分解材料</div>';
     ["iron_scrap", "silk_thread", "jade_shard"].forEach(function (id) {
       var mdef = MAT_DEFS[id];
-      left += '<div class="craftItem"><span class="ci" style="background:' + mdef.color + '">' + mdef.icon +
+      left += '<div class="craftItem"><span class="ci" style="background:' + mdef.color + '">'  + mxMatIconImg(id) +
         '</span><span class="cm"><span class="cn">' + mdef.name + '</span><span class="cd" style="display:block">' +
         mdef.desc + '</span></span><span class="cc">×' + matCount(id) + "</span></div>";
     });
@@ -3428,7 +3429,7 @@ function renderCraft() {
         '" aria-pressed="' + String(craftSocket === i) + '" aria-label="鑲槽 ' + (i + 1) +
         (mdef ? "：" + mdef.name : "：空") + '"' +
         (mdef ? ' style="background:' + mdef.color + '"' : "") + ">" +
-        (mdef ? mdef.icon : "空") + "<small>" +
+        (mdef ? mxMatIconImg(sid) : "空") + "<small>" +
         (mdef ? mdef.name : "槽" + (i + 1) + " · " + COMBINE_RATES[i] + "%") + "</small></button>";
     });
     center += "</div>";

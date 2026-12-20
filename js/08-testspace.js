@@ -1,3 +1,4 @@
+/* © 2026《墨染江湖 Online》開發者。本遊戲程式、美術、文字及音樂版權所有，未經授權不得複製、轉載、修改、再發布或作商業用途。項目擁有人及獲其授權的協作者可以修改及發布本遊戲。 Build fingerprint: MXF-FX3-180-20261220-POLISH */
 "use strict";
 // fx3-175 大套用輪收尾（Phase E 版號 bump）：Phase A–D 套用
 // 正式發布版。分層 paperdoll 仍只測試空間（暫緩），其餘
@@ -9408,3 +9409,98 @@ window.__mxTest = {
     });
   }
 };
+
+
+// ---- fx3-180 音效第一批（只入測試空間，正式玩法照舊程式聲）----
+var MX_SFX_FILES = ["swing-blade","swing-sword","swing-spear","swing-fist",
+  "swing-bow","swing-dart","hit","hit-crit","hurt","block","die-monster",
+  "die-player","levelup","quest-done","pickup","coin","click","panel-open",
+  "panel-close","error","invite","chat-pop"];
+var MX_SFX_LABELS = { "swing-blade":"揮擊·刀","swing-sword":"揮擊·劍",
+  "swing-spear":"揮擊·槍","swing-fist":"揮擊·拳","swing-bow":"揮擊·弓",
+  "swing-dart":"揮擊·暗器","hit":"命中","hit-crit":"會心命中","hurt":"受傷",
+  "block":"格擋","die-monster":"怪物死亡","die-player":"玩家倒下",
+  "levelup":"升級","quest-done":"任務完成","pickup":"拾取","coin":"銀兩",
+  "click":"點擊","panel-open":"開面板","panel-close":"關面板","error":"錯誤",
+  "invite":"組隊邀請","chat-pop":"聊天提示" };
+var mxSfxState = {}; // file -> idle/loading/loaded/error
+var mxSfxAudio = {};
+function mxSfxSrc(f) {
+  return "assets/sfx/sfx-" + f + ".ogg?v=" + (window.BUILD_VERSION || "");
+}
+function mxSfxLoad(f) {
+  if (mxSfxState[f] === "loaded") return Promise.resolve("loaded");
+  mxSfxState[f] = "loading";
+  return new Promise(function (resolve) {
+    var a = new Audio();
+    a.preload = "auto";
+    var done = false;
+    function fin(ok) {
+      if (done) return; done = true;
+      mxSfxState[f] = ok ? "loaded" : "error";
+      if (ok) mxSfxAudio[f] = a;
+      resolve(ok ? "loaded" : "error");
+    }
+    a.addEventListener("canplaythrough", function () { fin(true); });
+    a.addEventListener("error", function () { fin(false); });
+    setTimeout(function () { fin(a.readyState >= 2); }, 8000);
+    a.src = mxSfxSrc(f);
+  });
+}
+function mxSfxPlay(f) {
+  if (!settings.sound) return false;
+  var base = mxSfxAudio[f];
+  var a = base ? base.cloneNode() : new Audio(mxSfxSrc(f));
+  a.volume = (typeof settings.sfxVolume === "number")
+    ? Math.max(0, Math.min(1, settings.sfxVolume)) : 0.9;
+  var pr = a.play();
+  if (pr && pr.catch) pr.catch(function () {});
+  return true;
+}
+function mxSfxWeaponFile() {
+  var wt = "blade";
+  try { wt = currentWeaponType(char) || wt; } catch (e) {}
+  return "swing-" + wt;
+}
+// 程式聲名 -> 素材檔（測試空間開素材聲先用；冇對應照行程式聲）
+function mxSfxFileFor(name) {
+  if (name === "swing" || name === "skill") return mxSfxWeaponFile();
+  var map = { hit:"hit", hurt:"hurt", coin:"coin", level:"levelup",
+    quest:"quest-done", click:"click", die:"die-player" };
+  return map[name] || "";
+}
+var mxProgSfx = sfx;
+sfx = function (name) {
+  if (typeof mxTest !== "undefined" && mxTest.active &&
+      mxTestParam("sfx", "useMat")) {
+    var f = mxSfxFileFor(name);
+    if (f && mxSfxPlay(f)) return;
+  }
+  mxProgSfx(name);
+};
+mxTestPreloadSource(function () {
+  return MX_SFX_FILES.map(function (f) {
+    return {
+      key: "sfx-" + f, cat: "音效", catOrder: 90,
+      name: MX_SFX_LABELS[f] || f, seq: mxTestPreloadSeq++,
+      isLoaded: function () { return mxSfxState[f] === "loaded"; },
+      isLoading: function () { return mxSfxState[f] === "loading"; },
+      load: function () { return mxSfxLoad(f); },
+      abort: function () {}
+    };
+  });
+});
+mxTestRegister({
+  id: "sfx", cat: "sfx", catLabel: "音效",
+  title: "音效第一批（22 個）",
+  desc: "逐個試聽；開「素材聲」後測試空間入面普攻揮擊、命中、受傷、出招等實際觸發都播素材聲，關就播返舊程式聲對照。音量跟設定音效開關。離開測試空間正式玩法照舊程式聲。",
+  controls: [
+    { key: "useMat", type: "toggle", label: "素材聲（關＝舊程式聲）", def: true,
+      desc: "只影響測試空間入面嘅實際觸發；試聽掣永遠播素材聲。" }
+  ].concat(MX_SFX_FILES.map(function (f) {
+    return { key: "try_" + f, type: "action",
+      label: "試聽 " + (MX_SFX_LABELS[f] || f),
+      desc: "sfx-" + f + ".ogg",
+      onChange: function () { mxSfxLoad(f).then(function () { mxSfxPlay(f); }); } };
+  }))
+});
