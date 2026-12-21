@@ -59,131 +59,8 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&family=Ma+Shan+Zheng&family=LXGW+WenKai+TC:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&family=Ma+Shan+Zheng&family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet" /></noscript>
 <title>墨染江湖 Online 橫屏瀏覽器版</title>
-<script>
-// ===== 強制更新（網頁版舊架構 cache 問題）=====
-// BUILD_VERSION 顯示喺標題／設定；開機偵測舊架構標記／版本不符就清舊資料
-// 再載入一次（sessionStorage 旗標防無限 reload）。存檔同備份槽嚴禁刪除。
-window.BUILD_VERSION = "2026.12.17-fx3-180";
-(function () {
-  var KEEP = ["mo-xiang-browser-m2-v1", "mo-xiang-browser-m2-v1-bak",
-    "mo-xiang-browser-m2-v1-bak2", "mo-xiang-browser-m2-v1-bak3",
-    "mo-xiang-browser-m1", "mo-xiang-build-version"];
-  var OLD_RE = /(mo-?xiang|mx1[67]|workbox|vite|webpack|chunk|precache|build[-_]?version|app[-_]?version|cache)/i;
-  function isKeep(k) {
-    return KEEP.indexOf(k) >= 0 || k.indexOf("mo-xiang-browser-m2-v1") === 0;
-  }
-  function oldKeys(store) {
-    var out = [];
-    try {
-      for (var i = 0; i < store.length; i++) {
-        var k = store.key(i);
-        if (k && !isKeep(k) && OLD_RE.test(k)) out.push(k);
-      }
-    } catch (e) {}
-    return out;
-  }
-  window.__mxClearOldData = function () {
-    var jobs = [];
-    try {
-      oldKeys(localStorage).forEach(function (k) {
-        try { localStorage.removeItem(k); } catch (e) {}
-      });
-    } catch (e) {}
-    try {
-      oldKeys(sessionStorage).forEach(function (k) {
-        try { sessionStorage.removeItem(k); } catch (e) {}
-      });
-    } catch (e) {}
-    try {
-      if (window.caches && caches.keys) {
-        jobs.push(caches.keys().then(function (names) {
-          return Promise.all(names.filter(function (n) { return n.indexOf("moxiang-title-media") !== 0; }).map(function (n) { return caches.delete(n); })); // fx3-176 標題影片快取保留，第二次入即播
-        }).catch(function () {}));
-      }
-    } catch (e) {}
-    try {
-      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-        jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
-          return Promise.all(regs.map(function (r) { return r.unregister(); }));
-        }).catch(function () {}));
-      }
-    } catch (e) {}
-    return Promise.all(jobs);
-  };
-  window.__mxForceReload = function () {
-    window.__mxReloadPending = true; // fx3-3：版本更新 reload 進行中，封面照出，唔好黑屏等
-    try { localStorage.setItem("mo-xiang-build-version", window.BUILD_VERSION); } catch (e) {}
-    try { sessionStorage.setItem("mx-force-updated", window.BUILD_VERSION); } catch (e) {}
-    var done = false;
-    function go() {
-      if (done) return;
-      done = true;
-      try {
-        var u = new URL(location.href);
-        u.searchParams.set("v", window.BUILD_VERSION);
-        u.searchParams.set("t", String(Date.now()));
-        location.replace(u.toString());
-      } catch (e) { location.reload(); }
-    }
-    window.__mxClearOldData().then(go, go);
-    setTimeout(go, 1500);
-  };
-  // PWA 安裝提示要早捕捉（beforeinstallprompt 可能喺主程式跑之前觸發）
-  window.__mxInstallPrompt = null;
-  try {
-    window.addEventListener("beforeinstallprompt", function (e) {
-      try { e.preventDefault(); } catch (err) {}
-      window.__mxInstallPrompt = e;
-      if (window.__mxPWARefresh) window.__mxPWARefresh();
-    });
-    window.addEventListener("appinstalled", function () {
-      window.__mxInstallPrompt = null;
-      if (window.__mxPWARefresh) window.__mxPWARefresh();
-    });
-  } catch (e) {}
-  // 開機自動檢查：版本不符／有舊架構殘留／舊存檔但冇版本標記（舊架構升級）
-  // fx3-2：等封面／橫放提示畫出嚟先檢查，版本更新 reload 唔再黑屏等
-  function __mxAutoCheck() {
-  try {
-    var marker = null, hasSave = false;
-    try { marker = localStorage.getItem("mo-xiang-build-version"); } catch (e) {}
-    try { hasSave = ["","-slot1","-slot2","-slot3"].some(function (sfx) { return !!localStorage.getItem((window.BUILD_VERSION.indexOf("beta") >= 0 ? "beta-" : "") + "mo-xiang-browser-m2-v1" + sfx); }); } catch (e) {}
-    var residue = oldKeys(localStorage).length > 0;
-    var flagged = false;
-    try { flagged = sessionStorage.getItem("mx-force-updated") === window.BUILD_VERSION; } catch (e) {}
-    var pwaControlled = false;
-    try { pwaControlled = !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) {}
-    if (pwaControlled) {
-      // PWA service worker 已接管更新：新版係佢送入嚟，唔好註銷佢／清佢 cache，
-      // 只靜靜清舊架構 localStorage 殘留同更新版本標記，存檔保留。
-      try { oldKeys(localStorage).forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} }); } catch (e) {}
-      try { localStorage.setItem("mo-xiang-build-version", window.BUILD_VERSION); } catch (e) {}
-    } else if (!flagged && ((marker && marker !== window.BUILD_VERSION) || residue ||
-        (!marker && hasSave))) {
-      window.__mxForceReload();
-    } else if (!marker) {
-      try { localStorage.setItem("mo-xiang-build-version", window.BUILD_VERSION); } catch (e) {}
-    }
-  } catch (e) {}
-  }
-  var __mxAutoChecked = false;
-  function __mxAutoCheckOnce() { if (__mxAutoChecked) return; __mxAutoChecked = true; __mxAutoCheck(); }
-  try { requestAnimationFrame(function () { requestAnimationFrame(__mxAutoCheckOnce); }); } catch (e) {}
-  setTimeout(__mxAutoCheckOnce, 2500);
-})();
-</script>
-<script defer src="art/batch1-lanzhou.js?v=2026.12.17-fx3-180"></script>
-<script defer src="art/batch2-zhengzhou.js?v=2026.12.17-fx3-180"></script>
-<script defer src="art/batch3a-yumen.js?v=2026.12.17-fx3-180"></script>
-<script defer src="art/batch4-kaifeng.js?v=2026.12.17-fx3-180"></script>
-<script defer src="js/01-core.js?v=2026.12.17-fx3-180"></script>
-<script defer src="js/02-data.js?v=2026.12.17-fx3-180"></script>
-<script defer src="js/03-maps-world.js?v=2026.12.17-fx3-180"></script>
-<script defer src="js/04-combat.js?v=2026.12.17-fx3-180"></script>
-<script defer src="js/05-quests-npc.js?v=2026.12.17-fx3-180"></script>
-<script defer src="js/06-ui-panels.js?v=2026.12.17-fx3-180"></script>
-<script defer src="js/07-online.js?v=2026.12.17-fx3-180"></script>
-<script defer src="js/08-testspace.js?v=2026.12.17-fx3-180"></script>
+<script>window.BUILD_VERSION="2026.12.17-fx3-180",function(){var KEEP=["mo-xiang-browser-m2-v1","mo-xiang-browser-m2-v1-bak","mo-xiang-browser-m2-v1-bak2","mo-xiang-browser-m2-v1-bak3","mo-xiang-browser-m1","mo-xiang-build-version"],OLD_RE=/(mo-?xiang|mx1[67]|workbox|vite|webpack|chunk|precache|build[-_]?version|app[-_]?version|cache)/i;function isKeep(k){return KEEP.indexOf(k)>=0||0===k.indexOf("mo-xiang-browser-m2-v1")}function oldKeys(store){var out=[];try{for(var i=0;i<store.length;i++){var k=store.key(i);k&&!isKeep(k)&&OLD_RE.test(k)&&out.push(k)}}catch(e){}return out}window.__mxClearOldData=function(){var jobs=[];try{oldKeys(localStorage).forEach(function(k){try{localStorage.removeItem(k)}catch(e){}})}catch(e){}try{oldKeys(sessionStorage).forEach(function(k){try{sessionStorage.removeItem(k)}catch(e){}})}catch(e){}try{window.caches&&caches.keys&&jobs.push(caches.keys().then(function(names){return Promise.all(names.filter(function(n){return 0!==n.indexOf("moxiang-title-media")}).map(function(n){return caches.delete(n)}))}).catch(function(){}))}catch(e){}try{navigator.serviceWorker&&navigator.serviceWorker.getRegistrations&&jobs.push(navigator.serviceWorker.getRegistrations().then(function(regs){return Promise.all(regs.map(function(r){return r.unregister()}))}).catch(function(){}))}catch(e){}return Promise.all(jobs)},window.__mxForceReload=function(){window.__mxReloadPending=!0;try{localStorage.setItem("mo-xiang-build-version",window.BUILD_VERSION)}catch(e){}try{sessionStorage.setItem("mx-force-updated",window.BUILD_VERSION)}catch(e){}var done=!1;function go(){if(!done){done=!0;try{var u=new URL(location.href);u.searchParams.set("v",window.BUILD_VERSION),u.searchParams.set("t",String(Date.now())),location.replace(u.toString())}catch(e){location.reload()}}}window.__mxClearOldData().then(go,go),setTimeout(go,1500)},window.__mxInstallPrompt=null;try{window.addEventListener("beforeinstallprompt",function(e){try{e.preventDefault()}catch(err){}window.__mxInstallPrompt=e,window.__mxPWARefresh&&window.__mxPWARefresh()}),window.addEventListener("appinstalled",function(){window.__mxInstallPrompt=null,window.__mxPWARefresh&&window.__mxPWARefresh()})}catch(e){}var __mxAutoChecked=!1;function __mxAutoCheckOnce(){__mxAutoChecked||(__mxAutoChecked=!0,function(){try{var marker=null,hasSave=!1;try{marker=localStorage.getItem("mo-xiang-build-version")}catch(e){}try{hasSave=["","-slot1","-slot2","-slot3"].some(function(sfx){return!!localStorage.getItem((window.BUILD_VERSION.indexOf("beta")>=0?"beta-":"")+"mo-xiang-browser-m2-v1"+sfx)})}catch(e){}var residue=oldKeys(localStorage).length>0,flagged=!1;try{flagged=sessionStorage.getItem("mx-force-updated")===window.BUILD_VERSION}catch(e){}var pwaControlled=!1;try{pwaControlled=!(!navigator.serviceWorker||!navigator.serviceWorker.controller)}catch(e){}if(pwaControlled){try{oldKeys(localStorage).forEach(function(k){try{localStorage.removeItem(k)}catch(e){}})}catch(e){}try{localStorage.setItem("mo-xiang-build-version",window.BUILD_VERSION)}catch(e){}}else if(!flagged&&(marker&&marker!==window.BUILD_VERSION||residue||!marker&&hasSave))window.__mxForceReload();else if(!marker)try{localStorage.setItem("mo-xiang-build-version",window.BUILD_VERSION)}catch(e){}}catch(e){}}())}try{requestAnimationFrame(function(){requestAnimationFrame(__mxAutoCheckOnce)})}catch(e){}setTimeout(__mxAutoCheckOnce,2500)}();</script>
+<script defer src="js/bundle.js?v=2026.12.17-fx3-180"></script>
 </head>
 <body>
 
@@ -194,120 +71,7 @@ window.BUILD_VERSION = "2026.12.17-fx3-180";
   <div id="mxBootLoad"><i></i><span id="mxBootText">水墨載入中…</span></div>
   <button id="mxBootEnter" type="button" aria-label="開啟遊戲">開啟遊戲</button>
 </div>
-<script>
-(function () {
-  window.__mxBootEnter = false;
-  window.__mxBootReady = false;
-  window.__mxFsWatch = false;
-  var btn = document.getElementById("mxBootEnter");
-  var text = document.getElementById("mxBootText");
-  var boot = document.getElementById("mxBoot");
-  var fsHint = document.getElementById("mxBootFsHint");
-  function bootImmersive() {
-    try {
-      return !!(document.fullscreenElement || document.webkitFullscreenElement ||
-        (window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches) ||
-        navigator.standalone);
-    } catch (e) { return false; }
-  }
-  function bootLandscape() {
-    return window.innerWidth / Math.max(1, window.innerHeight) >= 1.18;
-  }
-  function updateBootFsHint() {
-    // 三段流程：直屏只提示橫放；橫咗未全屏先提示撳畫面全屏
-    if (fsHint) fsHint.classList.toggle("on",
-      bootLandscape() && !bootImmersive() && !window.__mxFsWatch && !window.__mxBootEnter);
-  }
-  function bootLockLandscape() {
-    try {
-      if (screen.orientation && screen.orientation.lock) {
-        var lp = screen.orientation.lock("landscape");
-        if (lp && lp.catch) lp.catch(function () {});
-      }
-    } catch (e) {}
-  }
-  function bootGoFullscreen() {
-    if (bootImmersive()) { bootLockLandscape(); return; }
-    try {
-      var el = document.documentElement, p = null;
-      if (el.requestFullscreen) {
-        try { p = el.requestFullscreen({ navigationUI: "hide" }); }
-        catch (e) { p = el.requestFullscreen(); }
-      } else if (el.webkitRequestFullscreen) {
-        el.webkitRequestFullscreen();
-      }
-      if (p && p.then) p.then(bootLockLandscape, function () {});
-      bootLockLandscape();
-    } catch (e) {}
-  }
-  updateBootFsHint();
-  window.addEventListener("resize", updateBootFsHint);
-  window.addEventListener("orientationchange", function () { setTimeout(updateBootFsHint, 60); });
-  document.addEventListener("fullscreenchange", updateBootFsHint);
-  document.addEventListener("webkitfullscreenchange", updateBootFsHint);
-  if (boot) {
-    // 載入期間橫屏撳畫面任何位置（唔係進入遊戲掣）：先入全屏鎖橫屏，
-    // 唔跳過開場；主程式 ready 後開場片喺全屏由頭播。直屏唔觸發，先橫放。
-    boot.addEventListener("pointerdown", function (e) {
-      if (e.target && e.target.closest && e.target.closest("button")) return;
-      if (!bootLandscape() || bootImmersive()) return;
-      window.__mxFsWatch = true;
-      updateBootFsHint();
-      bootGoFullscreen();
-    });
-  }
-  var idlePreloaded = false;
-  function preloadIdle() {
-    var href = ""; // fx3-176 主程式先行，標題影片入快取儲存逐條載，唔爭頻寬
-    if (!href || idlePreloaded) return;
-    idlePreloaded = true;
-    var link = document.createElement("link");
-    link.rel = "preload"; link.as = "video"; link.type = "video/mp4"; link.href = href;
-    document.head.appendChild(link);
-  }
-  if (btn) {
-    btn.addEventListener("pointerdown", preloadIdle);
-    btn.addEventListener("focus", preloadIdle);
-    btn.addEventListener("click", function () {
-      window.__mxBootEnter = true;
-      preloadIdle();
-      if (text) text.textContent = "正在進入江湖…";
-      updateBootFsHint();
-      bootGoFullscreen();
-    });
-  }
-  window.__mxBootTimer = setTimeout(function () {
-    if (!window.__mxBootReady && text)
-      text.textContent = window.__mxBootEnter ? "載入較耐，唔使重新整理，入到會自動入遊戲…" : "載入較耐，撳「開啟遊戲」會繼續等，唔使重新整理…";
-  }, 12000);
-  // fx3-25：強制更新清快取後主程式要重下，慢網可能耐；等太耐自動重載一次
-  // （session 旗標，同版本只重載一次，唔會無限循環），存檔唔受影響。
-  setTimeout(function () {
-    if (window.__mxBootReady || !window.__mxBootEnter) return;
-    try {
-      if (sessionStorage.getItem("mx-boot-retry") === window.BUILD_VERSION) {
-        if (text) text.textContent = "網絡較慢，撳「開啟遊戲」再試一次…";
-        window.__mxBootEnter = false;
-        return;
-      }
-      sessionStorage.setItem("mx-boot-retry", window.BUILD_VERSION);
-    } catch (e) {}
-    if (text) text.textContent = "重新載入中，存檔保留…";
-    setTimeout(function () { location.reload(); }, 600);
-  }, 30000);
-  window.addEventListener("error", function (e) {
-    // fx3-2：主程式出錯唔好靜靜黑屏，喺封面講明（圖片／影片載入失敗唔計）
-    if (window.__mxBootReady || !text || !e || !e.message) return;
-    if (e.target && e.target !== window) return;
-    if (window.__mxFirstBootError) return;
-    window.__mxFirstBootError = true;
-    var where = e.filename ? "（" + String(e.filename).split("/").pop().split("?")[0] +
-      ":" + (e.lineno || "?") + "）" : "";
-    text.style.whiteSpace = "normal"; text.style.textAlign = "center";
-    text.textContent = "載入出錯，請重新整理：" + String(e.message).slice(0, 180) + where;
-  });
-})();
-</script>
+<script>!function(){window.__mxBootEnter=!1,window.__mxBootReady=!1,window.__mxFsWatch=!1;var btn=document.getElementById("mxBootEnter"),text=document.getElementById("mxBootText"),boot=document.getElementById("mxBoot"),fsHint=document.getElementById("mxBootFsHint");function bootImmersive(){try{return!!(document.fullscreenElement||document.webkitFullscreenElement||window.matchMedia&&window.matchMedia("(display-mode: fullscreen)").matches||navigator.standalone)}catch(e){return!1}}function bootLandscape(){return window.innerWidth/Math.max(1,window.innerHeight)>=1.18}function updateBootFsHint(){fsHint&&fsHint.classList.toggle("on",bootLandscape()&&!bootImmersive()&&!window.__mxFsWatch&&!window.__mxBootEnter)}function bootLockLandscape(){try{if(screen.orientation&&screen.orientation.lock){var lp=screen.orientation.lock("landscape");lp&&lp.catch&&lp.catch(function(){})}}catch(e){}}function bootGoFullscreen(){if(bootImmersive())bootLockLandscape();else try{var el=document.documentElement,p=null;if(el.requestFullscreen)try{p=el.requestFullscreen({navigationUI:"hide"})}catch(e){p=el.requestFullscreen()}else el.webkitRequestFullscreen&&el.webkitRequestFullscreen();p&&p.then&&p.then(bootLockLandscape,function(){}),bootLockLandscape()}catch(e){}}updateBootFsHint(),window.addEventListener("resize",updateBootFsHint),window.addEventListener("orientationchange",function(){setTimeout(updateBootFsHint,60)}),document.addEventListener("fullscreenchange",updateBootFsHint),document.addEventListener("webkitfullscreenchange",updateBootFsHint),boot&&boot.addEventListener("pointerdown",function(e){e.target&&e.target.closest&&e.target.closest("button")||bootLandscape()&&!bootImmersive()&&(window.__mxFsWatch=!0,updateBootFsHint(),bootGoFullscreen())});function preloadIdle(){}btn&&(btn.addEventListener("pointerdown",preloadIdle),btn.addEventListener("focus",preloadIdle),btn.addEventListener("click",function(){window.__mxBootEnter=!0,text&&(text.textContent="正在進入江湖…"),updateBootFsHint(),bootGoFullscreen()})),window.__mxBootTimer=setTimeout(function(){!window.__mxBootReady&&text&&(text.textContent=window.__mxBootEnter?"載入較耐，唔使重新整理，入到會自動入遊戲…":"載入較耐，撳「開啟遊戲」會繼續等，唔使重新整理…")},12e3),setTimeout(function(){if(!window.__mxBootReady&&window.__mxBootEnter){try{if(sessionStorage.getItem("mx-boot-retry")===window.BUILD_VERSION)return text&&(text.textContent="網絡較慢，撳「開啟遊戲」再試一次…"),void(window.__mxBootEnter=!1);sessionStorage.setItem("mx-boot-retry",window.BUILD_VERSION)}catch(e){}text&&(text.textContent="重新載入中，存檔保留…"),setTimeout(function(){location.reload()},600)}},3e4),window.addEventListener("error",function(e){if(!window.__mxBootReady&&text&&e&&e.message&&!(e.target&&e.target!==window||window.__mxFirstBootError)){window.__mxFirstBootError=!0;var where=e.filename?"（"+String(e.filename).split("/").pop().split("?")[0]+":"+(e.lineno||"?")+"）":"";text.style.whiteSpace="normal",text.style.textAlign="center",text.textContent="載入出錯，請重新整理："+String(e.message).slice(0,180)+where}})}();</script>
 <!-- fx3-2：大樣式表搬到封面之後，封面／橫放提示先出，唔使等成個 head 下載解析 -->
 <link rel="stylesheet" href="css/ui.css?v=2026.12.17-fx3-180">
 <style id="inkTheme">
@@ -2479,9 +2243,7 @@ body.mxLayEditing #chatWrap{opacity:1}
       </div>
     </div>
     <div id="mxOnlineSlot"></div>
-    <button id="mxTestHudBtn" class="mxTestHudBtn" type="button"
-      aria-label="直接進入測試空間">測試空間</button>
-  </div>
+      </div>
 
   <div id="cluster">
     <button id="atkBtn" class="skillBtn" type="button" aria-label="普攻"
@@ -2631,17 +2393,7 @@ style="--dx:25;--dy:212;--btn:55"><span class="main">神</span><span class="sub"
         <button id="importSaveBtn" type="button">匯入存檔碼</button>
       </div>
       <div id="backupList"></div>
-      <div class="row"><div><div class="lab">測試武器</div>
-        <div class="desc">直接拎任何一把武器上手測試行走、揮動同光暈，唔理等級。原本武器會保留，唔入背包、唔會複製；撳「還原原本武器」換返，關遊戲再入亦會自動還原。</div></div></div>
-      <div class="qualityRow">
-        <button id="testWeaponBtn" type="button" aria-label="打開測試武器介面">打開測試武器</button>
-      </div>
-      <div class="row"><div><div class="lab">測試空間</div>
-        <div class="desc">獨立測試新項目初期版本（首批：狂龍斬／斷浪斬技能特效素材）。入場影低位置、生命、內力、冷卻同狀態，離場原樣還原；入面唔寫存檔、冇經驗銀兩掉落、唔入聯機、NPC 隊友唔跟入，全招臨時解鎖試放。</div></div></div>
-      <div class="qualityRow">
-        <button id="testSpaceBtn" type="button" aria-label="進入獨立測試空間">入測試空間</button>
-      </div>
-      <div class="row"><div><div class="lab">版本 · 強制更新</div>
+                  <div class="row"><div><div class="lab">版本 · 強制更新</div>
         <div class="desc" id="settingsVer">版本</div>
         <div class="desc">網頁版如果讀到舊架構／舊快取，撳強制更新：清快取同舊資料、保留存檔同備份槽，再重新載入最新版。</div>
         <div class="desc" id="pwaStatusSettings" role="status">PWA：檢查中…</div></div></div>
